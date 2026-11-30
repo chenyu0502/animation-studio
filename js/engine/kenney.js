@@ -1,5 +1,6 @@
 // Kenney「Toon Characters 1」的人物零件（CC0，vendor/kenney/License.txt），
-// 以及「Background Elements Redux」的背景零件（CC0，vendor/kenney/bg/License.txt）。
+// 「Background Elements Redux」的背景零件（CC0，vendor/kenney/bg/License.txt），
+// 以及「Particle Pack」的粒子特效（CC0，vendor/kenney/fx/License.txt，縮小成 192×192）。
 // 插畫角色風用這些零件畫人：骨架照常算關節，手臂、腿、身體、頭的圖片貼在對應的關節之間（rig.js 的 drawSpritePerson），
 // 所以 27 個動作都能做，不受素材只有 45 張固定姿勢的限制。貓狗素材包裡沒有，仍用程式畫。
 import { hash } from './core.js';
@@ -88,6 +89,47 @@ export function kenneyBg(name, tint) {
     g.drawImage(img, 0, 0);
     g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+    tinted.set(k, c);
+  }
+  return tinted.get(k);
+}
+
+// ---------------------------------------------------------------- 粒子特效
+const FX = ['star_09', 'circle_02', 'star_06', 'star_07', 'star_08', 'smoke_01', 'smoke_02', 'smoke_04', 'smoke_07', 'smoke_08'];
+const fx = {};
+let fxStarted = null;
+
+export function loadKenneyFx() {
+  if (fxStarted) return fxStarted;
+  if (typeof Image === 'undefined') return (fxStarted = Promise.resolve(false));
+  return (fxStarted = Promise.all(FX.map((name) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { fx[name] = img; resolve(true); };
+    img.onerror = () => resolve(false);
+    img.src = new URL(`../../vendor/kenney/fx/${name}.png`, import.meta.url).href;
+  }))).then((r) => r.every(Boolean)));
+}
+
+/**
+ * 粒子圖上色後的版本；還沒載入時回傳 null（特效改用程式畫）。
+ * 粒子是灰階圖（煙霧裡有深灰色的紋理），直接畫在亮的背景上會變成黑煙：
+ * 改成「顏色一律是 color、透明度＝原本的透明度 × 亮度」，暗的部分變透明，只留下亮的部分。
+ */
+export function kenneyFx(name, color) {
+  const img = fx[name];
+  if (!img) return null;
+  const k = 'fx' + name + color;
+  if (!tinted.has(k)) {
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+    const n = parseInt(color.slice(1), 16), r = (n >> 16) & 255, gr = (n >> 8) & 255, b = n & 255;
+    for (let i = 0; i < px.length; i += 4) {
+      const lum = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+      px[i + 3] = Math.round(px[i + 3] * lum); px[i] = r; px[i + 1] = gr; px[i + 2] = b;
+    }
+    g.putImageData(d, 0, 0);
     tinted.set(k, c);
   }
   return tinted.get(k);

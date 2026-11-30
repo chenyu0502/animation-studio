@@ -87,10 +87,58 @@ export function heartPts(x, y, r) {
 const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.6, confetti: 2.4, question: 1.4, exclaim: 0.9, zzz: 2.5, sweat: 1.2, smoke: 0.8 };
 export const fxDuration = (e) => e.dur ?? FX_DUR[e.kind] ?? 1;
 
+/**
+ * 插畫角色風：撞擊、閃亮、煙霧改用 Kenney 粒子圖（style.fxArt，白色圖片上色）。
+ * 回傳 false 表示沒有圖片或不是這三種，照原本的形狀畫。
+ */
+function particleEffect(pt, e, at, u, t, R) {
+  const c = pt.ctx;
+  const blit = (name, color, x, y, size, alpha, rot = 0, glow = false) => {
+    const im = pt.style?.fxArt?.(name, color);
+    if (!im || size <= 0 || alpha <= 0) return !!im;
+    c.save();
+    c.globalAlpha *= Math.min(1, alpha);
+    if (glow) c.globalCompositeOperation = 'lighter';
+    c.translate(x, y); c.rotate(rot);
+    c.drawImage(im, -size / 2, -size / 2, size, size);
+    c.restore();
+    return true;
+  };
+  switch (e.kind) {
+    case 'impact': {
+      // 光芒爆開＋向外擴散的衝擊波圈
+      const g = EZ.o(u), a = 1 - u;
+      if (!blit('star_09', '#fff2a0', at.x, at.y, 170 + g * 230, a * 1.2, u * 0.8, true)) return false;
+      blit('circle_02', '#ffffff', at.x, at.y, 90 + g * 320, a * 0.9);
+      return true;
+    }
+    case 'sparkle': {
+      if (!pt.style?.fxArt?.('star_06', '#fff4a8')) return false;
+      for (let i = 0; i < 7; i++) {
+        const ph = seg(u, i * 0.07, i * 0.07 + 0.5), s = Math.sin(ph * Math.PI);
+        if (s <= 0) continue;
+        blit(['star_06', 'star_07', 'star_08'][i % 3], '#fff4a8', at.x + R.r(-120, 120), at.y + R.r(-140, 40), 80 * s, 1, t * 1.5 + i, true);
+      }
+      return true;
+    }
+    case 'smoke': {
+      if (!pt.style?.fxArt?.('smoke_01', '#efe9df')) return false;
+      const g = EZ.o(u);
+      for (let i = 0; i < 6; i++) {
+        blit(['smoke_01', 'smoke_02', 'smoke_04', 'smoke_07', 'smoke_08'][i % 5], '#efe9df', at.x + (i - 2.5) * 34 * (1 + g), at.y + 36 - g * 50 - Math.abs(i - 2.5) * 6,
+          (110 + R.r(0, 50)) * (0.6 + g * 0.9), (1 - u) * 0.95, R.r(0, TAU) + u * 0.6);
+      }
+      return true;
+    }
+    default: return false;
+  }
+}
+
 /** 特效（世界座標，at = 錨點 {x, y}，u = 0..1 的進度） */
 export function drawEffect(pt, e, at, u, t) {
   const R = RNG('fx', e.kind, e.t);
   const k = 'fx' + e.kind + e.t;
+  if (particleEffect(pt, e, at, u, t, R)) return;
   switch (e.kind) {
     case 'impact': {
       const g = EZ.o(u), a = 1 - u;

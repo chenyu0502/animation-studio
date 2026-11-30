@@ -1,11 +1,12 @@
 // 插畫角色風：人物改用 Kenney「Toon Characters 1」的插畫零件，樹、雲、房子、柵欄、太陽月亮、棕櫚樹、遠山改用
-// 「Background Elements Redux」（都是 CC0）；地面、海、城市、客廳沿用 Q 版小鎮風。
+// 「Background Elements Redux」，撞擊、閃亮、煙霧特效改用「Particle Pack」（都是 CC0）；地面、海、城市、客廳沿用 Q 版小鎮風。
 // 零件載入完成前（或載入失敗時），人物先用程式畫，載入後自動換成插畫。貓狗素材包裡沒有，仍用程式畫。
 import cozy from './cozy.js';
-import { kenneyBg, kenneySetOf, kenneySprite, loadKenney, loadKenneyBg } from '../engine/kenney.js';
+import { kenneyBg, kenneyFx, kenneySetOf, kenneySprite, loadKenney, loadKenneyBg, loadKenneyFx } from '../engine/kenney.js';
 
 loadKenney();
 loadKenneyBg();
+loadKenneyFx();
 
 export default {
   ...cozy,
@@ -15,5 +16,6 @@ export default {
   spriteFor: (ch) => kenneySprite(ch),
   spriteSetOf: (ch) => kenneySetOf(ch),
   bgArt: (name, tint) => kenneyBg(name, tint),
-  ready: () => Promise.all([loadKenney(), loadKenneyBg()]),
+  fxArt: (name, color) => kenneyFx(name, color),
+  ready: () => Promise.all([loadKenney(), loadKenneyBg(), loadKenneyFx()]),
 };
