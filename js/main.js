@@ -13,8 +13,9 @@ import cozy from './styles/cozy.js';
 import papercut from './styles/papercut.js';
 import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
+import illustrated from './styles/illustrated.js';
 
-const STYLES = [cozy, papercut, pixel, sketch];
+const STYLES = [cozy, papercut, pixel, sketch, illustrated];
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const store = {
@@ -357,6 +358,8 @@ buildStylePicker();
 load(SAMPLES[0].script, { prompt: SAMPLES[0].prompt, save: false });
 requestAnimationFrame(tick);
 renderWorks(); syncKey();
+// 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
+illustrated.ready().then(() => { renderThumbs(); draw(state.frame, true); });
 // 電影感特效：動畫先畫出來，再在背景載入 PixiJS（約 1.1 MB）
 state.fxOn = store.get('animate-fx', true);
 function syncFx() {

@@ -12,7 +12,9 @@
   import papercut from '../js/styles/papercut.js';
   import pixel from '../js/styles/pixel.js';
   import sketch from '../js/styles/sketch.js';
-  const STY = { cozy, papercut, pixel, sketch };
+  import illustrated from '../js/styles/illustrated.js';
+  const STY = { cozy, papercut, pixel, sketch, illustrated };
+  await illustrated.ready();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
   window.notes = SAMPLES.map((s) => normalizeScript(s.script).notes);
   window.still = (i, style, t) => {
