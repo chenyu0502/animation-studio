@@ -1,6 +1,32 @@
 // 六個場景。每個場景分成遠景、中景、地面三層（鏡頭移動時遠景移得慢，有景深感）。
 // 只描述「有什麼形狀、什麼顏色」，怎麼上色、要不要描邊交給畫風。
-import { GROUND, RNG, W, H, circlePts, ellipsePts, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
+import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
+
+/**
+ * 插畫角色風：畫風提供 Kenney 背景零件（style.bgArt）時，樹、雲、房子、柵欄、太陽月亮、棕櫚樹、遠山改貼圖片。
+ * 圖片下緣中心對齊 (x, y)、高度 h（世界座標）；回傳 false 表示沒有圖片，呼叫端照原本的形狀畫。
+ * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），讓圖片和程式畫的地面一樣變暗或變暖。
+ */
+function stamp(pt, name, x, y, h, o = {}) {
+  const img = pt.style?.bgArt?.(name, o.tint);
+  if (!img) return false;
+  const w = (o.w ?? h * img.width / img.height);
+  const c = pt.ctx;
+  c.save();
+  if (pt.tone) c.filter = pt.tone;
+  c.globalAlpha *= o.alpha ?? 1;
+  c.drawImage(img, x - w * (o.ax ?? 0.5), y - h * (o.ay ?? 1), w, h);
+  c.restore();
+  return true;
+}
+/** 橫向重複的遠景帶（山、丘陵）：下緣在 y，從 x0 鋪到 x1 */
+function band(pt, name, x0, x1, y, h, tint) {
+  const img = pt.style?.bgArt?.(name, tint);
+  if (!img) return false;
+  const w = h * img.width / img.height;
+  for (let x = x0; x < x1; x += w - 2) stamp(pt, name, x, y, h, { ax: 0, w, tint });
+  return true;
+}
 
 /** 下雨或下雪時是陰天：不畫太陽、月亮，天空偏灰 */
 export const isOvercast = (weather) => weather === 'rain' || weather === 'snow';
@@ -27,6 +53,7 @@ function clearSky(scene, time) {
 }
 
 const tree = (pt, x, y, s, col, key, snow) => {
+  if (stamp(pt, snow ? 'treePineSnow' : 'treePine', x, y + 6 * s, 300 * s)) return;
   pt.fill(rectPts(x - 9 * s, y - 70 * s, 18 * s, 70 * s), '#7a5236', { key: key + 't' });
   for (let i = 0; i < 3; i++) {
     const w = (95 - i * 22) * s, top = y - 60 * s - i * 52 * s;
@@ -35,13 +62,16 @@ const tree = (pt, x, y, s, col, key, snow) => {
   }
 };
 const roundTree = (pt, x, y, s, col, key) => {
+  if (stamp(pt, hash(key) % 3 ? 'tree' : 'treeLong', x, y + 4 * s, 320 * s)) return;
   pt.fill(rectPts(x - 12 * s, y - 120 * s, 24 * s, 120 * s), '#7a5236', { key: key + 't' });
   for (const [dx, dy, r] of [[-48, -150, 70], [44, -158, 74], [0, -205, 86]]) pt.fill(circlePts(x + dx * s, y + dy * s, r * s, 30), shade(col, dy < -180 ? 0.06 : 0), { key: key + dx });
 };
 const cloud = (pt, x, y, s, key, col = '#ffffff') => {
+  if (stamp(pt, 'cloud' + ((hash(key) % 8) + 1), x, y + 55 * s, 140 * s)) return;
   for (const [dx, dy, r] of [[-60, 8, 42], [0, -14, 58], [62, 6, 44], [20, 20, 40]]) pt.fill(circlePts(x + dx * s, y + dy * s, r * s, 24), col, { key: key + dx, outline: false });
 };
 const house = (pt, x, y, s, wall, roof, key, lit, snow) => {
+  if (stamp(pt, 'houseAlt1', x, y + 4 * s, 290 * s)) return;
   pt.fill(rectPts(x - 110 * s, y - 150 * s, 220 * s, 150 * s), wall, { key: key + 'w' });
   pt.fill([[x - 135 * s, y - 145 * s], [x, y - 250 * s], [x + 135 * s, y - 145 * s]], roof, { key: key + 'r' });
   if (snow) pt.fill([[x - 120 * s, y - 158 * s], [x, y - 250 * s], [x + 120 * s, y - 158 * s], [x + 60 * s, y - 175 * s], [x - 40 * s, y - 165 * s]], '#ffffff', { key: key + 'rs', outline: false });
@@ -49,6 +79,7 @@ const house = (pt, x, y, s, wall, roof, key, lit, snow) => {
   pt.fill(roundRectPts(x + 25 * s, y - 95 * s, 46 * s, 95 * s, 6 * s), shade(roof, -0.1), { key: key + 'door' });
 };
 const fence = (pt, x0, x1, y, col, key) => {
+  if (pt.style?.bgArt?.('fence')) { const h = 86, w = h * 207 / 155; for (let x = x0; x < x1 - w * 0.3; x += w * 0.9) stamp(pt, 'fence', x + w / 2, y + 4, h); return; }
   pt.fill(rectPts(x0, y - 52, x1 - x0, 11), col, { key: key + 'r1' });
   pt.fill(rectPts(x0, y - 28, x1 - x0, 11), col, { key: key + 'r2' });
   for (let x = x0 + 10; x < x1; x += 60) pt.fill([[x, y], [x, y - 66], [x + 9, y - 76], [x + 18, y - 66], [x + 18, y]], shade(col, 0.06), { key: key + x });
@@ -65,19 +96,22 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   const layers = [];
   // 天空（太陽、月亮、雲）在極遠處：鏡頭平移時幾乎不動，只靠雲自己飄。
   // 原本和山放在同一層（0.35），鏡頭跟拍奔跑的角色時雲在畫面上每秒移動約 300px，看起來像在飛。
-  const skyL = (fn) => layers.push({ factor: 0.08, draw: fn });
-  const far = (fn) => layers.push({ factor: 0.35, draw: fn });
-  const mid = (fn) => layers.push({ factor: 0.7, draw: fn });
-  const near = (fn) => layers.push({ factor: 1, draw: fn });
+  // 圖片（插畫角色風）的調色：程式畫的形狀用 dim() 變暗，圖片沒辦法，改用 CSS filter
+  const tone = night ? 'brightness(0.62) saturate(0.85)' : rainy ? 'brightness(0.82) saturate(0.7)' : sunset ? 'brightness(0.95) sepia(0.18)' : '';
+  const add = (factor, fn) => layers.push({ factor, draw: (pt, t) => { pt.tone = tone; fn(pt, t); } });
+  const skyL = (fn) => add(0.08, fn);
+  const far = (fn) => add(0.35, fn);
+  const mid = (fn) => add(0.7, fn);
+  const near = (fn) => add(1, fn);
   const dim = (c, k = 0.35) => (night ? mix(c, '#1c2350', k) : sunset ? mix(c, '#c86a5a', k * 0.35) : c);
 
   // 天體與雲
   if (scene !== 'room') skyL((pt, t) => {
     const R = fresh('sky');
     if (overcast) { /* 陰天看不到太陽和月亮 */ }
-    else if (night) { pt.fill(circlePts(1500, 190, 62, 36), '#fff4c8', { key: 'moon', outline: false, glow: true }); }
+    else if (night) { if (!stamp(pt, 'moonFull', 1500, 190, 150, { ay: 0.5 })) pt.fill(circlePts(1500, 190, 62, 36), '#fff4c8', { key: 'moon', outline: false, glow: true }); }
     else if (sunset) pt.fill(circlePts(1380, 520, 120, 40), '#ffd08a', { key: 'sun', outline: false, glow: true });
-    else pt.fill(circlePts(1560, 170, 70, 36), '#fff1a8', { key: 'sun', outline: false, glow: true });
+    else if (!stamp(pt, 'sun', 1560, 170, 170, { ay: 0.5 })) pt.fill(circlePts(1560, 170, 70, 36), '#fff1a8', { key: 'sun', outline: false, glow: true });
     // 陰天雲比較多、比較大、比較灰
     const n = overcast ? 7 : 4, col = rainy ? dim('#9aa3b2', 0.4) : overcast ? dim('#e9edf2', 0.5) : dim('#ffffff', 0.55);
     for (let i = 0; i < n; i++) {
@@ -88,6 +122,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
 
   if (scene === 'snow') {
     far((pt) => {
+      if (band(pt, 'mountains', -400, W + 400, 790, 460)) return;
       pt.fill([[-200, 700], [180, 360], [430, 560], [700, 330], [1050, 620], [1380, 380], [1700, 560], [2150, 420], [2150, 760], [-200, 760]], dim('#c9d9ea'), { key: 'mt' });
       pt.fill([[90, 470], [180, 360], [260, 440], [210, 430], [150, 470]], '#ffffff', { key: 'mts1', outline: false });
       pt.fill([[610, 430], [700, 330], [800, 420], [740, 410], [680, 440]], '#ffffff', { key: 'mts2', outline: false });
@@ -108,6 +143,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
     mid((pt, t) => {
       pt.fill([[-300, 785], [W + 300, 785], [W + 300, 800 + Math.sin(t * 2) * 6], [-300, 800 + Math.sin(t * 2) * 6]], '#ffffff', { key: 'foam', outline: false });
       for (const [x, s] of [[180, 1.1], [1760, 1.2]]) {
+        if (stamp(pt, 'treePalm', x + 30 * s, 836, 360 * s)) continue;
         pt.fill([[x - 10, 830], [x + 20 * s, 830], [x + 50 * s, 520], [x + 30 * s, 520]], '#9a6a3a', { key: 'palm' + x });
         for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.55; pt.fill([[x + 40 * s, 520], [x + 40 * s + Math.cos(a) * 170 * s, 520 + Math.sin(a) * 60 * s + 60], [x + 40 * s + Math.cos(a) * 80 * s, 510 + Math.sin(a) * 30 * s]], dim('#3f9a52'), { key: 'pl' + x + k }); }
       }
@@ -132,7 +168,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   } else if (scene === 'forest') {
     far((pt) => {
       const R = fresh('forest');
-      pt.fill([[-300, 720], [200, 520], [600, 640], [1000, 500], [1450, 620], [1900, 520], [2300, 700], [2300, 780], [-300, 780]], dim('#7fb27a'), { key: 'hill1' });
+      if (!band(pt, 'hillsLarge', -400, W + 400, 800, 360, '#6fa66a')) pt.fill([[-300, 720], [200, 520], [600, 640], [1000, 500], [1450, 620], [1900, 520], [2300, 700], [2300, 780], [-300, 780]], dim('#7fb27a'), { key: 'hill1' });
       for (let i = 0; i < 9; i++) tree(pt, -100 + i * 260 + R.r(-40, 40), 760, 0.8 + R.r(0, 0.3), dim('#4f8a5a', 0.45), 'ft' + i, false);
     });
     mid((pt) => {
@@ -142,11 +178,12 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
     });
   } else if (scene === 'park') {
     far((pt) => {
-      pt.fill([[-300, 740], [300, 560], [800, 700], [1300, 580], [1900, 700], [2300, 620], [2300, 790], [-300, 790]], dim('#9fd08a'), { key: 'hill' });
+      if (!band(pt, 'hills', -400, W + 400, 810, 340, '#93c97e')) pt.fill([[-300, 740], [300, 560], [800, 700], [1300, 580], [1900, 700], [2300, 620], [2300, 790], [-300, 790]], dim('#9fd08a'), { key: 'hill' });
     });
     mid((pt) => {
       pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#7cc46a'), { key: 'mg', outline: false });
       roundTree(pt, 150, 810, 1.2, dim('#4f9a4a'), 'pt1'); roundTree(pt, 1750, 800, 1.35, dim('#4a924a'), 'pt2');
+      stamp(pt, 'bush1', 300, 812, 90); stamp(pt, 'bushAlt1', 1580, 806, 70); // 只有插畫角色風有草叢
       fence(pt, 380, 1300, 800, dim('#f0e6d2'), 'pf');
       pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
       pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
