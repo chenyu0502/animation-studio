@@ -3,6 +3,24 @@
 //
 // 劇本與畫風無關：同一份劇本可以用任何畫風播放。
 
+import { SPECIES } from './species.js';
+
+/** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
+export function speciesOf(v) {
+  const k = String(v ?? '').trim().toLowerCase();
+  if (!k) return null;
+  if (SPECIES[k]) return k;
+  let best = null, len = 0;
+  for (const [id, sp] of Object.entries(SPECIES)) {
+    for (const a of [id, sp.name, ...sp.alias]) {
+      const al = a.toLowerCase();
+      if (al === k) return id;
+      if (k.includes(al) && al.length > len) { best = id; len = al.length; }
+    }
+  }
+  return best;
+}
+
 export const SCENES = {
   snow: '雪地公園',
   beach: '海邊',
@@ -141,6 +159,9 @@ export function normalizeScript(raw) {
   if (rawChars.length > LIMITS.maxChars) notes.push(`角色最多 ${LIMITS.maxChars} 個，其餘省略`);
   rawChars.slice(0, LIMITS.maxChars).forEach((c, i) => {
     let kind = pickKey(c?.kind, KINDS, null);
+    // 19 種動物（兔子、熊、熊貓…）：用狗的身體，頭換成該動物（rig.js 依 species 畫）
+    const species = kind ? null : speciesOf(c?.species) ?? speciesOf(c?.kind);
+    if (species) kind = 'dog';
     if (!kind) {
       const k = str(c?.kind).toLowerCase();
       kind = /cat|kitten|貓|lion|tiger|fox/.test(k) ? 'cat' : /dog|puppy|狗|wolf|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
@@ -161,8 +182,15 @@ export function normalizeScript(raw) {
       facing: str(c?.facing).toLowerCase() === 'left' ? -1 : 1,
     });
     const me = chars[chars.length - 1];
+    if (species) {
+      me.species = species;
+      me.color = SPECIES[species].color; // 身體顏色跟著頭
+      if (!SIZES[str(c?.size).toLowerCase()]) me.size = SPECIES[species].size;
+    }
     const v = str(c?.voice).toLowerCase();
-    me.voice = VOICES[v] && (me.kind === 'person' ? !['cat', 'dog'].includes(v) : v === me.kind) ? v : guessVoice(me);
+    // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
+    const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species ? ['cat', 'dog'].includes(v) : v === me.kind;
+    me.voice = VOICES[v] && okVoice ? v : guessVoice(me);
   });
   if (!chars.length) {
     notes.push('劇本沒有角色，加入一個小朋友');

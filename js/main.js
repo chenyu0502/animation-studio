@@ -9,6 +9,7 @@ import { SAMPLES } from './samples.js';
 import { canExportMp4, downloadBlob, exportMp4 } from './exporter.js';
 import { readKey, saveKey, waitForBridge } from './ai.js';
 import { createPostFx } from './postfx.js';
+import { loadAnimalHeads } from './engine/kenney.js';
 import cozy from './styles/cozy.js';
 import papercut from './styles/papercut.js';
 import pixel from './styles/pixel.js';
@@ -360,6 +361,8 @@ requestAnimationFrame(tick);
 renderWorks(); syncKey();
 // 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
 illustrated.ready().then(() => { renderThumbs(); draw(state.frame, true); });
+// 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
+loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });
 // 電影感特效：動畫先畫出來，再在背景載入 PixiJS（約 1.1 MB）
 state.fxOn = store.get('animate-fx', true);
 function syncFx() {

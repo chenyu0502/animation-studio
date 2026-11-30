@@ -1,10 +1,12 @@
 // Kenney「Toon Characters 1」的人物零件（CC0，vendor/kenney/License.txt），
 // 「Background Elements Redux」的背景零件（CC0，vendor/kenney/bg/License.txt），
-// 以及「Particle Pack」的粒子特效（CC0，vendor/kenney/fx/License.txt，縮小成 192×192）。
+// 「Particle Pack」的粒子特效（CC0，vendor/kenney/fx/License.txt，縮小成 192×192），
+// 以及「Animal Pack Remastered」的動物頭（CC0，vendor/kenney/animals/License.txt，所有畫風都用）。
 // 插畫角色風用這些零件畫人：骨架照常算關節，手臂、腿、身體、頭的圖片貼在對應的關節之間（rig.js 的 drawSpritePerson），
 // 所以 27 個動作都能做，不受素材只有 45 張固定姿勢的限制。貓狗素材包裡沒有，仍用程式畫。
 import { hash } from './core.js';
 import { PIVOTS } from './kenney-pivots.js';
+import { SPECIES } from './species.js';
 
 const PARTS = ['arm', 'body', 'hand', 'head', 'headFocus', 'headShock', 'leg', 'legBend', 'back'];
 const SETS = { female: ['female-person', 'female-adventurer'], male: ['male-person', 'male-adventurer'] };
@@ -140,3 +142,21 @@ export function kenneyFx(name, color) {
   }
   return tinted.get(k);
 }
+
+// ---------------------------------------------------------------- 動物頭（所有畫風都用）
+const heads = {};
+let headsStarted = null;
+
+export function loadAnimalHeads() {
+  if (headsStarted) return headsStarted;
+  if (typeof Image === 'undefined') return (headsStarted = Promise.resolve(false));
+  return (headsStarted = Promise.all(Object.keys(SPECIES).map((name) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { heads[name] = img; resolve(true); };
+    img.onerror = () => resolve(false);
+    img.src = new URL(`../../vendor/kenney/animals/${name}.png`, import.meta.url).href;
+  }))).then((r) => r.every(Boolean)));
+}
+
+/** 動物頭的圖；還沒載入時回傳 null（先畫成狗頭） */
+export const animalHead = (species) => heads[species] ?? null;

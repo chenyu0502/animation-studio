@@ -14,7 +14,7 @@ canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 
 - **劇本與畫風分開**：劇本只描述「誰在哪裡做什麼」（角色、動作、道具、鏡頭、字幕、特效），不含任何畫法，所以換畫風是即時的，不用再呼叫 AI。
 - **引擎會的東西**（第一期）：
-  - 角色：人（小孩／大人）、貓、狗。
+  - 角色：人（小孩／大人）、貓、狗，以及 19 種動物（兔子、熊、熊貓、豬、乳牛、水牛、馬、斑馬、大象、長頸鹿、山羊、猴子、大猩猩、河馬、犀牛、麋鹿、鱷魚、青蛙、樹懶）：四腳身體用程式畫，頭換成 Kenney「Animal Pack Remastered」的圓形頭像，所有畫風都用；身體顏色跟著頭、預設大小跟著動物（`engine/species.js`）。劇本的 `kind` 寫英文代號、中文名或別名都可以（`script.js` 的 `speciesOf`，「熊貓」不會被當成「熊」）。
   - 場景：雪地公園、海邊、城市街道、森林、草地公園、家裡客廳，各有白天、黃昏、晚上。
   - 動作：27 個。
   - 道具：14 種。
@@ -46,6 +46,6 @@ node --test tests/engine.test.mjs
 node tools/stills.mjs 0 cozy,papercut,pixel 1,3,6 stills.jpg   # 拍範例的單格拼成一張圖（需要全域 Playwright 與 ffmpeg）
 ```
 
-美術素材（都是 CC0，www.kenney.nl）：`vendor/kenney/`（Kenney「Toon Characters 1」，`vendor/kenney/License.txt`）、`vendor/kenney/bg/`（「Background Elements Redux」，`vendor/kenney/bg/License.txt`）、`vendor/kenney/fx/`（「Particle Pack」，縮小成 192×192，`vendor/kenney/fx/License.txt`）。
+美術素材（都是 CC0，www.kenney.nl）：`vendor/kenney/`（Kenney「Toon Characters 1」，`vendor/kenney/License.txt`）、`vendor/kenney/bg/`（「Background Elements Redux」，`vendor/kenney/bg/License.txt`）、`vendor/kenney/fx/`（「Particle Pack」，縮小成 192×192，`vendor/kenney/fx/License.txt`）、`vendor/kenney/animals/`（「Animal Pack Remastered」的圓形頭像，`vendor/kenney/animals/License.txt`）。
 
 第三方程式（都是 MIT）：`vendor/mp4-muxer.mjs`（`vendor/mp4-muxer.LICENSE`）、`vendor/pixi.min.mjs`（PixiJS 8.23.0，`vendor/pixi.js.LICENSE`）、`vendor/rough.esm.js`（Rough.js 4.6.6，`vendor/rough.LICENSE`）、`vendor/perfect-freehand.mjs`（perfect-freehand 1.2.3，`vendor/perfect-freehand.LICENSE`）、`vendor/pixi-filters.mjs`（pixi-filters 6.1.5，`vendor/pixi-filters.LICENSE`；檔案裡的 `from"pixi.js"` 改成 `from"./pixi.min.mjs"`，不需要 import map）。

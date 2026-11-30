@@ -15,6 +15,7 @@
   import illustrated from '../js/styles/illustrated.js';
   const STY = { cozy, papercut, pixel, sketch, illustrated };
   await illustrated.ready();
+  await (await import('../js/engine/kenney.js')).loadAnimalHeads();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
   window.notes = SAMPLES.map((s) => normalizeScript(s.script).notes);
   window.still = (i, style, t) => {

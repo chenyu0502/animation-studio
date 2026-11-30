@@ -10,6 +10,8 @@ import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { kenneySetOf, kenneySprite } from '../js/engine/kenney.js';
 import { PIVOTS } from '../js/engine/kenney-pivots.js';
+import { SPECIES } from '../js/engine/species.js';
+import { speciesOf } from '../js/engine/script.js';
 import { SAMPLES } from '../js/samples.js';
 
 const finite = (v) => typeof v !== 'number' || Number.isFinite(v);
@@ -54,8 +56,11 @@ test('AI 常見的寫法：中文名稱、別名、不認得的東西都能處�
   assert.equal(script.duration, 12);
   assert.equal(script.scene, 'beach');
   assert.deepEqual(script.characters.map((c) => c.kind), ['dog', 'person', 'person']);
-  assert.equal(script.characters[0].color, '#f4f1ea');
-  assert.ok(notes.some((n) => n.includes('rabbit')));
+  // 兔子是支援的動物：狗的身體＋兔子頭，身體顏色跟著兔子頭，不算「替換」
+  assert.equal(script.characters[0].species, 'rabbit');
+  assert.equal(script.characters[0].color, SPECIES.rabbit.color);
+  assert.ok(!notes.some((n) => n.includes('rabbit')));
+  assert.ok(notes.some((n) => n.includes('turtle')));
   assert.ok(notes.some((n) => n.includes('carrot')));
   assert.ok(notes.some((n) => n.includes('crawl')));
   assert.equal(script.actions.find((a) => a.who === 'r' && a.t === 0.5).do, 'jump');
@@ -293,4 +298,12 @@ test('Kenney 素材：女生配音用女生素材、男生用男生素材，同�
 
 test('Kenney 素材沒載入（例如沒有瀏覽器）時回傳 null，人物改用程式畫', () => {
   assert.equal(kenneySprite({ id: 'a', voice: 'boy' }), null);
+});
+
+// ---- 動物頭（Kenney Animal Pack） ----
+test('動物名稱：英文、中文、別名都認得，「熊貓」不會被當成「熊」，不支援的動物維持原本的替換', () => {
+  const cases = { 熊貓: 'panda', 熊: 'bear', bunny: 'rabbit', 小兔子: 'rabbit', 長頸鹿寶寶: 'giraffe', 綿羊: 'goat', Elephant: 'elephant', 老虎: null, dog: null, cat: null };
+  for (const [k, want] of Object.entries(cases)) assert.equal(speciesOf(k), want, k);
+  const { script } = normalizeScript({ characters: [{ id: 'a', kind: '大象' }, { id: 'b', kind: 'rabbit', size: 'big' }, { id: 'c', kind: 'tiger' }], actions: [{ t: 0, who: 'a', do: 'idle' }] });
+  assert.deepEqual(script.characters.map((c) => [c.kind, c.species ?? null, c.size]), [['dog', 'elephant', 'big'], ['dog', 'rabbit', 'big'], ['cat', null, 'normal']]);
 });

@@ -4,6 +4,7 @@
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
 import { SIZES } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
+import { animalHead } from './kenney.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN = '#ffd9bf';
@@ -398,6 +399,19 @@ function drawAnimal(pt, ch, st, drawProp) {
   const hd = body(bodyRx * 0.95, -bodyRy * 0.55 - (1 - p.headDown) * 18 * S + p.headDown * 40 * S);
   const ha = p.head + tilt;
   const H = (dx, dy) => [hd[0] + dx * Math.cos(ha) - dy * Math.sin(ha), hd[1] + dx * Math.sin(ha) + dy * Math.cos(ha)];
+  // 19 種動物（兔子、熊貓…）：頭換成 Kenney 的正面圓形頭像，臉是圖片下方 128×128 的圓
+  const img = ch.species ? animalHead(ch.species) : null;
+  if (img) {
+    const c = tr(hd), up = tr(H(0, -HR)), ang = Math.atan2(up[0] - c[0], c[1] - up[1]);
+    const k = (2.3 * HR) / 128;
+    pt.ctx.save();
+    pt.ctx.translate(c[0], c[1]); pt.ctx.rotate(ang); pt.ctx.scale(k * Math.max(0.3, Math.abs(p.sx ?? 1)), k * (p.sq ?? 1));
+    pt.ctx.drawImage(img, -img.width / 2, -(img.height - 64));
+    pt.ctx.restore();
+    const mouth = tr(H(0, 0.78 * HR));
+    if (st.hold && drawProp) drawProp(st.hold, mouth[0], mouth[1] + 6 * S, S * 0.85, f);
+    return { head: c, hand: mouth, top: c[1] - HR * 1.3 - (img.height - 128) * k, scale: S, mouth };
+  }
   if (isCat) {
     for (const ex of [-0.55, 0.45]) pt.fill(T([H(ex * HR - 0.3 * HR, -0.55 * HR), H(ex * HR, -1.25 * HR), H(ex * HR + 0.35 * HR, -0.6 * HR)]), ex < 0 ? dark : main, { key: key + 'ear' + ex });
   } else {
