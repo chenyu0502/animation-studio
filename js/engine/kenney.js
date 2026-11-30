@@ -79,16 +79,22 @@ export function loadKenneyBg() {
  * 背景零件；還沒載入時回傳 null（場景改用程式畫的形狀）。
  * tint：遠山、丘陵的素材是淺藍色剪影，給顏色時上色（保留原本的亮邊），結果會快取。
  */
-export function kenneyBg(name, tint) {
+export function kenneyBg(name, tint, tone) {
   const img = bg[name];
-  if (!img || !tint) return img ?? null;
-  const k = name + tint;
+  if (!img) return null;
+  if (!tint && !tone) return img;
+  // 調色（晚上、黃昏、雨天的 CSS filter）也先做好快取：每次畫都套 filter 非常慢（實測黃昏每格 250 毫秒）
+  const k = name + (tint ?? '') + (tone ?? '');
   if (!tinted.has(k)) {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d');
+    if (tone) g.filter = tone;
     g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+    g.filter = 'none';
+    if (tint) {
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+    }
     tinted.set(k, c);
   }
   return tinted.get(k);

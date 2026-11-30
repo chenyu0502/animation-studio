@@ -5,15 +5,14 @@ import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, 
 /**
  * 插畫角色風：畫風提供 Kenney 背景零件（style.bgArt）時，樹、雲、房子、柵欄、太陽月亮、棕櫚樹、遠山改貼圖片。
  * 圖片下緣中心對齊 (x, y)、高度 h（世界座標）；回傳 false 表示沒有圖片，呼叫端照原本的形狀畫。
- * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），讓圖片和程式畫的地面一樣變暗或變暖。
+ * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），由畫風先做成調好色的圖片快取（每次畫都套 filter 太慢）。
  */
 function stamp(pt, name, x, y, h, o = {}) {
-  const img = pt.style?.bgArt?.(name, o.tint);
+  const img = pt.style?.bgArt?.(name, o.tint, pt.tone);
   if (!img) return false;
   const w = (o.w ?? h * img.width / img.height);
   const c = pt.ctx;
   c.save();
-  if (pt.tone) c.filter = pt.tone;
   c.globalAlpha *= o.alpha ?? 1;
   c.drawImage(img, x - w * (o.ax ?? 0.5), y - h * (o.ay ?? 1), w, h);
   c.restore();

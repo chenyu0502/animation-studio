@@ -15,7 +15,7 @@ export default {
   blurb: '插畫人物與景物（Kenney 素材）',
   spriteFor: (ch) => kenneySprite(ch),
   spriteSetOf: (ch) => kenneySetOf(ch),
-  bgArt: (name, tint) => kenneyBg(name, tint),
+  bgArt: (name, tint, tone) => kenneyBg(name, tint, tone),
   fxArt: (name, color) => kenneyFx(name, color),
   ready: () => Promise.all([loadKenney(), loadKenneyBg(), loadKenneyFx()]),
 };
