@@ -1,6 +1,6 @@
 // 配樂與音效：全部用 Web Audio 合成（OfflineAudioContext），依劇本的情緒選曲風，
 // 角色丟東西、撞到、跳起來、說話時自動加上音效。同一份劇本每次合成的結果都一樣。
-import { STEP_SURFACE, loadSfx, sfxClip } from './sfx.js';
+import { STEP_SURFACE, loadSfx, sfxClip, pickJingles, loadJingles, jingleClip } from './sfx.js';
 import { RNG } from './core.js';
 
 const MOODS = {
@@ -17,12 +17,14 @@ const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 /**
  * @param {object} model compile() 的結果
  * @param {number} sampleRate
+ * @param {{style?: string}} [opt] 畫風代號（像素風的片頭片尾用 8-bit）
  * @returns {Promise<{left: Float32Array, right: Float32Array, sampleRate: number}>}
  */
-export async function buildScore(model, sampleRate = 48000) {
-  await loadSfx(); // 錄音音效（第一次才下載，之後直接用）
+export async function buildScore(model, sampleRate = 48000, opt = {}) {
   const s = model.script, M = MOODS[s.mood] ?? MOODS.happy;
   const dur = model.duration, len = Math.ceil((dur + 0.05) * sampleRate);
+  const jingles = pickJingles(s, dur, opt.style);
+  await Promise.all([loadSfx(), jingles && loadJingles([jingles.intro, jingles.outro])]); // 錄音（第一次才下載，之後直接用）
   const ac = new OfflineAudioContext(2, len, sampleRate);
   const master = ac.createGain(); master.gain.value = 0.9;
   const comp = ac.createDynamicsCompressor();
@@ -87,6 +89,24 @@ export async function buildScore(model, sampleRate = 48000) {
         tone(t, hz(M.root - 12 + chord[0]), beat * 0.35, { type: 'sawtooth', vol: 0.05, rel: 0.03 });
         if (k % 2 === 1) hiss(t, 0.03, { vol: 0.07 });
       }
+    }
+  }
+
+  // ---- 片頭片尾 ----
+  // 片頭：開場播一段上行的短旋律，背景音樂先壓低、播完再慢慢進來。
+  // 片尾：在最後 0.5 秒淡出之前收完，播的時候背景音樂壓低。沒有錄音（載入失敗、Node）就不加。
+  if (jingles) {
+    // 比背景音樂大聲一些；太大聲會把整體音量正規化往下拉，音樂就變小
+    const jBus = ac.createGain(); jBus.gain.value = 0.4; jBus.connect(master);
+    const base = music.gain.value, A = jingleClip(jingles.intro), B = jingleClip(jingles.outro);
+    const put = (clip, t) => { const b = ac.createBuffer(1, clip.data.length, clip.rate); b.copyToChannel(clip.data, 0); const src = ac.createBufferSource(); src.buffer = b; src.connect(jBus); src.start(t); };
+    if (A) {
+      const end = 0.05 + A.data.length / A.rate * 0.6; // 錄音後段是殘響，音樂可以先回來
+      put(A, 0.05); music.gain.setValueAtTime(base * 0.2, 0); music.gain.setTargetAtTime(base, end, 0.35);
+    }
+    if (B) {
+      const L = B.data.length / B.rate, t = Math.max(1.5, dur - 0.5 - L * 0.85);
+      put(B, t); music.gain.setTargetAtTime(base * 0.25, Math.max(0, t - 0.25), 0.08);
     }
   }
 

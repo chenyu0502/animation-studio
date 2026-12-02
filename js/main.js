@@ -129,9 +129,9 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- 聲音
 async function scoreBuffer(ac) {
-  const key = state.script.title + JSON.stringify(state.script).length;
+  const key = state.script.title + JSON.stringify(state.script).length + (state.style.id === 'pixel' ? 'nes' : ''); // 像素風的片頭片尾不同
   if (state.buffers.has(key)) return state.buffers.get(key);
-  const s = await buildScore(state.model, ac.sampleRate);
+  const s = await buildScore(state.model, ac.sampleRate, { style: state.style.id });
   const buf = ac.createBuffer(2, s.left.length, s.sampleRate);
   buf.copyToChannel(s.left, 0); buf.copyToChannel(s.right, 1);
   state.buffers.set(key, buf);
@@ -271,7 +271,7 @@ $('mp4').onclick = async () => {
     const res = await exportMp4({
       draw: (t) => paint(t),
       source: output(), frames: totalFrames(), fps: FPS, width: w, height: h, signal: state.abort.signal,
-      score: () => buildScore(state.model, 48000),
+      score: () => buildScore(state.model, 48000, { style: state.style.id }),
       onProgress: (pct, label) => { $('bar').style.width = pct + '%'; $('progressLabel').textContent = label; },
     });
     const name = `${safeName()}.mp4`;

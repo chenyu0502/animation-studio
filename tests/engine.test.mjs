@@ -9,6 +9,7 @@ import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { kenneySetOf, kenneySprite } from '../js/engine/kenney.js';
+import { pickJingles, JINGLES } from '../js/engine/sfx.js';
 import { critterOf } from '../js/engine/critters.js';
 import { PIVOTS } from '../js/engine/kenney-pivots.js';
 import { SPECIES } from '../js/engine/species.js';
@@ -361,4 +362,16 @@ test('沙漠、蘑菇森林、糖果王國：代號與中文寫法都對得到',
     const { script } = normalizeScript({ title: 't', scene: name, characters: [{ id: 'a', name: '小美', type: 'girl' }], beats: [] });
     assert.equal(script.scene, want, name);
   }
+});
+
+test('片頭片尾：依情緒挑樂器，像素風用 8-bit，難過的片子用下行收尾，太短不加', () => {
+  const base = { title: '小狗', mood: 'happy' };
+  const a = pickJingles(base, 12);
+  assert.ok(JINGLES.steel.intro.includes(a.intro) && JINGLES.steel.outro.includes(a.outro));
+  assert.deepEqual(pickJingles(base, 12), a, '同一份劇本固定同一組');
+  const p = pickJingles(base, 12, 'pixel');
+  assert.ok(p.intro.startsWith('nes') && p.outro.startsWith('nes'));
+  assert.ok(JINGLES.pizzi.sad.includes(pickJingles({ title: 'x', mood: 'sad' }, 10).outro));
+  assert.ok(pickJingles({ title: 'x', mood: 'epic' }, 10).intro.startsWith('hit'));
+  assert.equal(pickJingles(base, 3), null);
 });

@@ -37,3 +37,38 @@ export function sfxClip(name, t) {
   if (!list.length) return null;
   return list[hash(name, String(Math.round(t * 100))) % list.length];
 }
+
+// ---------------------------------------------------------------- 片頭片尾音樂
+// Kenney「Music Jingles」（CC0，vendor/kenney/jingles/License.txt）。五種樂器的旋律大致平行，
+// 依音高分析分成：上行（片頭）、平穩收尾或上行（片尾）、下行（難過的片尾）。
+export const JINGLES = {
+  steel: { intro: ['steel10'], outro: ['steel03', 'steel12', 'steel13'], sad: ['steel01', 'steel14'] },
+  pizzi: { intro: ['pizzi02', 'pizzi10', 'pizzi15'], outro: ['pizzi03', 'pizzi12'], sad: ['pizzi01', 'pizzi14'] },
+  sax: { intro: ['sax02', 'sax10'], outro: ['sax03', 'sax12'], sad: ['sax01', 'sax14'] },
+  hit: { intro: ['hit03', 'hit10', 'hit11'], outro: ['hit04', 'hit05', 'hit15'], sad: ['hit09', 'hit15'] },
+  nes: { intro: ['nes12', 'nes03', 'nes08'], outro: ['nes13', 'nes05'], sad: ['nes11', 'nes07'] },
+};
+/** 情緒 → 樂器；像素風一律用 8-bit */
+const MOOD_JINGLE = { happy: 'steel', playful: 'pizzi', calm: 'sax', epic: 'hit', tense: 'hit', sad: 'pizzi' };
+
+/** 依劇本挑片頭、片尾各一段（同一份劇本固定同一組）；太短的片子（4 秒以下）不加 */
+export function pickJingles(script, duration, style = '') {
+  if (duration < 4) return null;
+  const fam = JINGLES[style === 'pixel' ? 'nes' : MOOD_JINGLE[script.mood] ?? 'steel'];
+  const h = hash('jingle', script.title ?? '');
+  const ends = script.mood === 'sad' ? fam.sad : fam.outro;
+  return { intro: fam.intro[h % fam.intro.length], outro: ends[(h >>> 3) % ends.length] };
+}
+
+const jingleClips = {};
+/** 下載並解碼指定的 jingle（只抓用到的兩段） */
+export function loadJingles(names) {
+  if (typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return Promise.resolve(false);
+  const ac = new OfflineAudioContext(1, 1, 44100);
+  return Promise.all(names.map((n) => jingleClips[n] ? true : fetch(new URL(`../../vendor/kenney/jingles/${n}.mp3`, import.meta.url))
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+    .then((b) => ac.decodeAudioData(b))
+    .then((buf) => { jingleClips[n] = { data: buf.getChannelData(0), rate: buf.sampleRate }; return true; })
+    .catch(() => false))).then((r) => r.every(Boolean));
+}
+export const jingleClip = (name) => jingleClips[name] ?? null;
