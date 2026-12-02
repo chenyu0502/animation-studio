@@ -355,3 +355,10 @@ test('海底：中文寫法都會對到 sea，而且預設沒有天氣', () => {
     assert.equal(script.weather, 'none', name);
   }
 });
+
+test('沙漠、蘑菇森林、糖果王國：代號與中文寫法都對得到', () => {
+  for (const [name, want] of [['desert', 'desert'], ['沙漠', 'desert'], ['蘑菇森林', 'mushroom'], ['香菇村', 'mushroom'], ['candy', 'candy'], ['糖果王國', 'candy'], ['甜點城堡', 'candy']]) {
+    const { script } = normalizeScript({ title: 't', scene: name, characters: [{ id: 'a', name: '小美', type: 'girl' }], beats: [] });
+    assert.equal(script.scene, want, name);
+  }
+});

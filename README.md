@@ -15,8 +15,9 @@ canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 - **劇本與畫風分開**：劇本只描述「誰在哪裡做什麼」（角色、動作、道具、鏡頭、字幕、特效），不含任何畫法，所以換畫風是即時的，不用再呼叫 AI。
 - **引擎會的東西**（第一期）：
   - 角色：人（小孩／大人）、貓、狗，以及 19 種動物（兔子、熊、熊貓、豬、乳牛、水牛、馬、斑馬、大象、長頸鹿、山羊、猴子、大猩猩、河馬、犀牛、麋鹿、鱷魚、青蛙、樹懶）：四腳身體用程式畫，頭換成 Kenney「Animal Pack Remastered」的圓形頭像，所有畫風都用；身體顏色跟著頭、預設大小跟著動物（`engine/species.js`）。劇本的 `kind` 寫英文代號、中文名或別名都可以（`script.js` 的 `speciesOf`，「熊貓」不會被當成「熊」）。另有 26 種全身動物（小鳥、鴨子、母雞、公雞、小雞、企鵝、貓頭鷹、鸚鵡、蝴蝶、天鵝、紅鶴、烏龜、蝸牛、蛇、螃蟹、老鼠、松鼠、刺蝟、袋鼠、老虎、恐龍、海豚、鯊魚、魚、河豚、章魚）：整張 Microsoft Fluent Emoji 側面圖（`engine/critters.js`、`rig.js` 的 `drawCritter`），所有畫風都用；沒有骨架，依物種用「一跳一跳、左右搖擺、大步走、伸縮滑行、在空中拍翅、在半空中游」來動，跳起、跌倒、轉圈、躺下、說話則用擠壓伸展與傾斜表現。圖片原本的朝向記在資料表，面向另一邊時鏡射。
-  - 場景：雪地公園、海邊、城市街道、森林、草地公園、家裡客廳、海底，各有白天、黃昏、晚上。
+  - 場景：雪地公園、海邊、城市街道、森林、草地公園、家裡客廳、海底、沙漠、蘑菇森林、糖果王國，各有白天、黃昏、晚上。
   - 海底（`sea`，劇本寫「海底」「海裡」「珊瑚礁」「underwater」都會對到）：水色上淺下深，沒有太陽、雲與天氣，改成從水面照下、左右擺動的光束與水面波光；遠處有岩石海草剪影與游過的魚群，近處有會隨水流搖擺的海草珊瑚、岩石、冒上去的泡泡、游來游去的小魚，沙地上有貝殼與海星。會游的全身動物（魚、河豚、章魚、海豚、鯊魚）浮在水中不貼地。插畫角色風的海草、岩石、泡泡、小魚用 Kenney「Fish Pack」的圖（`stamp` 加了 `flip` 鏡射與 `skew` 搖擺），其他畫風用程式畫。
+  - 沙漠（`desert`）：遠處有平頂山、兩層沙丘與仙人掌剪影，近處有仙人掌、石頭、路牌，沙地上有小石子。蘑菇森林（`mushroom`）：遠處山丘上有巨大蘑菇剪影，近處有紅、棕、米色的大小蘑菇與草叢，晚上有忽明忽暗的螢火蟲。糖果王國（`candy`）：粉紅色天空，遠處是淋了白色糖霜的薄荷綠與粉色山丘和巨大棒棒糖剪影，近處有棒棒糖、拐杖糖、軟糖，地上撒彩色糖粒。劇本寫「荒漠」「香菇」「甜點」等也會對到。插畫角色風的仙人掌、蘑菇、棒棒糖等用 Kenney「Platformer Art Deluxe」的向量圖（以 4 倍、蘑菇 12 倍點陣化後裁切，`vendor/kenney/plat/`），其他畫風用程式畫。
   - 動作：27 個。
   - 道具：14 種。
   - 特效：9 種。
@@ -51,6 +52,6 @@ node tools/stills.mjs 0 cozy,papercut,pixel 1,3,6 stills.jpg   # 拍範例的單
 
 音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」與「Interface Sounds」，CC0，轉成單聲道 MP3 共約 180 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。
 
-美術素材（都是 CC0，www.kenney.nl）：`vendor/kenney/`（Kenney「Toon Characters 1」，`vendor/kenney/License.txt`）、`vendor/kenney/bg/`（「Background Elements Redux」，`vendor/kenney/bg/License.txt`）、`vendor/kenney/fx/`（「Particle Pack」，縮小成 192×192，`vendor/kenney/fx/License.txt`）、`vendor/kenney/animals/`（「Animal Pack Remastered」的圓形頭像，`vendor/kenney/animals/License.txt`）、`vendor/kenney/sea/`（「Fish Pack」的向量圖，`vendor/kenney/sea/License.txt`）。另外 `vendor/fluent/`（道具、家具、建築）與 `vendor/fluent/animals/`（全身動物）是 Microsoft Fluent Emoji 平面版的 SVG（MIT，取自 @iconify-json/fluent-emoji-flat 1.2.6，`vendor/fluent/License.txt`）；`vendor/fluent3d/` 是同一套的 3D 版 PNG（MIT，取自 github.com/microsoft/fluentui-emoji，`vendor/fluent3d/License.txt`）。
+美術素材（都是 CC0，www.kenney.nl）：`vendor/kenney/`（Kenney「Toon Characters 1」，`vendor/kenney/License.txt`）、`vendor/kenney/bg/`（「Background Elements Redux」，`vendor/kenney/bg/License.txt`）、`vendor/kenney/fx/`（「Particle Pack」，縮小成 192×192，`vendor/kenney/fx/License.txt`）、`vendor/kenney/animals/`（「Animal Pack Remastered」的圓形頭像，`vendor/kenney/animals/License.txt`）、`vendor/kenney/sea/`（「Fish Pack」的向量圖，`vendor/kenney/sea/License.txt`）、`vendor/kenney/plat/`（「Platformer Art Deluxe」，`vendor/kenney/plat/License.txt`）。另外 `vendor/fluent/`（道具、家具、建築）與 `vendor/fluent/animals/`（全身動物）是 Microsoft Fluent Emoji 平面版的 SVG（MIT，取自 @iconify-json/fluent-emoji-flat 1.2.6，`vendor/fluent/License.txt`）；`vendor/fluent3d/` 是同一套的 3D 版 PNG（MIT，取自 github.com/microsoft/fluentui-emoji，`vendor/fluent3d/License.txt`）。
 
 第三方程式（都是 MIT）：`vendor/mp4-muxer.mjs`（`vendor/mp4-muxer.LICENSE`）、`vendor/pixi.min.mjs`（PixiJS 8.23.0，`vendor/pixi.js.LICENSE`）、`vendor/rough.esm.js`（Rough.js 4.6.6，`vendor/rough.LICENSE`）、`vendor/perfect-freehand.mjs`（perfect-freehand 1.2.3，`vendor/perfect-freehand.LICENSE`）、`vendor/pixi-filters.mjs`（pixi-filters 6.1.5，`vendor/pixi-filters.LICENSE`；檔案裡的 `from"pixi.js"` 改成 `from"./pixi.min.mjs"`，不需要 import map）。

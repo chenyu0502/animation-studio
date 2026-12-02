@@ -74,6 +74,12 @@ const SEA = ['background_rock_a', 'background_rock_b', 'background_seaweed_a', '
   'seaweed_orange_a', 'seaweed_orange_b', 'seaweed_grass_a', 'bubble_a', 'bubble_b', 'fish_blue', 'fish_green', 'fish_orange', 'fish_pink',
   'fish_red', 'fish_brown', 'fish_grey_long_a'];
 
+// 沙漠、蘑菇森林、糖果王國（「Platformer Art Deluxe」，CC0，vendor/kenney/plat/License.txt）：
+// 向量圖以 4 倍（蘑菇 12 倍）畫成 PNG 再裁切，名稱前面加 plat_
+const PLAT = ['cactus', 'rock', 'plant', 'plant_purple', 'bush', 'bush_big', 'sign', 'cloud', 'cane_small', 'heart',
+  'gumdrop_blue', 'gumdrop_green', 'gumdrop_orange', 'gumdrop_yellow', 'lollipop_green', 'lollipop_orange', 'lollipop_swirl', 'lollipop_swirl2', 'lollipop_yellow',
+  'shroom_tall_brown', 'shroom_tall_red', 'shroom_tall_tan', 'shroom_tiny_brown', 'shroom_tiny_red', 'shroom_tiny_tan'];
+
 export function loadKenneyBg() {
   if (bgStarted) return bgStarted;
   if (typeof Image === 'undefined') return (bgStarted = Promise.resolve(false));
@@ -91,6 +97,7 @@ export function loadKenneyBg() {
   return (bgStarted = Promise.all([
     ...BG.map((name) => one(name, `../../vendor/kenney/bg/${name}.png`, name)),
     ...SEA.map((name) => one(name, `../../vendor/kenney/sea/${name}.svg`, 'sea_' + name, 256)),
+    ...PLAT.map((name) => one(name, `../../vendor/kenney/plat/${name}.png`, 'plat_' + name)),
   ]).then((r) => r.every(Boolean)));
 }
 

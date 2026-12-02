@@ -54,9 +54,13 @@ function clearSky(scene, time) {
   // 海底：上面靠近水面比較亮，越深越暗
   if (scene === 'sea') return time === 'night' ? { top: '#123a63', bottom: '#061a33', tint: ['#0a1840', 0.25] }
     : time === 'sunset' ? { top: '#5aa6c8', bottom: '#1d4f80', tint: ['#ff9a5a', 0.08] } : { top: '#74d0ec', bottom: '#1f6aa8', tint: null };
+  // 糖果王國的黃昏、晚上偏粉紫
+  if (scene === 'candy' && time === 'night') return { top: '#2a1f4d', bottom: '#6a4a8a', tint: ['#2a1f50', 0.28] };
+  if (scene === 'candy' && time === 'sunset') return { top: '#8a6fc4', bottom: '#ffb3c8', tint: ['#ff8aa8', 0.12] };
   if (time === 'night') return { top: '#0f1a3d', bottom: '#33457a', tint: ['#1c2350', 0.32] };
   if (time === 'sunset') return { top: '#5b6fb4', bottom: '#ffb07a', tint: ['#ff8a4a', 0.14] };
-  const day = { snow: ['#a9cff0', '#eaf4fb'], beach: ['#5fb4ee', '#d4efff'], city: ['#8cc4ee', '#e4f2fb'], forest: ['#8fd0e8', '#e8f6e8'], park: ['#78c2f0', '#e2f3fb'] }[scene] ?? ['#8cc4ee', '#e4f2fb'];
+  const day = { snow: ['#a9cff0', '#eaf4fb'], beach: ['#5fb4ee', '#d4efff'], city: ['#8cc4ee', '#e4f2fb'], forest: ['#8fd0e8', '#e8f6e8'], park: ['#78c2f0', '#e2f3fb'],
+    desert: ['#6fbdf0', '#fbe9c4'], mushroom: ['#8fd6e0', '#eaf8df'], candy: ['#ffb6dc', '#fff0f7'] }[scene] ?? ['#8cc4ee', '#e4f2fb'];
   return { top: day[0], bottom: day[1], tint: null };
 }
 
@@ -91,6 +95,58 @@ const fence = (pt, x0, x1, y, col, key) => {
   pt.fill(rectPts(x0, y - 52, x1 - x0, 11), col, { key: key + 'r1' });
   pt.fill(rectPts(x0, y - 28, x1 - x0, 11), col, { key: key + 'r2' });
   for (let x = x0 + 10; x < x1; x += 60) pt.fill([[x, y], [x, y - 66], [x + 9, y - 76], [x + 18, y - 66], [x + 18, y]], shade(col, 0.06), { key: key + x });
+};
+
+/** 起伏的稜線（沙丘、山丘）：從 y0 起伏 amp，填到 bottom */
+const ridge = (x0, x1, y0, amp, bottom, seed, step = 60) => {
+  const P = [];
+  for (let x = x0; x <= x1; x += step) P.push([x, y0 + Math.sin(x * 0.004 + seed) * amp + Math.sin(x * 0.011 + seed * 2) * amp * 0.35]);
+  return [...P, [x1, bottom], [x0, bottom]];
+};
+/** 圓頂（蘑菇傘、軟糖）：底邊中心 (x, y)，寬 2rx、高 h */
+const dome = (x, y, rx, h, n = 18) => { const P = []; for (let i = 0; i <= n; i++) { const a = Math.PI + (i / n) * Math.PI; P.push([x + Math.cos(a) * rx, y + Math.sin(a) * h]); } return P; };
+const cactus = (pt, x, y, h, col, key) => {
+  if (stamp(pt, 'plat_cactus', x, y, h)) return;
+  const w = h * 0.24;
+  pt.fill(roundRectPts(x - w / 2, y - h, w, h, w / 2), col, { key: key + 't' });
+  pt.fill(roundRectPts(x - w * 1.6, y - h * 0.72, w * 0.62, h * 0.4, w * 0.31), col, { key: key + 'a1' });
+  pt.fill(rectPts(x - w * 1.6, y - h * 0.4, w * 1.2, w * 0.5), col, { key: key + 'a1b' });
+  pt.fill(roundRectPts(x + w * 0.98, y - h * 0.82, w * 0.62, h * 0.38, w * 0.31), col, { key: key + 'a2' });
+  pt.fill(rectPts(x + w * 0.4, y - h * 0.52, w * 1.2, w * 0.5), col, { key: key + 'a2b' });
+};
+const SHROOM = { red: ['#e8672a', '#ffb07a'], brown: ['#a8703c', null], tan: ['#e0d2b0', null] };
+/** 蘑菇：tall 是細長的大蘑菇，否則矮胖 */
+const mushroom = (pt, x, y, h, col, tall, key, dim) => {
+  if (stamp(pt, `plat_shroom_${tall ? 'tall' : 'tiny'}_${col}`, x, y, h)) return;
+  const [cap, spot] = SHROOM[col], rx = h * (tall ? 0.52 : 0.62), capY = y - h * (tall ? 0.78 : 0.55);
+  pt.fill([[x - h * 0.1, y], [x - h * 0.07, capY], [x + h * 0.07, capY], [x + h * 0.1, y]], dim('#f1ead8'), { key: key + 's' });
+  const capH = h * (tall ? 0.3 : 0.42), base = capY + h * 0.08;
+  pt.fill(dome(x, base, rx, capH), dim(cap), { key: key + 'c' });
+  // 斑點位置用菇傘的寬高比例，保證落在菇傘裡面
+  if (spot) for (const [fx, fy, fr] of [[-0.5, 0.3, 0.16], [0.08, 0.62, 0.2], [0.55, 0.25, 0.12]]) pt.fill(circlePts(x + fx * rx, base - fy * capH, fr * capH, 12), dim(spot), { key: key + 'sp' + fx, outline: false });
+};
+const lollipop = (pt, x, y, h, col, key, dim, i) => {
+  if (stamp(pt, 'plat_' + ['lollipop_orange', 'lollipop_swirl', 'lollipop_green', 'lollipop_swirl2', 'lollipop_yellow'][i % 5], x, y, h)) return;
+  const r = h * 0.24, cy = y - h + r;
+  pt.fill(rectPts(x - h * 0.025, cy, h * 0.05, y - cy), dim('#fbf6ee'), { key: key + 's' });
+  pt.fill(circlePts(x, cy, r, 28), dim(col), { key: key + 'h' });
+  const P = []; for (let k = 0; k <= 40; k++) { const a = k * 0.42, rr = r * 0.85 * (k / 40); P.push([x + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
+  pt.line(P, dim('#ffffff'), Math.max(3, r * 0.14), { key: key + 'sw' });
+};
+const cane = (pt, x, y, h, key, dim) => {
+  if (stamp(pt, 'plat_cane_small', x, y, h * 0.55, { flip: hash(key) % 2 === 1 })) return;
+  const w = h * 0.09, P = [[x, y]];
+  for (let k = 0; k <= 12; k++) { const a = Math.PI + (k / 12) * Math.PI; P.push([x + h * 0.14 + Math.cos(a) * h * 0.14, y - h + h * 0.14 + Math.sin(a) * h * 0.14]); }
+  P.splice(1, 0, [x, y - h + h * 0.14]);
+  pt.line(P, dim('#e8414f'), w, { key: key + 'r' });
+  for (let k = 0; k < 5; k++) { const yy = y - h * 0.15 - k * h * 0.17; pt.line([[x - w / 2, yy + w * 0.4], [x + w / 2, yy - w * 0.4]], dim('#ffffff'), w * 0.4, { key: key + 'st' + k }); }
+};
+const gumdrop = (pt, x, y, h, i, key, dim) => {
+  const name = ['gumdrop_blue', 'gumdrop_green', 'gumdrop_orange', 'gumdrop_yellow'][i % 4];
+  if (stamp(pt, 'plat_' + name, x, y, h)) return;
+  const col = ['#2aa8e6', '#6fcf4a', '#ee7a2a', '#ffcc22'][i % 4];
+  pt.fill(dome(x, y, h * 0.68, h), dim(col), { key: key });
+  pt.fill(dome(x - h * 0.15, y - h * 0.35, h * 0.2, h * 0.35, 8), dim(mix(col, '#ffffff', 0.45)), { key: key + 'hl', outline: false });
 };
 
 /** 回傳三層：{ factor, draw(pt, t) }。factor 越小移動越慢（越遠） */
@@ -279,6 +335,76 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
         pt.fill(circlePts(x - r * 0.35, y - r * 0.35, r * 0.3, 8), '#ffffff', { key: 'bubh' + i, outline: false, flat: true, alpha: 0.8 });
       }
     });
+  } else if (scene === 'desert') {
+    far((pt) => {
+      const R = fresh('desert');
+      // 遠處的平頂山與兩層沙丘，最後面的沙丘上有仙人掌剪影
+      pt.fill([[1180, 700], [1240, 560], [1520, 560], [1600, 700]], dim('#e0a878'), { key: 'mesa' });
+      pt.fill([[1240, 560], [1520, 560], [1530, 585], [1232, 585]], dim('#c98a5e'), { key: 'mesaT', outline: false });
+      pt.fill([[240, 720], [300, 610], [430, 610], [500, 720]], dim('#e6b488'), { key: 'mesa2' });
+      pt.fill(ridge(-400, W + 400, 690, 30, 820, 1.3), dim('#f2d6a0'), { key: 'dune1', outline: false });
+      for (let i = 0; i < 6; i++) { const x = 80 + i * 330 + R.r(-60, 60); cactus(pt, x, 700 + Math.sin(x * 0.004 + 1.3) * 30 + Math.sin(x * 0.011 + 2.6) * 10, R.r(60, 90), dim('#c9b27a'), 'fc' + i); }
+      pt.fill(ridge(-400, W + 400, 760, 22, 820, 4.1), dim('#ecc98a'), { key: 'dune2', outline: false });
+    });
+    mid((pt) => {
+      pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#efcb8c'), { key: 'mg', outline: false });
+      for (const [x, h] of [[160, 250], [1660, 300], [1880, 190]]) cactus(pt, x, 826, h, dim('#5fa83a'), 'cc' + x);
+      for (const [x, h] of [[420, 70], [1380, 90]]) {
+        if (stamp(pt, 'plat_rock', x, 824, h)) continue;
+        pt.fill([[x - h, 824], [x - h * 0.7, 824 - h * 0.7], [x - h * 0.1, 824 - h], [x + h * 0.6, 824 - h * 0.75], [x + h, 824]], dim('#b9a58a'), { key: 'rk' + x });
+      }
+      if (!stamp(pt, 'plat_sign', 1180, 830, 120)) {
+        pt.fill(rectPts(1174, 730, 12, 100), dim('#a0703c'), { key: 'sgp' });
+        pt.fill(roundRectPts(1120, 720, 120, 64, 8), dim('#c08a4a'), { key: 'sgb' });
+      }
+      stamp(pt, 'plat_plant', 560, 826, 60); stamp(pt, 'plat_bush', 1500, 826, 50); // 只有插畫角色風有小草
+    });
+  } else if (scene === 'mushroom') {
+    far((pt, t) => {
+      const R = fresh('mushroom');
+      // 遠處的山丘與巨大蘑菇剪影（參考 Kenney「Mushroom expansion」的背景）
+      const sil = dim('#7fbf5a', 0.45);
+      for (let i = 0; i < 6; i++) {
+        const x = -60 + i * 380 + R.r(-60, 60), h = R.r(160, 300), rx = R.r(60, 110);
+        pt.fill(rectPts(x - 12, 760 - h, 24, h), sil, { key: 'fms' + i, outline: false });
+        pt.fill(dome(x, 760 - h + 10, rx, rx * 0.5), sil, { key: 'fmc' + i, outline: false });
+      }
+      pt.fill(ridge(-400, W + 400, 740, 26, 820, 2.2), dim('#6aa84a'), { key: 'hill', outline: false });
+    });
+    mid((pt, t) => {
+      pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#5a9e44'), { key: 'mg', outline: false });
+      for (const [x, h, col, tall] of [[130, 520, 'red', true], [420, 230, 'tan', false], [1300, 200, 'brown', false], [1620, 560, 'brown', true], [1880, 420, 'tan', true]])
+        mushroom(pt, x, 828, h, col, tall, 'ms' + x, dim);
+      for (const [x, h, col] of [[560, 90, 'red'], [1160, 80, 'tan'], [1450, 70, 'red']]) mushroom(pt, x, 826, h, col, false, 'mt' + x, dim);
+      if (!stamp(pt, 'plat_bush_big', 820, 828, 80)) pt.fill(dome(820, 828, 130, 70), dim('#4f9a3a'), { key: 'bsh' });
+      // 晚上有螢火蟲：慢慢飄、忽明忽暗
+      if (night) for (let i = 0; i < 14; i++) {
+        const R2 = fresh('fly' + i), x = R2.r(0, W) + Math.sin(t * 0.6 + i) * 60, y = R2.r(350, 800) + Math.sin(t * 0.9 + i * 2) * 30;
+        const a = 0.45 + 0.45 * Math.sin(t * 3 + i * 1.7);
+        pt.fill(circlePts(x, y, 26, 14), '#fff27a', { key: 'ffg' + i, outline: false, flat: true, alpha: a * 0.3 });
+        pt.fill(circlePts(x, y, 8, 10), '#fffbc0', { key: 'ff' + i, outline: false, flat: true, alpha: Math.min(1, a + 0.2) });
+      }
+    });
+  } else if (scene === 'candy') {
+    far((pt) => {
+      const R = fresh('candy');
+      // 粉色、薄荷綠的糖霜山丘，上面淋一圈白色糖霜，遠處有巨大棒棒糖剪影
+      for (let i = 0; i < 5; i++) {
+        const x = 60 + i * 450 + R.r(-50, 50), h = R.r(220, 320);
+        pt.fill(rectPts(x - 6, 780 - h, 12, h), dim('#f7d6e6'), { key: 'fls' + i, outline: false });
+        pt.fill(circlePts(x, 780 - h, R.r(50, 70), 24), dim(['#ffc0d8', '#c8f0de', '#ffe3a8'][i % 3]), { key: 'flh' + i, outline: false });
+      }
+      pt.fill(ridge(-400, W + 400, 700, 40, 820, 0.7), dim('#bfeedd'), { key: 'h1', outline: false });
+      pt.fill(ridge(-400, W + 400, 712, 40, 730, 0.7).slice(0, -2).concat(ridge(-400, W + 400, 728, 40, 0, 0.7).slice(0, -2).reverse()), dim('#ffffff'), { key: 'h1f', outline: false });
+      pt.fill(ridge(-400, W + 400, 760, 30, 820, 3.3), dim('#ffc4dc'), { key: 'h2', outline: false });
+    });
+    mid((pt) => {
+      pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#f7b3cf'), { key: 'mg', outline: false });
+      const cols = ['#ff7a2a', '#ffffff', '#3fd06a', '#ffffff', '#ffcc22'];
+      [[150, 330], [470, 220], [1450, 260], [1760, 360]].forEach(([x, h], i) => lollipop(pt, x, 830, h, cols[i % 5], 'lp' + x, dim, i));
+      for (const x of [1250, 1900]) cane(pt, x, 830, 260, 'cn' + x, dim);
+      [[640, 80], [1120, 70], [1600, 90], [330, 60]].forEach(([x, h], i) => gumdrop(pt, x, 832, h, i, 'gd' + x, dim));
+    });
   } else if (scene === 'room') {
     far((pt) => {
       pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f3e2c8', 0.4), { key: 'wall', outline: false });
@@ -312,16 +438,24 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#7d7f8a', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#7d7f8a', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
     if (scene === 'room') for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
     if (scene === 'city') for (let i = 0; i < 9; i++) pt.fill(rectPts(-100 + i * 250, 990, 130, 16), '#f4f1ea', { key: 'lane' + i, outline: false });
-    if (scene === 'park' || scene === 'forest') for (let i = 0; i < 22; i++) { const x = R.r(-100, W + 100), y = R.r(GROUND + 30, H - 20); pt.fill(circlePts(x, y, 7, 8), ['#ffffff', '#f2c230', '#f08bb0'][i % 3], { key: 'fl' + i, outline: false }); }
+    if (scene === 'park' || scene === 'forest' || scene === 'mushroom') for (let i = 0; i < 22; i++) { const x = R.r(-100, W + 100), y = R.r(GROUND + 30, H - 20); pt.fill(circlePts(x, y, 7, 8), ['#ffffff', '#f2c230', '#f08bb0'][i % 3], { key: 'fl' + i, outline: false }); }
     if (scene === 'snow') for (let i = 0; i < 10; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), R.r(60, 160), R.r(8, 16), 0, 18), '#e3eef8', { key: 'sd' + i, outline: false });
     if (scene === 'sea') for (let i = 0; i < 8; i++) {
       const x = R.r(0, W), y = R.r(GROUND + 40, H - 30);
       if (i % 2) { const P = []; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU, r = k % 2 ? 7 : 17; P.push([x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7]); } pt.fill(P, ['#f08a3a', '#e8506a'][i % 4 === 1 ? 0 : 1], { key: 'star' + i }); }
       else pt.fill(ellipsePts(x, y, 16, 10, R.r(0, 3), 10), '#f7e8e0', { key: 'shell' + i });
+    }
+    if (scene === 'desert') for (let i = 0; i < 14; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 30, H - 20), R.r(6, 14), R.r(4, 8), 0, 10), '#d9b47a', { key: 'pb' + i, outline: false });
+    if (scene === 'desert') for (let i = 0; i < 6; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), R.r(80, 180), R.r(6, 10), 0, 18), '#f8e0aa', { key: 'sr' + i, outline: false });
+    // 糖果王國：地上撒彩色糖粒
+    if (scene === 'candy') for (let i = 0; i < 40; i++) {
+      const x = R.r(-100, W + 100), y = R.r(GROUND + 20, H - 10), a = R.r(0, 3), c = Math.cos(a), sn = Math.sin(a);
+      pt.fill([[x - c * 10 - sn * 3, y - sn * 10 + c * 3], [x + c * 10 - sn * 3, y + sn * 10 + c * 3], [x + c * 10 + sn * 3, y + sn * 10 - c * 3], [x - c * 10 + sn * 3, y - sn * 10 - c * 3]],
+        ['#ff5a7a', '#5ab4ff', '#ffd23a', '#6fd06a', '#ffffff'][i % 5], { key: 'spr' + i, outline: false });
     }
     if (scene === 'beach') for (let i = 0; i < 6; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), 18, 10, R.r(0, 3), 10), '#f7f0e0', { key: 'shell' + i });
   });

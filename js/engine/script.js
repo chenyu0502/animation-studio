@@ -30,6 +30,9 @@ export const SCENES = {
   park: '草地公園',
   room: '家裡客廳',
   sea: '海底',
+  desert: '沙漠',
+  mushroom: '蘑菇森林',
+  candy: '糖果王國',
 };
 export const TIMES = { day: '白天', sunset: '黃昏', night: '晚上' };
 export const WEATHERS = { none: '無', snow: '下雪', rain: '下雨', leaves: '落葉', petals: '花瓣', stars: '星星' };
@@ -150,9 +153,13 @@ export function normalizeScript(raw) {
   const notes = [];
   const r = raw && typeof raw === 'object' ? raw : {};
   const duration = Math.round(Math.min(LIMITS.maxDur, Math.max(LIMITS.minDur, num(r.duration, 12))) * 2) / 2;
-  // 海底的常見寫法（海裡、水底、underwater…）
-  const seaLike = /海底|海裡|海里|水底|水裡|海中|underwater|undersea|ocean floor|seabed|reef|珊瑚/i.test(str(r.scene)) ? 'sea' : null;
-  const scene = pickKey(r.scene, SCENES, null) ?? seaLike ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');
+  // 新場景的常見寫法（海裡、水底、荒漠、香菇、甜點…）
+  const sc = str(r.scene);
+  const alike = /海底|海裡|海里|水底|水裡|海中|underwater|undersea|ocean floor|seabed|reef|珊瑚/i.test(sc) ? 'sea'
+    : /沙漠|荒漠|desert|dune|沙丘/i.test(sc) ? 'desert'
+    : /蘑菇|香菇|菇|mushroom|fairy|精靈|童話森林/i.test(sc) ? 'mushroom'
+    : /糖果|甜點|點心|零食|candy|sweet|dessert|lollipop|棒棒糖|餅乾|巧克力/i.test(sc) ? 'candy' : null;
+  const scene = pickKey(r.scene, SCENES, null) ?? alike ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');
   const time = pickKey(r.time, TIMES, 'day');
   const defaultWeather = scene === 'sea' ? 'none' : scene === 'snow' ? 'snow' : scene === 'forest' ? 'leaves' : time === 'night' ? 'stars' : 'none';
   const weather = pickKey(r.weather, WEATHERS, defaultWeather);

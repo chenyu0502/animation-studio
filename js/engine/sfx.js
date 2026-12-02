@@ -8,7 +8,7 @@ const FILES = {
   hit: 3, thud: 3, pop: 2, pickup: 2, chime: 2, question: 2, sparkle: 2, hearts: 2, confetti: 2,
 };
 /** 各場景的地面 → 腳步聲 */
-export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet' };
+export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
 
 const clips = {};
 let started = null;
