@@ -1,0 +1,6 @@
+Open Peeps by Pablo Stanley — https://www.openpeeps.com
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+These SVGs were converted from the "open-peeps.sketch" library symbols (head/*, face/*)
+with a small converter; numbers were rounded to one decimal place.

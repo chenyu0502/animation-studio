@@ -334,3 +334,15 @@ test('音效：人走路有腳步聲（左右聲道跟位置），動物沒有�
   assert.ok(steps[0].pan < steps[steps.length - 1].pan, '往右走，聲音從左邊移到右邊');
   for (const k of ['pickup', 'hearts', 'pop']) assert.ok(m.sfx.some((e) => e.kind === k), k);
 });
+
+test('Open Peeps：髮型對應到存在的頭、爺爺奶奶用專屬款、同一個角色每次都一樣', async () => {
+  const fs = await import('node:fs');
+  const { peepHeadOf } = await import('../js/engine/peeps.js');
+  for (const hair of ['short', 'long', 'spiky', 'bun', 'pigtails', 'bald', '???']) for (const id of ['a', 'b', 'c', 'kid']) {
+    const h = peepHeadOf({ id, hair });
+    assert.ok(fs.existsSync(new URL(`../vendor/openpeeps/head-${h}.svg`, import.meta.url)), h);
+    assert.equal(h, peepHeadOf({ id, hair }));
+  }
+  assert.equal(peepHeadOf({ id: 'g', hair: 'bun', voice: 'old-woman' }), 'medium-bangs-2');
+  assert.ok(['no-hair-2', 'no-hair-3'].includes(peepHeadOf({ id: 'g', hair: 'short', voice: 'old-man' })));
+});

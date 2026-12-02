@@ -6,6 +6,7 @@ import { SIZES } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
 import { CRITTERS, critterArt } from './critters.js';
+import { PEEP } from './peeps.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN = '#ffd9bf';
@@ -324,7 +325,9 @@ function drawPerson(pt, ch, st, drawProp) {
   pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(pants, -0.15), { key: key + 'lB1' });
   pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(pants, -0.15), { key: key + 'lB2' });
   pt.fill(T(ellipsePts(footB[0] + 8 * S, footB[1] - 4 * S, 18 * S, 10 * S, 0, 16)), shoe, { key: key + 'sB' });
-  if (ch.hair === 'long') pt.fill(T(ellipsePts(neck[0] - 12 * S, neck[1] - R * 0.6, R * 0.95, R * 1.25, -p.lean, 28)), ch.hairColor, { key: key + 'hl', role: 'hair' });
+  // 手繪繪本風：頭換成 Open Peeps 的手繪頭與表情臉（style.headArt，engine/peeps.js）
+  const peep = pt.style.headArt?.(ch, p.expr, p.mouth) ?? null;
+  if (ch.hair === 'long' && !peep) pt.fill(T(ellipsePts(neck[0] - 12 * S, neck[1] - R * 0.6, R * 0.95, R * 1.25, -p.lean, 28)), ch.hairColor, { key: key + 'hl', role: 'hair' });
   // 身體
   pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S, 30 * S, 12)), outfit, { key: key + 'torso', role: 'outfit' });
   pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
@@ -334,11 +337,14 @@ function drawPerson(pt, ch, st, drawProp) {
   pt.fill(T(ellipsePts(footF[0] + 8 * S, footF[1] - 4 * S, 19 * S, 10 * S, 0, 16)), shoe, { key: key + 'sF' });
   // 頭
   const hc = [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86];
-  drawHair(pt, ch, T, hc, R, p, 'back');
-  pt.fill(T(circlePts(hc[0], hc[1], R, 40)), SKIN, { key: key + 'head', role: 'skin' });
-  const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]);
-  pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f });
-  drawHair(pt, ch, T, hc, R, p, 'front');
+  if (peep) drawPeepHead(pt.ctx, peep, tr([neck[0], neck[1] + 2 * S]), R, (p.lean + p.head + (p.rot || 0)) * f, f * Math.sign(p.sx || 1), Math.abs(p.sx ?? 1) * sqX, sq);
+  else {
+    drawHair(pt, ch, T, hc, R, p, 'back');
+    pt.fill(T(circlePts(hc[0], hc[1], R, 40)), SKIN, { key: key + 'head', role: 'skin' });
+    const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]);
+    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f });
+    drawHair(pt, ch, T, hc, R, p, 'front');
+  }
   // 前方手臂與手上的東西
   pt.fill(T(capsulePts(...shF, ...elF, armW)), outfit, { key: key + 'aF1' });
   pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), outfit, { key: key + 'aF2' });
@@ -350,6 +356,19 @@ function drawPerson(pt, ch, st, drawProp) {
 }
 
 /** 依表情挑 Kenney 的頭：驚嚇、生氣／專注、其他 */
+/**
+ * Open Peeps 的頭：圖上脖子的位置對齊骨架的脖子，臉型寬度約 1.55 個頭半徑（頭髮會再大一圈）；
+ * 依頭的角度旋轉、面向左時鏡射，再疊上表情臉（臉在頭圖裡的位置固定）。
+ */
+function drawPeepHead(ctx, { head: Hd, face: Fc }, at, R, angle, dirX, kx, ky) {
+  const k = (1.55 * R) / Hd.skinW;
+  ctx.save();
+  ctx.translate(at[0], at[1]); ctx.rotate(angle); ctx.scale(dirX * k * kx, k * ky);
+  ctx.drawImage(Hd.img, -Hd.neckX, -Hd.neckY, Hd.w, Hd.h);
+  ctx.drawImage(Fc.img, PEEP.faceX - Hd.neckX, PEEP.faceY - Hd.neckY, Fc.w, Fc.h);
+  ctx.restore();
+}
+
 const spriteHead = (expr) => (['wow', 'scared', 'dizzy'].includes(expr) ? 'headShock' : ['angry', 'focus', 'sly', 'think'].includes(expr) ? 'headFocus' : 'head');
 
 /**

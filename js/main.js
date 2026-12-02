@@ -361,7 +361,7 @@ load(SAMPLES[0].script, { prompt: SAMPLES[0].prompt, save: false });
 requestAnimationFrame(tick);
 renderWorks(); syncKey();
 // 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
-illustrated.ready().then(() => { renderThumbs(); draw(state.frame, true); });
+Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
 // 3D 黏土風的圖（約 2 MB）等插畫角色風載入後再抓，不拖慢第一次畫面
 illustrated.ready().then(() => clay3d.ready()).then(() => { renderThumbs(); draw(state.frame, true); });
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）

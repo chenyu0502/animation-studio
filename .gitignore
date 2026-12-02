@@ -3,3 +3,6 @@ node_modules
 stills.jpg
 undefined/
 *.zip
+*.sketch
+*.fig
+*.studio

@@ -3,12 +3,14 @@
 // - 填色：位置稍微偏一點，再疊一層蠟筆紋理，像用色筆塗上去
 // - 細線（眼睛、嘴巴、雨絲）用 perfect-freehand：筆畫兩端收細，像毛筆或沾水筆
 // - 每兩格重畫一次線條（line boil），一秒 12 張，是手繪動畫的晃動感；整張畫在米色畫紙上
+// 人物的頭用 Open Peeps（Pablo Stanley，CC0，vendor/openpeeps/）：表情依情緒換圖，說話時嘴巴開合。
 // 同一個形狀用固定種子，每一格的抖動都一樣；只有每兩格換一次，畫面才不會亂跳。
 // 授權：vendor/rough.LICENSE、vendor/perfect-freehand.LICENSE（MIT）。
 import rough from '../../vendor/rough.esm.js';
 import { getStroke } from '../../vendor/perfect-freehand.mjs';
 import { RNG, W, H, hash, mix, polyBBox, shade } from '../engine/core.js';
 import { FONT } from '../engine/painter.js';
+import { loadPeeps, peepArt } from '../engine/peeps.js';
 
 const HAND = '"jf-openhuninn-2.0","Yuanti TC","Kaiti TC","DFKai-SB","BiauKai",' + FONT;
 const PAPER = '#f6efe1';
@@ -72,6 +74,10 @@ function fillStroke(ctx, outline) {
   ctx.closePath(); ctx.fill();
 }
 
+// 人物的頭換成 Open Peeps 的手繪頭與表情臉（CC0）；膚色和畫紙上的手一樣
+const SKIN_ON_PAPER = tint('#ffd9bf');
+loadPeeps(SKIN_ON_PAPER);
+
 export default {
   id: 'sketch',
   name: '手繪繪本風',
@@ -79,6 +85,8 @@ export default {
   font: HAND,
   ink: INK,
   onTwos: true,
+  headArt: (ch, expr, mouth) => peepArt(ch, expr, mouth),
+  ready: () => loadPeeps(SKIN_ON_PAPER),
   boilEvery: 2,
 
   sky(ctx, top, bottom) {
