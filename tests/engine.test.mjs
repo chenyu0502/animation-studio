@@ -44,7 +44,7 @@ test('AI 常見的寫法：中文名稱、別名、不認得的東西都能處�
       { id: 't', kind: 'turtle', name: '阿龜', color: '#4fa35a' },
       { id: 'k', kind: 'boy', name: '小明', size: 'small', hair: 'curly' },
     ],
-    props: [{ id: 'c', kind: 'carrot' }],
+    props: [{ id: 'c', kind: 'spaceship' }],
     actions: [
       { t: 0.5, who: '小兔', do: 'hop' }, { t: 1, who: 'r', do: '跑到', to: 80 }, { t: 2, who: 't', do: 'crawl', to: 70 },
       { t: 3, who: 'k', do: 'say', text: '加油！這是一句很長很長很長很長很長很長的台詞' }, { t: 4, who: 'k', do: 'toss', target: 'r' },
@@ -64,7 +64,7 @@ test('AI 常見的寫法：中文名稱、別名、不認得的東西都能處�
   assert.equal(script.characters[0].color, SPECIES.rabbit.color);
   assert.ok(!notes.some((n) => n.includes('rabbit')));
   assert.ok(!notes.some((n) => n.includes('turtle')), '烏龜是支援的全身動物，不算替換');
-  assert.ok(notes.some((n) => n.includes('carrot')));
+  assert.ok(notes.some((n) => n.includes('spaceship')));
   assert.ok(notes.some((n) => n.includes('crawl')));
   assert.equal(script.actions.find((a) => a.who === 'r' && a.t === 0.5).do, 'jump');
   assert.ok(script.actions.every((a) => a.t <= 12));
@@ -374,4 +374,18 @@ test('片頭片尾：依情緒挑樂器，像素風用 8-bit，難過的片子�
   assert.ok(JINGLES.pizzi.sad.includes(pickJingles({ title: 'x', mood: 'sad' }, 10).outro));
   assert.ok(pickJingles({ title: 'x', mood: 'epic' }, 10).intro.startsWith('hit'));
   assert.equal(pickJingles(base, 3), null);
+});
+
+test('擴充道具：中文名、別名都對得到；大型道具不能撿，改成揮手', () => {
+  const { script, notes } = normalizeScript({
+    title: 't', scene: 'park', characters: [{ id: 'a', name: '小美', type: 'girl' }],
+    props: [{ id: 'p1', kind: '漢堡', x: 30 }, { id: 'p2', kind: 'teddy bear', x: 40 }, { id: 'p3', kind: '汽車', x: 70, holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: 'eat', prop: 'p1' }, { t: 2, who: 'a', do: 'pickup', prop: 'p3' }, { t: 3, who: 'a', do: 'pickup', prop: '風箏' }],
+  });
+  assert.deepEqual(script.props.map((p) => p.kind).slice(0, 3), ['burger', 'teddy', 'car']);
+  assert.equal(script.props[2].holder, null);
+  assert.equal(script.actions[0].prop, 'p1');
+  assert.equal(script.actions[1].do, 'wave');
+  assert.ok(notes.some((n) => n.includes('汽車')));
+  assert.equal(script.props.find((p) => p.kind === 'kite')?.holder ?? null, null, '撿東西時自動建立的道具放在地上');
 });

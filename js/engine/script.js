@@ -5,6 +5,7 @@
 
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
+import { EXTRA_PROPS } from './fluent.js';
 
 /** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
 export function speciesOf(v) {
@@ -75,7 +76,10 @@ export const ACTIONS = {
 export const PROPS = {
   ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
+  ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
+/** 大型道具：放在地上，不能撿、丟、送、吃 */
+export const isBigProp = (kind) => !!EXTRA_PROPS[kind]?.[6];
 
 export const EFFECTS = {
   impact: '撞擊', sparkle: '閃亮', hearts: '愛心', confetti: '彩帶', question: '問號', exclaim: '驚嘆號', zzz: '睡覺 Z', sweat: '汗滴', smoke: '一陣煙',
@@ -143,7 +147,11 @@ const ACTION_ALIASES = {
   steal: 'pickup', catch: 'pickup', kick: 'throw', bark: 'talk', meow: 'talk',
 };
 
-const PROP_ALIASES = { snow: 'snowball', present: 'gift', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', cookie: 'apple', sausage: 'bone' };
+const PROP_ALIASES = {
+  snow: 'snowball', present: 'gift', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
+  // 擴充道具的中文名與別名
+  ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
+};
 
 /**
  * @param {any} raw AI 或使用者給的劇本
@@ -223,7 +231,7 @@ export function normalizeScript(raw) {
   (Array.isArray(r.props) ? r.props : []).slice(0, LIMITS.maxProps).forEach((p, i) => {
     const kind = propOf(p?.kind) ?? propOf(p?.id);
     if (!kind) { notes.push(`沒有「${str(p?.kind)}」這個道具，省略`); return; }
-    props.push({ id: str(p?.id, 20) || `p${i + 1}`, kind, x: Math.min(95, Math.max(5, num(p?.x, 50))), holder: charRef(p?.holder), color: colorOf(p?.color, null) });
+    props.push({ id: str(p?.id, 20) || `p${i + 1}`, kind, x: Math.min(95, Math.max(5, num(p?.x, 50))), holder: isBigProp(kind) ? null : charRef(p?.holder), color: colorOf(p?.color, null) });
   });
   const propIds = new Set(props.map((p) => p.id));
   /** 動作裡提到的道具：先找 id，再找種類；都沒有就自動建立（拿在做動作的角色手上） */
@@ -237,7 +245,7 @@ export function normalizeScript(raw) {
     if (same) return same.id;
     if (props.length >= LIMITS.maxProps) return null;
     const id = `${kind}${props.length + 1}`;
-    props.push({ id, kind, x: 50, holder: who, color: null });
+    props.push({ id, kind, x: 50, holder: isBigProp(kind) ? null : who, color: null });
     propIds.add(id);
     return id;
   };
@@ -279,6 +287,9 @@ export function normalizeScript(raw) {
         propIds.add(id);
         p = id;
       }
+      // 大型道具（汽車、聖誕樹…）拿不起來：改成揮手，並說明
+      const kindOfP = p && props.find((x) => x.id === p)?.kind;
+      if (p && isBigProp(kindOfP)) { notes.push(`${PROPS[kindOfP].replace(/（.*）/, '')}太大，拿不起來，改成揮手`); p = null; }
       if (p && act === 'throw') thrown.add(p);
       if (!p) { out.do = act === 'eat' ? 'laugh' : 'wave'; } else out.prop = p;
     }

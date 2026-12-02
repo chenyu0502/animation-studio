@@ -1,5 +1,6 @@
 // 道具與特效的形狀。
 import { RNG, TAU, circlePts, ellipsePts, rectPts, roundRectPts, seg, shade, EZ, xform } from './core.js';
+import { EXTRA_PROPS, fluentArt } from './fluent.js';
 
 /** 畫一個道具，(x, y) 是拿著的位置（手或嘴）或地上的位置 */
 export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
@@ -85,10 +86,12 @@ const ART_BOX = {
   ball: [50, 0.5, -2], fish: [64, 0.5, 0], bone: [54, 0.5, 0], gift: [58, 1, 2], cake: [66, 1, 2], flower: [66, 1, 2],
   balloon: [170, 1, 0], star: [56, 0.5, -20], heart: [54, 0.5, -20], book: [52, 1, 4], apple: [46, 1, 4], icecream: [70, 1, 10],
   umbrella: [190, 1, 10],
+  ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, [e[3], e[4], e[5]]])),
 };
 function artProp(pt, p, x, y, sz, facing, spin) {
   const box = ART_BOX[p.kind];
-  const im = box && pt.style?.propArt?.(p.kind, facing < 0);
+  // 擴充道具沒有程式畫的版本：畫風沒有提供圖時一律用 Fluent 平面版
+  const im = box && (pt.style?.propArt?.(p.kind, facing < 0) ?? (EXTRA_PROPS[p.kind] ? fluentArt(EXTRA_PROPS[p.kind][0], '', facing < 0) : null));
   if (!im || sz <= 0) return false;
   const [h, ay, dy] = box, H = h * sz, Wd = H * im.width / im.height;
   const c = pt.ctx;

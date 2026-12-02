@@ -1,8 +1,33 @@
 // Microsoft Fluent Emoji（MIT，vendor/fluent/License.txt、vendor/fluent3d/License.txt）：插畫角色風（平面版）與 3D 黏土風（立體版）的道具、客廳家具、城市建築。
 // SVG 先點陣化成固定大小的 canvas（道具 256、場景 512），再依調色（晚上、黃昏、雨天）各做一份快取：
 // 每次畫都套 ctx.filter 或重畫 SVG 都很慢。
+// 擴充道具：種類 → [圖片名稱, 中文, 別名, 高度, 對齊點(0.5 置中、1 底部), 垂直位移, 大型]。
+// 高度和 things.js 的 ART_BOX 同一套單位（畫面上約乘 0.35；人大約 800）。
+// 所有畫風都直接用 Fluent 圖（3D 黏土風用立體版）；大型道具（交通工具、聖誕樹、營火）放在地上，不能撿、丟、送、吃。
+export const EXTRA_PROPS = {
+  banana: ['banana', '香蕉', [], 46, 1, 4], strawberry: ['strawberry', '草莓', [], 40, 1, 4], watermelon: ['watermelon', '西瓜', [], 54, 1, 4],
+  grapes: ['grapes', '葡萄', [], 46, 1, 4], carrot: ['carrot', '紅蘿蔔', ['胡蘿蔔'], 50, 1, 4], bread: ['bread', '麵包', ['吐司', 'toast'], 48, 1, 4],
+  burger: ['hamburger', '漢堡', ['hamburger'], 50, 1, 4], pizza: ['pizza', '披薩', ['比薩'], 50, 1, 4], donut: ['doughnut', '甜甜圈', ['doughnut'], 48, 1, 4],
+  cookie: ['cookie', '餅乾', ['biscuit'], 44, 1, 4], lollipop: ['lollipop', '棒棒糖', [], 56, 1, 4], candy: ['candy', '糖果', ['sweets'], 44, 1, 4],
+  riceball: ['rice-ball', '飯糰', ['onigiri', 'rice ball'], 46, 1, 4], dumpling: ['dumpling', '餃子', ['水餃', '包子'], 44, 1, 4],
+  milk: ['glass-of-milk', '牛奶', [], 50, 1, 4], drink: ['hot-beverage', '熱飲', ['coffee', 'tea', '咖啡', '茶', '熱可可'], 46, 1, 4],
+  sushi: ['sushi', '壽司', [], 44, 1, 4],
+  teddy: ['teddy-bear', '泰迪熊', ['teddy bear', '玩具熊', '熊娃娃', '布偶', 'doll', '娃娃'], 84, 1, 4], kite: ['kite', '風箏', [], 96, 1, 4],
+  soccer: ['soccer-ball', '足球', ['football'], 50, 0.5, -2], basketball: ['basketball', '籃球', [], 52, 0.5, -2],
+  guitar: ['guitar', '吉他', [], 96, 1, 10], drum: ['drum', '鼓', ['小鼓'], 60, 1, 4], crayon: ['crayon', '蠟筆', [], 46, 1, 4],
+  pencil: ['pencil', '鉛筆', ['筆', 'pen'], 46, 1, 4], backpack: ['backpack', '書包', ['背包', 'schoolbag'], 66, 1, 4],
+  crown: ['crown', '皇冠', ['王冠'], 50, 1, 4], wand: ['magic-wand', '魔法棒', ['magic wand', '魔杖'], 66, 1, 8], key: ['key', '鑰匙', [], 46, 1, 4],
+  letter: ['envelope', '信', ['envelope', '信封', '卡片', 'card'], 44, 1, 4], sunflower: ['sunflower', '向日葵', [], 76, 1, 4],
+  rose: ['rose', '玫瑰', ['玫瑰花'], 66, 1, 4], bouquet: ['bouquet', '花束', [], 74, 1, 4], phone: ['mobile-phone', '手機', ['電話', 'cellphone'], 48, 1, 4],
+  camera: ['camera', '相機', ['照相機'], 50, 1, 4], gem: ['gem-stone', '寶石', ['diamond', '鑽石'], 46, 1, 4], trophy: ['trophy', '獎盃', ['cup'], 64, 1, 4],
+  popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],
+  skateboard: ['skateboard', '滑板', [], 70, 1, 4],
+  car: ['automobile', '汽車', ['車', '車子', 'automobile', 'taxi', '計程車'], 470, 1, 4, true], bus: ['bus', '公車', ['巴士', '校車', 'school bus'], 620, 1, 4, true],
+  bicycle: ['bicycle', '腳踏車', ['自行車', '單車', 'bike'], 330, 1, 4, true], scooter: ['kick-scooter', '滑板車', ['scooter'], 320, 1, 4, true],
+  xmastree: ['christmas-tree', '聖誕樹', ['christmas tree'], 640, 1, 4, true], campfire: ['fire', '營火', ['火', 'fire', 'bonfire', '篝火'], 220, 1, 4, true],
+};
 const PROPS = ['volleyball', 'fish', 'bone', 'wrapped-gift', 'birthday-cake', 'tulip', 'balloon', 'star', 'red-heart', 'closed-book',
-  'red-apple', 'soft-ice-cream', 'umbrella'];
+  'red-apple', 'soft-ice-cream', 'umbrella', ...Object.values(EXTRA_PROPS).map((e) => e[0])];
 const SCENE = ['couch-and-lamp', 'framed-picture', 'potted-plant', 'office-building', 'department-store', 'convenience-store', 'hotel',
   'hospital', 'school', 'post-office', 'bank', 'house', 'classical-building', 'church'];
 
@@ -141,5 +166,6 @@ export function fluentLit(name, tone = '', set = 'flat') {
 export const PROP_ART = {
   ball: 'volleyball', fish: 'fish', bone: 'bone', gift: 'wrapped-gift', cake: 'birthday-cake', flower: 'tulip', balloon: 'balloon',
   star: 'star', heart: 'red-heart', book: 'closed-book', apple: 'red-apple', icecream: 'soft-ice-cream', umbrella: 'umbrella',
+  ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[0]])),
 };
 export const isFluentScene = (name) => SCENE.includes(name);
