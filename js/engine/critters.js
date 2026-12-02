@@ -50,18 +50,22 @@ export function critterOf(v) {
 }
 
 // ---------------------------------------------------------------- 圖片
-const art = {};
+// flat 平面版（SVG，所有畫風預設）、3d 立體版（256×256 PNG，3D 黏土風）
+const SETS = {
+  flat: { src: (n) => `../../vendor/fluent/animals/${n}.svg`, N: 320, art: {}, started: null },
+  '3d': { src: (n) => `../../vendor/fluent3d/${n}.png`, N: 256, art: {}, started: null },
+};
 const mirrored = new Map();
-let started = null;
 
-/** 載入全部圖片：SVG 點陣化（身高 320 像素），再裁掉四周透明的部分，讓圖片底部就是腳底 */
-export function loadCritters() {
-  if (started) return started;
-  if (typeof Image === 'undefined') return (started = Promise.resolve(false));
-  return (started = Promise.all(Object.keys(CRITTERS).map((name) => new Promise((resolve) => {
+/** 載入全部圖片：點陣化，再裁掉四周透明的部分，讓圖片底部就是腳底 */
+export function loadCritters(set = 'flat') {
+  const S = SETS[set];
+  if (S.started) return S.started;
+  if (typeof Image === 'undefined') return (S.started = Promise.resolve(false));
+  return (S.started = Promise.all(Object.keys(CRITTERS).map((name) => new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
-      const N = 320, c = document.createElement('canvas'); c.width = c.height = N;
+      const N = S.N, c = document.createElement('canvas'); c.width = c.height = N;
       const g = c.getContext('2d'); g.drawImage(img, 0, 0, N, N);
       const px = g.getImageData(0, 0, N, N).data;
       let x0 = N, y0 = N, x1 = -1, y1 = -1;
@@ -69,26 +73,27 @@ export function loadCritters() {
       if (x1 < 0) return resolve(false);
       const out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
       out.getContext('2d').drawImage(c, -x0, -y0);
-      art[name] = out;
+      S.art[name] = out;
       resolve(true);
     };
     img.onerror = () => resolve(false);
-    img.src = new URL(`../../vendor/fluent/animals/${name}.svg`, import.meta.url).href;
+    img.src = new URL(S.src(name), import.meta.url).href;
   }))).then((r) => r.every(Boolean)));
 }
 
 /** 面向 facing（1 右、-1 左）時要畫的圖；還沒載入時回傳 null（先畫成狗） */
-export function critterArt(name, facing) {
-  const img = art[name];
+export function critterArt(name, facing, set = 'flat') {
+  const img = SETS[set].art[name];
   if (!img) return null;
   const faces = CRITTERS[name]?.faces ?? 0;
   if (!faces || faces === facing) return img;
-  if (!mirrored.has(name)) {
+  const k = set + '|' + name;
+  if (!mirrored.has(k)) {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(img, 0, 0);
-    mirrored.set(name, c);
+    mirrored.set(k, c);
   }
-  return mirrored.get(name);
+  return mirrored.get(k);
 }
 
 /** 飛行、游動的動物平常離地多高（陰影、對話框用） */

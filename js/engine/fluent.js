@@ -1,4 +1,4 @@
-// Microsoft Fluent Emoji（平面版，MIT，vendor/fluent/License.txt）：插畫角色風的道具、客廳家具、城市建築。
+// Microsoft Fluent Emoji（MIT，vendor/fluent/License.txt、vendor/fluent3d/License.txt）：插畫角色風（平面版）與 3D 黏土風（立體版）的道具、客廳家具、城市建築。
 // SVG 先點陣化成固定大小的 canvas（道具 256、場景 512），再依調色（晚上、黃昏、雨天）各做一份快取：
 // 每次畫都套 ctx.filter 或重畫 SVG 都很慢。
 const PROPS = ['volleyball', 'fish', 'bone', 'wrapped-gift', 'birthday-cake', 'tulip', 'balloon', 'star', 'red-heart', 'closed-book',
@@ -8,11 +8,14 @@ const SCENE = ['couch-and-lamp', 'framed-picture', 'potted-plant', 'office-build
 
 import { hash } from './core.js';
 
-const art = {};
+// 兩套圖：flat 平面版（SVG，插畫角色風）、3d 立體版（256×256 PNG，3D 黏土風，vendor/fluent3d/）
+const SETS = {
+  flat: { src: (n) => `../../vendor/fluent/${n}.svg`, art: {}, started: null },
+  '3d': { src: (n) => `../../vendor/fluent3d/${n}.png`, art: {}, started: null },
+};
 const cache = new Map();
-let started = null;
 
-function raster(name, size) {
+function raster(set, name, size) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -20,26 +23,28 @@ function raster(name, size) {
       const c = document.createElement('canvas');
       c.width = Math.round((img.naturalWidth || size) * k); c.height = Math.round((img.naturalHeight || size) * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      art[name] = c;
+      SETS[set].art[name] = c;
       resolve(true);
     };
     img.onerror = () => resolve(false);
-    img.src = new URL(`../../vendor/fluent/${name}.svg`, import.meta.url).href;
+    img.src = new URL(SETS[set].src(name), import.meta.url).href;
   });
 }
 
-export function loadFluent() {
-  if (started) return started;
-  if (typeof Image === 'undefined') return (started = Promise.resolve(false));
-  return (started = Promise.all([...PROPS.map((n) => raster(n, 256)), ...SCENE.map((n) => raster(n, 512))]).then((r) => r.every(Boolean)));
+export function loadFluent(set = 'flat') {
+  const S = SETS[set];
+  if (S.started) return S.started;
+  if (typeof Image === 'undefined') return (S.started = Promise.resolve(false));
+  const big = set === 'flat' ? 512 : 256; // PNG 原本就是 256，不放大
+  return (S.started = Promise.all([...PROPS.map((n) => raster(set, n, 256)), ...SCENE.map((n) => raster(set, n, big))]).then((r) => r.every(Boolean)));
 }
 
 /** 圖片；mirror 左右翻轉，tone 是 CSS filter（調色後快取）。還沒載入時回傳 null */
-export function fluentArt(name, tone = '', mirror = false) {
-  const img = art[name];
+export function fluentArt(name, tone = '', mirror = false, set = 'flat') {
+  const img = SETS[set].art[name];
   if (!img) return null;
   if (!tone && !mirror) return img;
-  const k = name + '|' + tone + '|' + (mirror ? 1 : 0);
+  const k = set + '|' + name + '|' + tone + '|' + (mirror ? 1 : 0);
   if (!cache.has(k)) {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d');
@@ -68,9 +73,9 @@ const LIT = [255, 214, 120], DARK = [52, 62, 102];
  * 晚上的建築：先整張調暗（tone），再把窗戶一扇一扇找出來（同色相連的區塊），
  * 依建築名稱固定挑大約六成亮燈（暖黃色加光暈）、其餘是暗藍色。結果快取，每格只是貼圖。
  */
-function litVersion(name, tone) {
+function litVersion(name, tone, set) {
   const cols = WINDOW_COLORS[name];
-  let img = art[name];
+  let img = SETS[set].art[name];
   if (EXTRA_WINDOWS[name]) {
     const a = document.createElement('canvas'); a.width = img.width; a.height = img.height;
     const ag = a.getContext('2d'), k = img.width / 32;
@@ -92,6 +97,8 @@ function litVersion(name, tone) {
   const isWin = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
     if (src[i * 4 + 3] < 40) continue;
+    // 3D 版的玻璃是漸層，改用「明顯偏藍」判斷
+    if (set === '3d') { const r = src[i * 4], gg = src[i * 4 + 1], b = src[i * 4 + 2]; if (b > 140 && b > r + 45 && b > gg + 10) isWin[i] = 1; continue; }
     for (const [r, gg, b] of rgb) if (Math.abs(src[i * 4] - r) + Math.abs(src[i * 4 + 1] - gg) + Math.abs(src[i * 4 + 2] - b) < 60) { isWin[i] = 1; break; }
   }
   // 同色相連的區塊＝一扇窗；依名稱與編號固定決定亮不亮
@@ -123,10 +130,10 @@ function litVersion(name, tone) {
 }
 
 /** 晚上亮燈的建築圖（窗戶亮燈、整張調暗）；還沒載入時回傳 null */
-export function fluentLit(name, tone = '') {
-  if (!art[name]) return null;
-  const k = name + '|lit|' + tone;
-  if (!cache.has(k)) cache.set(k, litVersion(name, tone));
+export function fluentLit(name, tone = '', set = 'flat') {
+  if (!SETS[set].art[name]) return null;
+  const k = set + '|' + name + '|lit|' + tone;
+  if (!cache.has(k)) cache.set(k, litVersion(name, tone, set));
   return cache.get(k);
 }
 

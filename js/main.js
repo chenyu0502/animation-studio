@@ -15,8 +15,9 @@ import papercut from './styles/papercut.js';
 import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
 import illustrated from './styles/illustrated.js';
+import clay3d from './styles/clay3d.js';
 
-const STYLES = [cozy, papercut, pixel, sketch, illustrated];
+const STYLES = [cozy, papercut, pixel, sketch, illustrated, clay3d];
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const store = {
@@ -361,6 +362,8 @@ requestAnimationFrame(tick);
 renderWorks(); syncKey();
 // 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
 illustrated.ready().then(() => { renderThumbs(); draw(state.frame, true); });
+// 3D 黏土風的圖（約 2 MB）等插畫角色風載入後再抓，不拖慢第一次畫面
+illustrated.ready().then(() => clay3d.ready()).then(() => { renderThumbs(); draw(state.frame, true); });
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
 loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });
 // 電影感特效：動畫先畫出來，再在背景載入 PixiJS（約 1.1 MB）

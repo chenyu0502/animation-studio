@@ -205,7 +205,8 @@ export function drawCharacter(pt, ch, st, drawProp) {
 function drawCritter(pt, ch, st, drawProp) {
   const C = CRITTERS[ch.critter], p = st.pose, t = st.t ?? 0, f = st.facing;
   const flip = (p.sx ?? 1) < 0 ? -1 : 1;
-  const img = critterArt(ch.critter, f * flip);
+  // 畫風可以換一套動物圖（3D 黏土風用立體版），沒有時用平面版
+  const img = pt.style?.critterArt?.(ch.critter, f * flip) ?? critterArt(ch.critter, f * flip);
   if (!C || !img) return null;
   const S = (SIZES[ch.size] ?? 1) * ANIMAL_SCALE * CHAR_SCALE;
   const H0 = C.h * S, W0 = H0 * img.width / img.height;
