@@ -4,6 +4,7 @@
 // 劇本與畫風無關：同一份劇本可以用任何畫風播放。
 
 import { SPECIES } from './species.js';
+import { CRITTERS, critterOf } from './critters.js';
 
 /** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
 export function speciesOf(v) {
@@ -98,6 +99,7 @@ export const stagePos = (v) => (v < 0 ? OFF_LEFT : v > 100 ? OFF_RIGHT : Math.mi
 export const VOICES = { boy: '小男孩', girl: '小女孩', man: '男人', woman: '女人', 'old-man': '爺爺', 'old-woman': '奶奶', cat: '貓', dog: '狗' };
 /** 劇本沒寫配音時依外型推測：貓狗用自己的叫聲，人依體型與髮型 */
 export function guessVoice(c) {
+  if (c.critter) return CRITTERS[c.critter].h < 130 ? 'cat' : 'dog'; // 小動物用貓的聲音（可愛），大的用狗的
   if (c.kind !== 'person') return c.kind;
   const female = ['long', 'pigtails', 'bun'].includes(c.hair);
   if (c.hair === 'bald') return 'old-man';
@@ -161,7 +163,9 @@ export function normalizeScript(raw) {
     let kind = pickKey(c?.kind, KINDS, null);
     // 19 種動物（兔子、熊、熊貓…）：用狗的身體，頭換成該動物（rig.js 依 species 畫）
     const species = kind ? null : speciesOf(c?.species) ?? speciesOf(c?.kind);
-    if (species) kind = 'dog';
+    // 26 種全身動物（鳥、魚、烏龜…）：整張 Fluent 圖，用跳動、搖擺、擠壓伸展來動（rig.js 的 drawCritter）
+    const critter = kind || species ? null : critterOf(c?.species) ?? critterOf(c?.kind);
+    if (species || critter) kind = 'dog';
     if (!kind) {
       const k = str(c?.kind).toLowerCase();
       kind = /cat|kitten|貓|lion|tiger|fox/.test(k) ? 'cat' : /dog|puppy|狗|wolf|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
@@ -187,9 +191,10 @@ export function normalizeScript(raw) {
       me.color = SPECIES[species].color; // 身體顏色跟著頭
       if (!SIZES[str(c?.size).toLowerCase()]) me.size = SPECIES[species].size;
     }
+    if (critter) me.critter = critter;
     const v = str(c?.voice).toLowerCase();
     // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
-    const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species ? ['cat', 'dog'].includes(v) : v === me.kind;
+    const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species || me.critter ? ['cat', 'dog'].includes(v) : v === me.kind;
     me.voice = VOICES[v] && okVoice ? v : guessVoice(me);
   });
   if (!chars.length) {

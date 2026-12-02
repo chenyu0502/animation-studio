@@ -5,6 +5,7 @@ import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, el
 import { SIZES } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
+import { CRITTERS, critterArt } from './critters.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN = '#ffd9bf';
@@ -128,11 +129,12 @@ export function personPose(act, tau, u, ctx) {
 /** 動物（貓、狗）的姿勢 */
 export function animalPose(act, tau, u, ctx) {
   const s = Math.sin;
-  const p = { bodyY: Math.sin(ctx.time * 2.4) * 1.5, tilt: 0, rot: 0, head: 0, legs: [0, 0, 0, 0], tail: 0.4 + 0.1 * s(ctx.time * 2), wag: 0, sit: 0, lie: 0, expr: 'neutral', mouth: 0, sx: 1, sq: 1, headDown: 0 };
+  const p = { bodyY: Math.sin(ctx.time * 2.4) * 1.5, ph: 0, amp: 0, tilt: 0, rot: 0, head: 0, legs: [0, 0, 0, 0], tail: 0.4 + 0.1 * s(ctx.time * 2), wag: 0, sit: 0, lie: 0, expr: 'neutral', mouth: 0, sx: 1, sq: 1, headDown: 0 };
   const gait = (amp, bounce, stride) => {
     const ph = (ctx.dist / stride) * TAU;
     p.legs = [amp * s(ph), -amp * s(ph), -amp * s(ph + 0.6), amp * s(ph + 0.6)];
     p.bodyY = Math.abs(s(ph)) * bounce; p.tail = 0.6;
+    p.ph = ph; p.amp = amp; // 全身動物（drawCritter）用步伐相位做跳動、搖擺
   };
   switch (act) {
     case 'walk': if (ctx.moving) gait(0.4, 3, 110); break;
@@ -191,7 +193,81 @@ export function blendPose(a, b, k) {
  * @returns {{head:[number,number], hand:[number,number], top:number}} 錨點（道具、對話框、特效用）
  */
 export function drawCharacter(pt, ch, st, drawProp) {
-  return ch.kind === 'person' ? drawPerson(pt, ch, st, drawProp) : drawAnimal(pt, ch, st, drawProp);
+  if (ch.kind === 'person') return drawPerson(pt, ch, st, drawProp);
+  return (ch.critter && drawCritter(pt, ch, st, drawProp)) || drawAnimal(pt, ch, st, drawProp);
+}
+
+/**
+ * 全身動物（Fluent 圖，engine/critters.js）：沒有骨架，整張圖靠移動方式與擠壓伸展表現動作。
+ * 姿勢沿用 animalPose：bodyY（跳起）、tilt/rot（傾斜、跌倒）、sq/sx（擠壓、轉圈）、lie/sit（躺、坐），
+ * 走路時的步伐相位 ph、幅度 amp 轉成各物種的動法。圖片還沒載入時回傳 null（先畫成狗）。
+ */
+function drawCritter(pt, ch, st, drawProp) {
+  const C = CRITTERS[ch.critter], p = st.pose, t = st.t ?? 0, f = st.facing;
+  const flip = (p.sx ?? 1) < 0 ? -1 : 1;
+  const img = critterArt(ch.critter, f * flip);
+  if (!C || !img) return null;
+  const S = (SIZES[ch.size] ?? 1) * ANIMAL_SCALE * CHAR_SCALE;
+  const H0 = C.h * S, W0 = H0 * img.width / img.height;
+  // 走路（amp 0.4）也要看得出跳動，所以幅度不要和跑步差太多
+  const ph = p.ph ?? 0, a0 = Math.min(1, (p.amp ?? 0) / 0.85), amp = a0 > 0.01 ? 0.6 + 0.4 * a0 : 0, s = Math.sin;
+  let lift = (p.bodyY ?? 0) * S, rot = ((p.rot ?? 0) + (p.tilt ?? 0)) * f, sq = (p.sq ?? 1) * (1 + 0.025 * s(t * 2.4 + ch.id.length));
+  let stretch = 1, dx = 0;
+  const hopK = Math.abs(s(ph));
+  switch (C.move) {
+    case 'hop': // 一跳一跳：離地時拉長、落地時壓扁
+      lift += hopK * amp * 46 * S;
+      sq *= 1 + amp * (hopK > 0.35 ? 0.1 * hopK : -0.16 * (1 - hopK / 0.35));
+      rot += -0.12 * amp * s(ph * 2) * f;
+      break;
+    case 'waddle': // 左右搖擺走
+      rot += s(ph) * (0.1 + 0.08 * amp) * Math.min(1, amp * 3);
+      lift += hopK * amp * 8 * S;
+      sq *= 1 - 0.05 * amp * (1 - hopK);
+      break;
+    case 'walk': // 大步走：上下起伏、身體微微前傾
+      lift += hopK * amp * 12 * S;
+      rot += 0.04 * amp * f + 0.03 * s(ph * 2) * amp;
+      break;
+    case 'slide': // 伸縮滑行：前後拉長、壓扁
+      stretch = 1 + 0.12 * amp * s(ph * 2);
+      sq *= 1 - 0.08 * amp * s(ph * 2);
+      break;
+    case 'fly': { // 在空中，拍翅膀（上下壓扁）
+      const flap = s(t * (amp > 0.05 ? 20 : 11));
+      lift += (C.lift ?? 140) * S * (1 - (p.lie ?? 0) * 0.9 - (p.sit ?? 0) * 0.9) + s(t * 2.6) * 10 * S;
+      sq *= 1 + 0.08 * flap; stretch = 1 - 0.06 * flap;
+      rot += 0.1 * amp * f;
+      break;
+    }
+    case 'swim': { // 在半空中游：上下起伏、身體像波浪擺動
+      lift += (C.lift ?? 60) * S * (1 - (p.lie ?? 0) * 0.8) + s(t * 2.4) * 12 * S;
+      rot += s(t * 3 + ph) * (0.06 + 0.08 * amp);
+      stretch = 1 + 0.05 * s(t * 6 + ph * 2) * (0.5 + amp);
+      break;
+    }
+    default: break;
+  }
+  // 情緒：生氣發抖、哭泣垂頭、躺下壓扁、坐下矮一點
+  if (p.expr === 'angry') dx += s(t * 60) * 3 * S;
+  if (p.expr === 'cry') sq *= 0.93 + 0.02 * s(t * 8);
+  sq *= 1 - 0.22 * (p.lie ?? 0) - 0.08 * (p.sit ?? 0);
+  if (p.lie && C.move !== 'fly' && C.move !== 'swim') rot += 0.12 * p.lie * f;
+  // 說話：身體隨嘴巴輕輕伸縮
+  sq *= 1 + 0.05 * (p.mouth ?? 0);
+  const sx = Math.max(0.15, Math.abs(p.sx ?? 1)) * stretch / Math.sqrt(sq);
+  const X = st.x + dx, base = GROUND - lift;
+  const c = pt.ctx;
+  c.save();
+  c.translate(X, base); c.rotate(rot); c.scale(sx, sq);
+  c.drawImage(img, -W0 / 2, -H0, W0, H0);
+  c.restore();
+  // 錨點：頭在前上方、嘴在前面（拿東西的位置）
+  const W = W0 * sx, H = H0 * sq;
+  const head = [X + f * W * 0.25, base - H * 0.8];
+  const mouth = [X + f * W * 0.42, base - H * 0.45];
+  if (st.hold && drawProp) drawProp(st.hold, mouth[0], mouth[1] + 10 * S, S * 0.8, f);
+  return { head, hand: mouth, top: base - H, scale: S, mouth };
 }
 
 function drawPerson(pt, ch, st, drawProp) {

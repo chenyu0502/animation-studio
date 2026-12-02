@@ -9,6 +9,7 @@ import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { kenneySetOf, kenneySprite } from '../js/engine/kenney.js';
+import { critterOf } from '../js/engine/critters.js';
 import { PIVOTS } from '../js/engine/kenney-pivots.js';
 import { SPECIES } from '../js/engine/species.js';
 import { speciesOf } from '../js/engine/script.js';
@@ -55,12 +56,13 @@ test('AI 常見的寫法：中文名稱、別名、不認得的東西都能處�
   const { script, notes } = normalizeScript(raw);
   assert.equal(script.duration, 12);
   assert.equal(script.scene, 'beach');
-  assert.deepEqual(script.characters.map((c) => c.kind), ['dog', 'person', 'person']);
+  assert.deepEqual(script.characters.map((c) => c.kind), ['dog', 'dog', 'person']);
+  assert.equal(script.characters[1].critter, 'turtle'); // 烏龜是全身動物
   // 兔子是支援的動物：狗的身體＋兔子頭，身體顏色跟著兔子頭，不算「替換」
   assert.equal(script.characters[0].species, 'rabbit');
   assert.equal(script.characters[0].color, SPECIES.rabbit.color);
   assert.ok(!notes.some((n) => n.includes('rabbit')));
-  assert.ok(notes.some((n) => n.includes('turtle')));
+  assert.ok(!notes.some((n) => n.includes('turtle')), '烏龜是支援的全身動物，不算替換');
   assert.ok(notes.some((n) => n.includes('carrot')));
   assert.ok(notes.some((n) => n.includes('crawl')));
   assert.equal(script.actions.find((a) => a.who === 'r' && a.t === 0.5).do, 'jump');
@@ -305,5 +307,15 @@ test('動物名稱：英文、中文、別名都認得，「熊貓」不會被�
   const cases = { 熊貓: 'panda', 熊: 'bear', bunny: 'rabbit', 小兔子: 'rabbit', 長頸鹿寶寶: 'giraffe', 綿羊: 'goat', Elephant: 'elephant', 老虎: null, dog: null, cat: null };
   for (const [k, want] of Object.entries(cases)) assert.equal(speciesOf(k), want, k);
   const { script } = normalizeScript({ characters: [{ id: 'a', kind: '大象' }, { id: 'b', kind: 'rabbit', size: 'big' }, { id: 'c', kind: 'tiger' }], actions: [{ t: 0, who: 'a', do: 'idle' }] });
-  assert.deepEqual(script.characters.map((c) => [c.kind, c.species ?? null, c.size]), [['dog', 'elephant', 'big'], ['dog', 'rabbit', 'big'], ['cat', null, 'normal']]);
+  assert.deepEqual(script.characters.map((c) => [c.kind, c.species ?? null, c.size]), [['dog', 'elephant', 'big'], ['dog', 'rabbit', 'big'], ['dog', null, 'normal']]);
+  assert.equal(script.characters[2].critter, 'tiger');
+});
+
+test('全身動物：中文、英文、別名都認得，最長的別名優先，Kenney 頭像的動物不受影響', () => {
+  const cases = { 小鳥: 'bird', 鴨子: 'duck', 小雞: 'baby-chick', 公雞: 'rooster', 雞: 'chicken', 松鼠: 'chipmunk', 袋鼠: 'kangaroo', 老鼠: 'mouse',
+    金魚: 'tropical-fish', 鯊魚: 'shark', 恐龍: 't-rex', dolphin: 'dolphin', 獅子: null, 熊貓: null };
+  for (const [k, want] of Object.entries(cases)) assert.equal(critterOf(k), want, k);
+  const { script } = normalizeScript({ characters: [{ id: 'a', kind: '鱷魚' }, { id: 'b', kind: '小鴨' }, { id: 'c', kind: '袋鼠', voice: 'cat' }], actions: [{ t: 0, who: 'a', do: 'idle' }] });
+  assert.deepEqual(script.characters.map((c) => [c.kind, c.species ?? null, c.critter ?? null, c.voice]),
+    [['dog', 'crocodile', null, 'dog'], ['dog', null, 'duck', 'cat'], ['dog', null, 'kangaroo', 'cat']]);
 });
