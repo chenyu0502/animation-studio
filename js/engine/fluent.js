@@ -6,6 +6,8 @@ const PROPS = ['volleyball', 'fish', 'bone', 'wrapped-gift', 'birthday-cake', 't
 const SCENE = ['couch-and-lamp', 'framed-picture', 'potted-plant', 'office-building', 'department-store', 'convenience-store', 'hotel',
   'hospital', 'school', 'post-office', 'bank', 'house', 'classical-building', 'church'];
 
+import { hash } from './core.js';
+
 const art = {};
 const cache = new Map();
 let started = null;
@@ -46,6 +48,71 @@ export function fluentArt(name, tone = '', mirror = false) {
     g.drawImage(img, 0, 0);
     cache.set(k, c);
   }
+  return cache.get(k);
+}
+
+// ---------------------------------------------------------------- 晚上的窗戶亮燈
+// 各建築圖裡窗戶的顏色（Fluent 的玻璃多半是淺藍色）；銀行、博物館的圖沒有窗戶
+const WINDOW_COLORS = {
+  'office-building': ['#83cbff'], 'convenience-store': ['#83cbff'], hotel: ['#83cbff'], school: ['#83cbff'], 'department-store': ['#50e2ff', '#3f5fff'],
+  house: ['#83cbff'], hospital: ['#d4c1ee'], 'post-office': ['#83cbff'], church: ['#00a6ed'],
+};
+const LIT = [255, 214, 120], DARK = [52, 62, 102];
+
+/**
+ * 晚上的建築：先整張調暗（tone），再把窗戶一扇一扇找出來（同色相連的區塊），
+ * 依建築名稱固定挑大約六成亮燈（暖黃色加光暈）、其餘是暗藍色。結果快取，每格只是貼圖。
+ */
+function litVersion(name, tone) {
+  const img = art[name], cols = WINDOW_COLORS[name];
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d');
+  if (tone) g.filter = tone;
+  g.drawImage(img, 0, 0);
+  g.filter = 'none';
+  if (!cols) return c;
+  const W = c.width, H = c.height;
+  const src = img.getContext('2d').getImageData(0, 0, W, H).data;
+  const out = g.getImageData(0, 0, W, H), px = out.data;
+  const rgb = cols.map((h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; });
+  const isWin = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (src[i * 4 + 3] < 40) continue;
+    for (const [r, gg, b] of rgb) if (Math.abs(src[i * 4] - r) + Math.abs(src[i * 4 + 1] - gg) + Math.abs(src[i * 4 + 2] - b) < 60) { isWin[i] = 1; break; }
+  }
+  // 同色相連的區塊＝一扇窗；依名稱與編號固定決定亮不亮
+  const glow = document.createElement('canvas'); glow.width = W; glow.height = H;
+  const gg2 = glow.getContext('2d'), gd = gg2.createImageData(W, H);
+  const seen = new Uint8Array(W * H), stack = [];
+  let id = 0;
+  for (let s = 0; s < W * H; s++) {
+    if (!isWin[s] || seen[s]) continue;
+    const on = hash(name, String(id++)) % 10 < 6, col = on ? LIT : DARK;
+    stack.push(s); seen[s] = 1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % W;
+      const a = src[i * 4 + 3] / 255;
+      px[i * 4] = col[0]; px[i * 4 + 1] = col[1]; px[i * 4 + 2] = col[2]; px[i * 4 + 3] = Math.round(255 * a);
+      if (on) { gd.data[i * 4] = LIT[0]; gd.data[i * 4 + 1] = LIT[1]; gd.data[i * 4 + 2] = LIT[2]; gd.data[i * 4 + 3] = Math.round(255 * a); }
+      for (const j of [i - 1, i + 1, i - W, i + W]) {
+        if (j < 0 || j >= W * H || seen[j] || !isWin[j]) continue;
+        if ((j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue;
+        seen[j] = 1; stack.push(j);
+      }
+    }
+  }
+  g.putImageData(out, 0, 0);
+  // 光暈：亮的窗戶模糊後疊上去（只做一次，之後走快取）
+  gg2.putImageData(gd, 0, 0);
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8; g.filter = `blur(${Math.round(W / 60)}px)`; g.drawImage(glow, 0, 0); g.restore();
+  return c;
+}
+
+/** 晚上亮燈的建築圖（窗戶亮燈、整張調暗）；還沒載入時回傳 null */
+export function fluentLit(name, tone = '') {
+  if (!art[name]) return null;
+  const k = name + '|lit|' + tone;
+  if (!cache.has(k)) cache.set(k, litVersion(name, tone));
   return cache.get(k);
 }
 

@@ -8,7 +8,7 @@ import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, 
  * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），由畫風先做成調好色的圖片快取（每次畫都套 filter 太慢）。
  */
 function stamp(pt, name, x, y, h, o = {}) {
-  const img = pt.style?.bgArt?.(name, o.tint, pt.tone);
+  const img = pt.style?.bgArt?.(name, o.tint, pt.tone, o);
   if (!img) return false;
   const w = (o.w ?? h * img.width / img.height);
   const c = pt.ctx;
@@ -157,7 +157,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       for (let i = 0; i < 11; i++) {
         const x = -150 + i * 210, h = 260 + R.r(0, 220), col = dim(['#9fb2c8', '#b4a8c4', '#a8bfb8', '#c4b4a0'][i % 4]);
         // 插畫角色風：改貼 Fluent Emoji 的建築（大樓、商店、學校、醫院……），高低照舊
-        if (stamp(pt, CITY_ART[i % CITY_ART.length], x + 95, 784, Math.max(250, h * 0.95))) continue;
+        if (stamp(pt, CITY_ART[i % CITY_ART.length], x + 95, 784, Math.max(250, h * 0.95), { lit: night })) continue; // 晚上窗戶亮燈
         pt.fill(rectPts(x, 780 - h, 190, h), col, { key: 'bd' + i });
         for (let r = 0; r < Math.floor(h / 70); r++) for (let c = 0; c < 3; c++) pt.fill(rectPts(x + 24 + c * 55, 800 - h + r * 70, 30, 34), night ? (R.f() > 0.4 ? '#ffe08a' : '#3a4670') : dim('#dceaf6'), { key: `w${i}_${r}_${c}`, outline: false });
       }
