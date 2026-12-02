@@ -7,6 +7,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
   const eat = p.eatK ?? 0;
   const sz = s * (1 - eat * 0.6);
   const R = (P) => (spin ? xform(P, x, y, spin) : P);
+  if (artProp(pt, p, x, y, sz, facing, spin)) return;
   switch (p.kind) {
     case 'ball': {
       const col = c ?? '#e0473c';
@@ -73,6 +74,29 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       break;
     default: pt.fill(circlePts(x, y, 18 * sz, 16), c ?? '#f2c230', { key: k });
   }
+}
+
+/**
+ * 插畫角色風：道具改貼 Fluent Emoji 圖（style.propArt）。
+ * 每種道具的 [高度, 錨點在圖片高度的哪裡（1＝底部、0.5＝中心）, 錨點相對 y 的位移]，都是 sz 單位，
+ * 大小和位置對齊程式畫的版本，拿在手上、丟出去、被吃掉縮小都不用另外處理。
+ */
+const ART_BOX = {
+  ball: [50, 0.5, -2], fish: [64, 0.5, 0], bone: [54, 0.5, 0], gift: [58, 1, 2], cake: [66, 1, 2], flower: [66, 1, 2],
+  balloon: [170, 1, 0], star: [56, 0.5, -20], heart: [54, 0.5, -20], book: [52, 1, 4], apple: [46, 1, 4], icecream: [70, 1, 10],
+  umbrella: [190, 1, 10],
+};
+function artProp(pt, p, x, y, sz, facing, spin) {
+  const box = ART_BOX[p.kind];
+  const im = box && pt.style?.propArt?.(p.kind, facing < 0);
+  if (!im || sz <= 0) return false;
+  const [h, ay, dy] = box, H = h * sz, Wd = H * im.width / im.height;
+  const c = pt.ctx;
+  c.save();
+  c.translate(x, y); if (spin) c.rotate(spin);
+  c.drawImage(im, -Wd / 2, dy * sz - H * ay, Wd, H);
+  c.restore();
+  return true;
 }
 
 export function heartPts(x, y, r) {
