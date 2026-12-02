@@ -176,13 +176,22 @@ export function compile(script) {
     }
     const move = Math.abs(x1 - here.x) > 4;
     segs[a.who].push({ t0, t1, act: a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0 });
+    // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
+    if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
+      const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
+      for (let t = t0 + step * 0.5; t < t1 - 0.05; t += step) {
+        const x = lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0));
+        sfx.push({ t, kind: 'step', soft: a.do === 'sneak', pan: clamp((x - 960) / 1400, -0.6, 0.6) });
+      }
+    }
     // 道具
     if (a.prop && propById[a.prop]) {
       const pid = a.prop;
-      if (a.do === 'pickup') propEvents[pid].push({ t: t0 + a.dur * 0.5, type: 'hold', who: a.who });
+      if (a.do === 'pickup') { propEvents[pid].push({ t: t0 + a.dur * 0.5, type: 'hold', who: a.who }); sfx.push({ t: t0 + a.dur * 0.5, kind: 'pickup' }); }
       if (a.do === 'give' && a.target) {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         propEvents[pid].push({ t: t0 + a.dur * 0.55, type: 'hold', who: a.target });
+        sfx.push({ t: t0 + a.dur * 0.55, kind: 'pickup' });
       }
       if (a.do === 'eat') {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
@@ -230,6 +239,12 @@ export function compile(script) {
   for (const id of Object.keys(propEvents)) propEvents[id].sort((a, b) => a.t - b.t);
   const effects = [...script.effects.map((e) => ({ ...e })), ...autoFx].sort((a, b) => a.t - b.t);
   for (const e of script.effects) if (e.kind === 'impact') sfx.push({ t: e.t, kind: 'hit' });
+  // 特效的音效：問號、閃亮、愛心、彩帶；劇本自己寫的驚嘆號也「啵」一聲（驚訝動作自動加的已經有了）
+  const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti' };
+  for (const e of effects) {
+    if (FX_SOUND[e.kind]) sfx.push({ t: e.t, kind: FX_SOUND[e.kind] });
+    else if (e.kind === 'exclaim' && !e.auto) sfx.push({ t: e.t, kind: 'pop' });
+  }
   for (const c of script.captions) sfx.push({ t: c.t, kind: 'caption' });
 
   return {

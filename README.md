@@ -47,6 +47,8 @@ node --test tests/engine.test.mjs
 node tools/stills.mjs 0 cozy,papercut,pixel 1,3,6 stills.jpg   # 拍範例的單格拼成一張圖（需要全域 Playwright 與 ffmpeg）
 ```
 
+音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」與「Interface Sounds」，CC0，轉成單聲道 MP3 共約 180 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。
+
 美術素材（都是 CC0，www.kenney.nl）：`vendor/kenney/`（Kenney「Toon Characters 1」，`vendor/kenney/License.txt`）、`vendor/kenney/bg/`（「Background Elements Redux」，`vendor/kenney/bg/License.txt`）、`vendor/kenney/fx/`（「Particle Pack」，縮小成 192×192，`vendor/kenney/fx/License.txt`）、`vendor/kenney/animals/`（「Animal Pack Remastered」的圓形頭像，`vendor/kenney/animals/License.txt`）。另外 `vendor/fluent/`（道具、家具、建築）與 `vendor/fluent/animals/`（全身動物）是 Microsoft Fluent Emoji 平面版的 SVG（MIT，取自 @iconify-json/fluent-emoji-flat 1.2.6，`vendor/fluent/License.txt`）；`vendor/fluent3d/` 是同一套的 3D 版 PNG（MIT，取自 github.com/microsoft/fluentui-emoji，`vendor/fluent3d/License.txt`）。
 
 第三方程式（都是 MIT）：`vendor/mp4-muxer.mjs`（`vendor/mp4-muxer.LICENSE`）、`vendor/pixi.min.mjs`（PixiJS 8.23.0，`vendor/pixi.js.LICENSE`）、`vendor/rough.esm.js`（Rough.js 4.6.6，`vendor/rough.LICENSE`）、`vendor/perfect-freehand.mjs`（perfect-freehand 1.2.3，`vendor/perfect-freehand.LICENSE`）、`vendor/pixi-filters.mjs`（pixi-filters 6.1.5，`vendor/pixi-filters.LICENSE`；檔案裡的 `from"pixi.js"` 改成 `from"./pixi.min.mjs"`，不需要 import map）。

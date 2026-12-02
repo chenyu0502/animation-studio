@@ -319,3 +319,18 @@ test('全身動物：中文、英文、別名都認得，最長的別名優先�
   assert.deepEqual(script.characters.map((c) => [c.kind, c.species ?? null, c.critter ?? null, c.voice]),
     [['dog', 'crocodile', null, 'dog'], ['dog', null, 'duck', 'cat'], ['dog', null, 'kangaroo', 'cat']]);
 });
+
+test('音效：人走路有腳步聲（左右聲道跟位置），動物沒有；撿東西、特效、劇本寫的驚嘆號有音效', () => {
+  const { script } = normalizeScript({
+    characters: [{ id: 'a', kind: 'person', x: 20 }, { id: 'd', kind: 'dog', x: 80 }],
+    props: [{ id: 'b', kind: 'ball', x: 50 }],
+    actions: [{ t: 0.5, who: 'a', do: 'walk', to: 45, dur: 2 }, { t: 0.5, who: 'd', do: 'run', to: 60, dur: 1 }, { t: 3, who: 'a', do: 'pickup', prop: 'b' }],
+    effects: [{ t: 5, kind: 'hearts' }, { t: 6, kind: 'exclaim', at: 'a' }],
+  });
+  const m = compile(script);
+  const steps = m.sfx.filter((e) => e.kind === 'step');
+  assert.ok(steps.length >= 3, '走 2 秒至少要有幾步');
+  assert.ok(steps.every((e) => e.t >= 0.5 && e.t <= 2.5 && Math.abs(e.pan) <= 0.6));
+  assert.ok(steps[0].pan < steps[steps.length - 1].pan, '往右走，聲音從左邊移到右邊');
+  for (const k of ['pickup', 'hearts', 'pop']) assert.ok(m.sfx.some((e) => e.kind === k), k);
+});

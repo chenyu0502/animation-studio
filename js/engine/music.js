@@ -1,5 +1,6 @@
 // 配樂與音效：全部用 Web Audio 合成（OfflineAudioContext），依劇本的情緒選曲風，
 // 角色丟東西、撞到、跳起來、說話時自動加上音效。同一份劇本每次合成的結果都一樣。
+import { STEP_SURFACE, loadSfx, sfxClip } from './sfx.js';
 import { RNG } from './core.js';
 
 const MOODS = {
@@ -19,6 +20,7 @@ const hz = (m) => 440 * 2 ** ((m - 69) / 12);
  * @returns {Promise<{left: Float32Array, right: Float32Array, sampleRate: number}>}
  */
 export async function buildScore(model, sampleRate = 48000) {
+  await loadSfx(); // 錄音音效（第一次才下載，之後直接用）
   const s = model.script, M = MOODS[s.mood] ?? MOODS.happy;
   const dur = model.duration, len = Math.ceil((dur + 0.05) * sampleRate);
   const ac = new OfflineAudioContext(2, len, sampleRate);
@@ -107,10 +109,23 @@ export async function buildScore(model, sampleRate = 48000) {
   const voiced = (t) => voices.some((v) => Math.abs(v.t - t) < 0.3);
 
   // ---- 音效 ----
+  // 有錄音的用錄音（Kenney），音量依種類調整；腳步聲很輕，只是讓走路有質感
+  const LEVEL = { step: 0.3, hit: 0.75, thud: 0.7, pop: 0.45, pickup: 0.5, chime: 0.4, question: 0.4, sparkle: 0.35, hearts: 0.4, confetti: 0.45 };
+  const surface = STEP_SURFACE[s.scene] ?? 'grass';
+  const play = (clip, t, vol, pan = 0) => {
+    if (t >= dur) return;
+    const b = ac.createBuffer(1, clip.data.length, clip.rate); b.copyToChannel(clip.data, 0);
+    const src = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner();
+    src.buffer = b; g.gain.value = vol; p.pan.value = pan;
+    src.connect(g); g.connect(p); p.connect(sfxBus); src.start(t);
+  };
   for (const e of model.sfx) {
     const t = e.t, bus = sfxBus;
     if (e.kind === 'blip' && voiced(t)) continue;
+    const clip = sfxClip(e.kind === 'step' ? 'step-' + surface : e.kind, t);
+    if (clip) { play(clip, t, (LEVEL[e.kind] ?? 0.5) * (e.soft ? 0.5 : 1), e.pan ?? 0); continue; }
     switch (e.kind) {
+      case 'pickup': case 'question': case 'sparkle': case 'hearts': case 'confetti': tone(t, 500, 0.08, { type: 'sine', vol: 0.25, slideTo: 1100, rel: 0.04, bus }); break;
       case 'whoosh': hiss(t, 0.3, { vol: 0.35, type: 'bandpass', f: 600, f2: 3000, q: 2, bus }); break;
       case 'hit': hiss(t, 0.18, { vol: 0.6, type: 'lowpass', f: 2500, bus }); tone(t, 160, 0.15, { type: 'sine', vol: 0.6, slideTo: 50, rel: 0.05, bus }); break;
       case 'thud': tone(t, 110, 0.2, { type: 'sine', vol: 0.6, slideTo: 40, rel: 0.05, bus }); hiss(t, 0.1, { vol: 0.2, type: 'lowpass', f: 900, bus }); break;
