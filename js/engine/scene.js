@@ -14,7 +14,11 @@ function stamp(pt, name, x, y, h, o = {}) {
   const c = pt.ctx;
   c.save();
   c.globalAlpha *= o.alpha ?? 1;
-  c.drawImage(img, x - w * (o.ax ?? 0.5), y - h * (o.ay ?? 1), w, h);
+  // flip：左右鏡射；skew：以底部為軸左右傾斜（海草搖擺）
+  c.translate(x, y);
+  if (o.skew) c.transform(1, 0, -o.skew, 1, 0, 0);
+  if (o.flip) c.scale(-1, 1);
+  c.drawImage(img, -w * (o.ax ?? 0.5), -h * (o.ay ?? 1), w, h);
   c.restore();
   return true;
 }
@@ -35,7 +39,7 @@ export const isOvercast = (weather) => weather === 'rain' || weather === 'snow';
 /** 天空與整體色調 */
 export function skyColors(scene, time, weather = 'none') {
   const clear = clearSky(scene, time);
-  if (scene === 'room' || !isOvercast(weather)) return clear;
+  if (scene === 'room' || scene === 'sea' || !isOvercast(weather)) return clear;
   // 雨天：整片灰藍、色調壓暗；雪天：灰白但明亮
   if (weather === 'rain') {
     if (time === 'night') return { top: '#141b2c', bottom: '#2c3548', tint: ['#1c2338', 0.36] };
@@ -47,6 +51,9 @@ export function skyColors(scene, time, weather = 'none') {
 
 function clearSky(scene, time) {
   if (scene === 'room') return { top: '#f3e6d4', bottom: '#f3e6d4', tint: time === 'night' ? ['#1c2350', 0.28] : time === 'sunset' ? ['#ff9a5a', 0.1] : null };
+  // 海底：上面靠近水面比較亮，越深越暗
+  if (scene === 'sea') return time === 'night' ? { top: '#123a63', bottom: '#061a33', tint: ['#0a1840', 0.25] }
+    : time === 'sunset' ? { top: '#5aa6c8', bottom: '#1d4f80', tint: ['#ff9a5a', 0.08] } : { top: '#74d0ec', bottom: '#1f6aa8', tint: null };
   if (time === 'night') return { top: '#0f1a3d', bottom: '#33457a', tint: ['#1c2350', 0.32] };
   if (time === 'sunset') return { top: '#5b6fb4', bottom: '#ffb07a', tint: ['#ff8a4a', 0.14] };
   const day = { snow: ['#a9cff0', '#eaf4fb'], beach: ['#5fb4ee', '#d4efff'], city: ['#8cc4ee', '#e4f2fb'], forest: ['#8fd0e8', '#e8f6e8'], park: ['#78c2f0', '#e2f3fb'] }[scene] ?? ['#8cc4ee', '#e4f2fb'];
@@ -107,7 +114,19 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   const dim = (c, k = 0.35) => (night ? mix(c, '#1c2350', k) : sunset ? mix(c, '#c86a5a', k * 0.35) : c);
 
   // 天體與雲
-  if (scene !== 'room') skyL((pt, t) => {
+  // 海底：沒有太陽和雲，改成從水面照下來、左右輕輕擺動的光束，以及水面的波光
+  if (scene === 'sea') skyL((pt, t) => {
+    const a = night ? 0.05 : 0.13;
+    for (let i = 0; i < 6; i++) {
+      const x = 120 + i * 330 + Math.sin(t * 0.5 + i * 1.3) * 60, w = 70 + (i % 3) * 30;
+      pt.fill([[x - w, -20], [x + w, -20], [x + w * 2.6 + 160, 820], [x - w * 0.4 + 160, 820]], '#ffffff', { key: 'ray' + i, outline: false, flat: true, alpha: a });
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = ((i * 260 + t * 30) % 2400) - 200, y = 40 + (i % 3) * 26;
+      pt.fill(ellipsePts(x, y, 90, 7, 0, 14), '#ffffff', { key: 'glint' + i, outline: false, flat: true, alpha: night ? 0.08 : 0.25 });
+    }
+  });
+  if (scene !== 'room' && scene !== 'sea') skyL((pt, t) => {
     const R = fresh('sky');
     if (overcast) { /* 陰天看不到太陽和月亮 */ }
     else if (night) { if (!stamp(pt, 'moonFull', 1500, 190, 150, { ay: 0.5 })) pt.fill(circlePts(1500, 190, 62, 36), '#fff4c8', { key: 'moon', outline: false, glow: true }); }
@@ -191,6 +210,75 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
       pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
     });
+  } else if (scene === 'sea') {
+    const water = skyColors('sea', time).bottom;
+    far((pt, t) => {
+      const R = fresh('sea-far');
+      // 遠處的岩石與海草剪影（插畫角色風用 Kenney 的淺藍色剪影圖）
+      const sil = mix(water, '#bfe6f5', 0.35);
+      pt.fill([[-300, 700], [100, 610], [380, 660], [700, 560], [1000, 650], [1350, 580], [1700, 640], [2200, 600], [2200, 800], [-300, 800]], sil, { key: 'ridge', outline: false });
+      for (let i = 0; i < 9; i++) {
+        const x = -100 + i * 260 + R.r(-40, 40), h = R.r(160, 260);
+        const name = ['background_seaweed_a', 'background_seaweed_b', 'background_seaweed_c', 'background_rock_a', 'background_seaweed_g', 'background_rock_b', 'background_seaweed_h'][i % 7];
+        if (stamp(pt, 'sea_' + name, x, 806, h, { skew: name.includes('weed') ? Math.sin(t * 1.1 + i) * 0.05 : 0 })) continue;
+        for (let k = 0; k < 3; k++) {
+          const P = [];
+          for (let j = 0; j <= 8; j++) { const u = j / 8; P.push([x + (k - 1) * 22 + Math.sin(u * 3 + t * 1.1 + i + k) * 14 * u, 800 - u * h * (0.7 + k * 0.15)]); }
+          pt.line(P, mix(sil, '#ffffff', 0.15), 12, { key: `bsw${i}_${k}` });
+        }
+      }
+      // 遠處的魚群：小小的剪影，慢慢游過
+      for (let g = 0; g < 3; g++) {
+        const dir = g % 2 ? -1 : 1, sp = 40 + g * 15, y0 = 230 + g * 120;
+        const cx = dir > 0 ? ((R.r(0, 2400) + t * sp) % 2600) - 300 : 2300 - ((R.r(0, 2400) + t * sp) % 2600);
+        for (let k = 0; k < 7; k++) {
+          const x = cx + (k % 4) * 46 * -dir + R.r(-10, 10), y = y0 + Math.floor(k / 2) * 22 + Math.sin(t * 2 + k) * 5;
+          pt.fill([...ellipsePts(x, y, 16, 7, 0, 10)], mix(water, '#ffffff', 0.4), { key: `sch${g}_${k}`, outline: false, flat: true });
+          pt.fill([[x - dir * 14, y], [x - dir * 26, y - 7], [x - dir * 26, y + 7]], mix(water, '#ffffff', 0.4), { key: `scht${g}_${k}`, outline: false, flat: true });
+        }
+      }
+    });
+    mid((pt, t) => {
+      const R = fresh('sea-mid');
+      pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#d8c088'), { key: 'seabed', outline: false });
+      // 岩石
+      for (const [x, h, name] of [[300, 170, 'rock_a'], [1560, 150, 'rock_b']]) {
+        if (stamp(pt, 'sea_' + name, x, 822, h)) continue;
+        pt.fill([[x - 110, 820], [x - 80, 740], [x - 20, 700], [x + 50, 715], [x + 100, 770], [x + 115, 820]], dim('#8e9aa6'), { key: 'rk' + x });
+      }
+      // 海草與珊瑚：底部固定、上面隨水流搖擺
+      const weeds = [[120, 'seaweed_green_a', '#2f9e5a', 230], [420, 'seaweed_pink_a', '#d877c8', 180], [560, 'seaweed_orange_a', '#f08a3a', 120],
+        [1180, 'seaweed_green_d', '#2f9e5a', 200], [1400, 'seaweed_grass_a', '#3fae6a', 160], [1700, 'seaweed_pink_b', '#d877c8', 200], [1850, 'seaweed_green_b', '#279a52', 250]];
+      weeds.forEach(([x, name, col, h], i) => {
+        const sway = Math.sin(t * 1.4 + i * 1.7) * 0.07;
+        if (stamp(pt, 'sea_' + name, x, 826, h, { skew: sway })) return;
+        for (let k = 0; k < 3; k++) {
+          const P = [];
+          for (let j = 0; j <= 10; j++) { const u = j / 10; P.push([x + (k - 1) * 24 + sway * h * u * u * 1.6 + Math.sin(u * 4 + k) * 8, 822 - u * h * (0.75 + 0.15 * k)]); }
+          pt.line(P, dim(shade(col, k * 0.06)), 16 - k * 2, { key: `sw${i}_${k}` });
+        }
+      });
+      // 游來游去的小魚
+      const fishes = [['fish_orange', '#f39c32', 420, 70, 1], ['fish_blue', '#3f8fd0', 300, 55, -1], ['fish_pink', '#e58ad6', 520, 85, 1], ['fish_green', '#3fbf6a', 610, 45, -1]];
+      fishes.forEach(([name, col, y0, sp, dir], i) => {
+        const x = dir > 0 ? ((R.r(0, 2400) + t * sp) % 2600) - 300 : 2300 - ((R.r(0, 2400) + t * sp) % 2600);
+        const y = y0 + Math.sin(t * 1.3 + i * 2) * 18;
+        if (stamp(pt, 'sea_' + name, x, y, 90, { ay: 0.5, flip: dir < 0 })) return;
+        pt.fill(ellipsePts(x, y, 34, 18, 0, 18), dim(col), { key: 'af' + i });
+        pt.fill([[x - dir * 28, y], [x - dir * 54, y - 18], [x - dir * 54, y + 18]], dim(shade(col, -0.12)), { key: 'aft' + i });
+        pt.fill(circlePts(x + dir * 18, y - 4, 4, 8), '#2b2730', { key: 'afe' + i, outline: false });
+      });
+      // 泡泡：從海草和岩石之間冒上去，左右輕晃
+      // 循環長度 2000（超出畫面上緣很多），繞回底部的跳動不會出現在畫面上
+      for (let i = 0; i < 28; i++) {
+        const x0 = [130, 300, 430, 1190, 1560, 1860][i % 6] + R.r(-30, 30), sp = R.r(45, 85), r = R.r(6, 16);
+        const y = 820 - ((R.r(0, 2000) + t * sp) % 2000), x = x0 + Math.sin(t * 2 + i) * 10;
+        if (y < -40) continue;
+        if (stamp(pt, i % 2 ? 'sea_bubble_a' : 'sea_bubble_b', x, y, r * 4.5, { ay: 0.5 })) continue;
+        pt.fill(circlePts(x, y, r, 14), '#ffffff', { key: 'bub' + i, outline: false, flat: true, alpha: 0.35 });
+        pt.fill(circlePts(x - r * 0.35, y - r * 0.35, r * 0.3, 8), '#ffffff', { key: 'bubh' + i, outline: false, flat: true, alpha: 0.8 });
+      }
+    });
   } else if (scene === 'room') {
     far((pt) => {
       pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f3e2c8', 0.4), { key: 'wall', outline: false });
@@ -224,12 +312,17 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#7d7f8a', forest: '#4f8f42', park: '#6cb85a', room: '#c89464' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#7d7f8a', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
     if (scene === 'room') for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
     if (scene === 'city') for (let i = 0; i < 9; i++) pt.fill(rectPts(-100 + i * 250, 990, 130, 16), '#f4f1ea', { key: 'lane' + i, outline: false });
     if (scene === 'park' || scene === 'forest') for (let i = 0; i < 22; i++) { const x = R.r(-100, W + 100), y = R.r(GROUND + 30, H - 20); pt.fill(circlePts(x, y, 7, 8), ['#ffffff', '#f2c230', '#f08bb0'][i % 3], { key: 'fl' + i, outline: false }); }
     if (scene === 'snow') for (let i = 0; i < 10; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), R.r(60, 160), R.r(8, 16), 0, 18), '#e3eef8', { key: 'sd' + i, outline: false });
+    if (scene === 'sea') for (let i = 0; i < 8; i++) {
+      const x = R.r(0, W), y = R.r(GROUND + 40, H - 30);
+      if (i % 2) { const P = []; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k / 10) * TAU, r = k % 2 ? 7 : 17; P.push([x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7]); } pt.fill(P, ['#f08a3a', '#e8506a'][i % 4 === 1 ? 0 : 1], { key: 'star' + i }); }
+      else pt.fill(ellipsePts(x, y, 16, 10, R.r(0, 3), 10), '#f7e8e0', { key: 'shell' + i });
+    }
     if (scene === 'beach') for (let i = 0; i < 6; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), 18, 10, R.r(0, 3), 10), '#f7f0e0', { key: 'shell' + i });
   });
   return layers;
@@ -237,7 +330,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
 
 /** 天氣粒子（螢幕座標，畫在最上層） */
 export function weatherParticles(pt, weather, t, scene) {
-  if (weather === 'none' || (scene === 'room' && weather !== 'stars')) return;
+  if (weather === 'none' || scene === 'sea' || (scene === 'room' && weather !== 'stars')) return; // 海底沒有天氣
   const R = RNG('weather', weather);
   if (weather === 'snow') for (let i = 0; i < 90; i++) {
     const sp = R.r(40, 110), x = (R.r(0, W) + Math.sin(t * 0.8 + i) * 30 + 2000) % W, y = (R.r(0, H) + t * sp) % (H + 20) - 10;

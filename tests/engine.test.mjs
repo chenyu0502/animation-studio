@@ -346,3 +346,12 @@ test('Open Peeps：髮型對應到存在的頭、爺爺奶奶用專屬款、同�
   assert.equal(peepHeadOf({ id: 'g', hair: 'bun', voice: 'old-woman' }), 'medium-bangs-2');
   assert.ok(['no-hair-2', 'no-hair-3'].includes(peepHeadOf({ id: 'g', hair: 'short', voice: 'old-man' })));
 });
+
+// ---- 海底場景 ----
+test('海底：中文寫法都會對到 sea，而且預設沒有天氣', () => {
+  for (const name of ['sea', '海底', '海裡', '珊瑚礁', 'underwater']) {
+    const { script } = normalizeScript({ title: 't', scene: name, characters: [{ id: 'a', name: '小魚', type: 'fish' }], beats: [] });
+    assert.equal(script.scene, 'sea', name);
+    assert.equal(script.weather, 'none', name);
+  }
+});

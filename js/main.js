@@ -70,7 +70,7 @@ function setScript(script, voices = []) {
 function showScript(s, notes) {
   $('scriptCard').hidden = false;
   $('scriptTitle').textContent = s.title;
-  const L = { snow: '雪地公園', beach: '海邊', city: '城市街道', forest: '森林', park: '草地公園', room: '家裡客廳' }[s.scene];
+  const L = { snow: '雪地公園', beach: '海邊', city: '城市街道', forest: '森林', park: '草地公園', room: '家裡客廳', sea: '海底' }[s.scene];
   const T = { day: '白天', sunset: '黃昏', night: '晚上' }[s.time];
   const M = { happy: '歡樂', playful: '俏皮', epic: '熱血', calm: '溫馨', tense: '緊張', sad: '感傷' }[s.mood];
   $('scriptMeta').textContent = `${L}・${T}・${M}・${s.duration} 秒`;

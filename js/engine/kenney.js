@@ -1,6 +1,7 @@
 // Kenney「Toon Characters 1」的人物零件（CC0，vendor/kenney/License.txt），
 // 「Background Elements Redux」的背景零件（CC0，vendor/kenney/bg/License.txt），
 // 「Particle Pack」的粒子特效（CC0，vendor/kenney/fx/License.txt，縮小成 192×192），
+// 「Fish Pack 2.0」的海底景物（CC0，vendor/kenney/sea/License.txt），
 // 以及「Animal Pack Remastered」的動物頭（CC0，vendor/kenney/animals/License.txt，所有畫風都用）。
 // 插畫角色風用這些零件畫人：骨架照常算關節，手臂、腿、身體、頭的圖片貼在對應的關節之間（rig.js 的 drawSpritePerson），
 // 所以 27 個動作都能做，不受素材只有 45 張固定姿勢的限制。貓狗素材包裡沒有，仍用程式畫。
@@ -67,15 +68,30 @@ const bg = {};
 const tinted = new Map();
 let bgStarted = null;
 
+// 海底場景（「Fish Pack 2.0」，CC0，vendor/kenney/sea/License.txt）：向量圖，點陣化成 256×256，名稱前面加 sea_
+const SEA = ['background_rock_a', 'background_rock_b', 'background_seaweed_a', 'background_seaweed_b', 'background_seaweed_c', 'background_seaweed_g',
+  'background_seaweed_h', 'rock_a', 'rock_b', 'seaweed_green_a', 'seaweed_green_b', 'seaweed_green_d', 'seaweed_pink_a', 'seaweed_pink_b',
+  'seaweed_orange_a', 'seaweed_orange_b', 'seaweed_grass_a', 'bubble_a', 'bubble_b', 'fish_blue', 'fish_green', 'fish_orange', 'fish_pink',
+  'fish_red', 'fish_brown', 'fish_grey_long_a'];
+
 export function loadKenneyBg() {
   if (bgStarted) return bgStarted;
   if (typeof Image === 'undefined') return (bgStarted = Promise.resolve(false));
-  return (bgStarted = Promise.all(BG.map((name) => new Promise((resolve) => {
+  const one = (name, src, key, size) => new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => { bg[name] = img; resolve(true); };
+    img.onload = () => {
+      if (!size) { bg[key] = img; return resolve(true); }
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      c.getContext('2d').drawImage(img, 0, 0, size, size);
+      bg[key] = c; resolve(true);
+    };
     img.onerror = () => resolve(false);
-    img.src = new URL(`../../vendor/kenney/bg/${name}.png`, import.meta.url).href;
-  }))).then((r) => r.every(Boolean)));
+    img.src = new URL(src, import.meta.url).href;
+  });
+  return (bgStarted = Promise.all([
+    ...BG.map((name) => one(name, `../../vendor/kenney/bg/${name}.png`, name)),
+    ...SEA.map((name) => one(name, `../../vendor/kenney/sea/${name}.svg`, 'sea_' + name, 256)),
+  ]).then((r) => r.every(Boolean)));
 }
 
 /**

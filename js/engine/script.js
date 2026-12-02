@@ -29,6 +29,7 @@ export const SCENES = {
   forest: '森林',
   park: '草地公園',
   room: '家裡客廳',
+  sea: '海底',
 };
 export const TIMES = { day: '白天', sunset: '黃昏', night: '晚上' };
 export const WEATHERS = { none: '無', snow: '下雪', rain: '下雨', leaves: '落葉', petals: '花瓣', stars: '星星' };
@@ -149,9 +150,11 @@ export function normalizeScript(raw) {
   const notes = [];
   const r = raw && typeof raw === 'object' ? raw : {};
   const duration = Math.round(Math.min(LIMITS.maxDur, Math.max(LIMITS.minDur, num(r.duration, 12))) * 2) / 2;
-  const scene = pickKey(r.scene, SCENES, null) ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');
+  // 海底的常見寫法（海裡、水底、underwater…）
+  const seaLike = /海底|海裡|海里|水底|水裡|海中|underwater|undersea|ocean floor|seabed|reef|珊瑚/i.test(str(r.scene)) ? 'sea' : null;
+  const scene = pickKey(r.scene, SCENES, null) ?? seaLike ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');
   const time = pickKey(r.time, TIMES, 'day');
-  const defaultWeather = scene === 'snow' ? 'snow' : scene === 'forest' ? 'leaves' : time === 'night' ? 'stars' : 'none';
+  const defaultWeather = scene === 'sea' ? 'none' : scene === 'snow' ? 'snow' : scene === 'forest' ? 'leaves' : time === 'night' ? 'stars' : 'none';
   const weather = pickKey(r.weather, WEATHERS, defaultWeather);
   const mood = pickKey(r.mood, MOODS, 'happy');
 
@@ -192,6 +195,8 @@ export function normalizeScript(raw) {
       if (!SIZES[str(c?.size).toLowerCase()]) me.size = SPECIES[species].size;
     }
     if (critter) me.critter = critter;
+    // 海底場景：會游的動物（魚、章魚、鯊魚…）浮在水中，不貼著沙地
+    if (critter && scene === 'sea' && CRITTERS[critter].move === 'swim') me.swimY = 110;
     const v = str(c?.voice).toLowerCase();
     // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
     const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species || me.critter ? ['cat', 'dog'].includes(v) : v === me.kind;

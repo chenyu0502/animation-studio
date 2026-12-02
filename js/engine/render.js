@@ -96,7 +96,7 @@ export function renderFrame(ctx, model, style, tReal) {
   // 角色（影子先畫）
   const anchors = {};
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
-  for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * (SIZES[ch.size] ?? 1), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) : 0)) * CHAR_SCALE, env);
+  for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * (SIZES[ch.size] ?? 1), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   for (const { ch, st } of states) {
     anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f));
   }

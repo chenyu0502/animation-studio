@@ -243,7 +243,7 @@ function drawCritter(pt, ch, st, drawProp) {
       break;
     }
     case 'swim': { // 在半空中游：上下起伏、身體像波浪擺動
-      lift += (C.lift ?? 60) * S * (1 - (p.lie ?? 0) * 0.8) + s(t * 2.4) * 12 * S;
+      lift += ((C.lift ?? 60) + (ch.swimY ?? 0)) * S * (1 - (p.lie ?? 0) * 0.8) + s(t * 2.4) * 12 * S;
       rot += s(t * 3 + ph) * (0.06 + 0.08 * amp);
       stretch = 1 + 0.05 * s(t * 6 + ph * 2) * (0.5 + amp);
       break;
