@@ -329,7 +329,18 @@ export function charState(model, id, t) {
     if (holder === id) { hold = { id: pid, kind: model.propById[pid].kind, color: model.propById[pid].color, eatK: eatProgress(model, pid, id, t) }; break; }
   }
   const talking = cur && cur.act === 'talk' && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0 } : null;
-  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle' };
+  // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
+  const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
+  if (cur) {
+    Object.assign(anim, { tau: t - cur.t0, dur: cur.t1 - cur.t0 });
+    const before = prev && prev.t1 > cur.t0 - 0.05 ? prev : null;
+    anim.prevAct = before ? before.act : 'idle';
+    if (before) Object.assign(anim, { prevTau: before.t1 - before.t0, prevDur: before.t1 - before.t0 });
+  } else {
+    const last = list.filter((s) => s.t1 <= t).pop();
+    if (last) Object.assign(anim, { tau: t - last.t1, dur: 1, prevAct: last.act, prevTau: last.t1 - last.t0, prevDur: last.t1 - last.t0 });
+  }
+  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim };
 }
 
 function eatProgress(model, pid, who, t) {

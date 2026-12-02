@@ -14,8 +14,9 @@
   import sketch from '../js/styles/sketch.js';
   import illustrated from '../js/styles/illustrated.js';
   import clay3d from '../js/styles/clay3d.js';
-  const STY = { cozy, papercut, pixel, sketch, illustrated, clay3d };
-  await illustrated.ready(); await clay3d.ready(); await sketch.ready();
+  import anim3d from '../js/styles/anim3d.js';
+  const STY = { cozy, papercut, pixel, sketch, illustrated, clay3d, anim3d };
+  await illustrated.ready(); await clay3d.ready(); await sketch.ready(); await anim3d.ready();
   await (await import('../js/engine/kenney.js')).loadAnimalHeads();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
   window.notes = SAMPLES.map((s) => normalizeScript(s.script).notes);
