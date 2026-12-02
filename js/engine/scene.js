@@ -18,6 +18,8 @@ function stamp(pt, name, x, y, h, o = {}) {
   c.restore();
   return true;
 }
+const CITY_ART = ['office-building', 'convenience-store', 'hotel', 'school', 'department-store', 'house', 'hospital', 'post-office',
+  'bank', 'classical-building', 'church'];
 /** 橫向重複的遠景帶（山、丘陵）：下緣在 y，從 x0 鋪到 x1 */
 function band(pt, name, x0, x1, y, h, tint) {
   const img = pt.style?.bgArt?.(name, tint);
@@ -154,6 +156,8 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       const R = fresh('city');
       for (let i = 0; i < 11; i++) {
         const x = -150 + i * 210, h = 260 + R.r(0, 220), col = dim(['#9fb2c8', '#b4a8c4', '#a8bfb8', '#c4b4a0'][i % 4]);
+        // 插畫角色風：改貼 Fluent Emoji 的建築（大樓、商店、學校、醫院……），高低照舊
+        if (stamp(pt, CITY_ART[i % CITY_ART.length], x + 95, 784, Math.max(250, h * 0.95))) continue;
         pt.fill(rectPts(x, 780 - h, 190, h), col, { key: 'bd' + i });
         for (let r = 0; r < Math.floor(h / 70); r++) for (let c = 0; c < 3; c++) pt.fill(rectPts(x + 24 + c * 55, 800 - h + r * 70, 30, 34), night ? (R.f() > 0.4 ? '#ffe08a' : '#3a4670') : dim('#dceaf6'), { key: `w${i}_${r}_${c}`, outline: false });
       }
@@ -197,16 +201,23 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       pt.fill(roundRectPts(260, 220, 380, 300, 10), '#ffffff', { key: 'winF' });
       pt.fill(rectPts(280, 240, 340, 260), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG', outline: false });
       pt.fill(rectPts(445, 240, 10, 260), '#ffffff', { key: 'winM', outline: false });
-      pt.fill(roundRectPts(1150, 600, 520, 170, 40), dim('#5a7ac4', 0.4), { key: 'sofa' });
-      pt.fill(roundRectPts(1130, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaL' });
-      pt.fill(roundRectPts(1620, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaR' });
-      pt.fill(roundRectPts(1250, 260, 220, 160, 8), '#c9a060', { key: 'pic' });
-      pt.fill(rectPts(1266, 276, 188, 128), dim('#8fd0e8', 0.4), { key: 'picIn', outline: false });
-      pt.fill([[1266, 404], [1330, 330], [1380, 380], [1410, 350], [1454, 404]], dim('#5a9a4a', 0.4), { key: 'picHill', outline: false });
-      pt.fill(rectPts(820, 640, 16, 150), '#5a4a3a', { key: 'lampS' });
-      pt.fill([[770, 650], [886, 650], [860, 560], [796, 560]], night ? '#ffe08a' : '#f4d9a0', { key: 'lampH', glow: night });
-      pt.fill(roundRectPts(140, 690, 90, 100, 14), '#c9744a', { key: 'pot' });
-      for (let k = 0; k < 5; k++) pt.fill(ellipsePts(185 + (k - 2) * 22, 640 - Math.abs(k - 2) * 10, 22, 54, (k - 2) * 0.3, 16), dim('#4f9a4a', 0.4), { key: 'leaf' + k });
+      // 插畫角色風：沙發與檯燈、相框、盆栽改貼 Fluent Emoji 圖
+      if (!stamp(pt, 'couch-and-lamp', 1360, 802, 540)) {
+        pt.fill(roundRectPts(1150, 600, 520, 170, 40), dim('#5a7ac4', 0.4), { key: 'sofa' });
+        pt.fill(roundRectPts(1130, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaL' });
+        pt.fill(roundRectPts(1620, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaR' });
+        pt.fill(rectPts(820, 640, 16, 150), '#5a4a3a', { key: 'lampS' });
+        pt.fill([[770, 650], [886, 650], [860, 560], [796, 560]], night ? '#ffe08a' : '#f4d9a0', { key: 'lampH', glow: night });
+      }
+      if (!stamp(pt, 'framed-picture', 1265, 440, 200)) {
+        pt.fill(roundRectPts(1250, 260, 220, 160, 8), '#c9a060', { key: 'pic' });
+        pt.fill(rectPts(1266, 276, 188, 128), dim('#8fd0e8', 0.4), { key: 'picIn', outline: false });
+        pt.fill([[1266, 404], [1330, 330], [1380, 380], [1410, 350], [1454, 404]], dim('#5a9a4a', 0.4), { key: 'picHill', outline: false });
+      }
+      if (!stamp(pt, 'potted-plant', 190, 800, 250)) {
+        pt.fill(roundRectPts(140, 690, 90, 100, 14), '#c9744a', { key: 'pot' });
+        for (let k = 0; k < 5; k++) pt.fill(ellipsePts(185 + (k - 2) * 22, 640 - Math.abs(k - 2) * 10, 22, 54, (k - 2) * 0.3, 16), dim('#4f9a4a', 0.4), { key: 'leaf' + k });
+      }
     });
   }
 
