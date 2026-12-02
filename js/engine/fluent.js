@@ -55,7 +55,12 @@ export function fluentArt(name, tone = '', mirror = false) {
 // 各建築圖裡窗戶的顏色（Fluent 的玻璃多半是淺藍色）；銀行、博物館的圖沒有窗戶
 const WINDOW_COLORS = {
   'office-building': ['#83cbff'], 'convenience-store': ['#83cbff'], hotel: ['#83cbff'], school: ['#83cbff'], 'department-store': ['#50e2ff', '#3f5fff'],
-  house: ['#83cbff'], hospital: ['#d4c1ee'], 'post-office': ['#83cbff'], church: ['#00a6ed'],
+  house: ['#83cbff'], hospital: ['#83cbff', '#bb1d80'], 'post-office': ['#83cbff'], church: ['#00a6ed'],
+};
+// 圖上沒畫窗戶的牆面，晚上補畫的窗戶（圖示原本的 32×32 座標：x, y, 寬, 高）：醫院的灰色高樓
+const EXTRA_WINDOWS = {
+  hospital: [[18.6, 4.4], [21.4, 4.4], [18.6, 7.4], [21.4, 7.4], [6, 13.8], [6, 17.4], [6, 21], [6, 24.6],
+    ...[6, 9.2, 12.4, 15.6, 18.6, 21.4].flatMap((x) => [[x, 10.6]]), [21.4, 13.8]].map(([x, y]) => [x, y, 1.9, 2.2]),
 };
 const LIT = [255, 214, 120], DARK = [52, 62, 102];
 
@@ -64,7 +69,16 @@ const LIT = [255, 214, 120], DARK = [52, 62, 102];
  * 依建築名稱固定挑大約六成亮燈（暖黃色加光暈）、其餘是暗藍色。結果快取，每格只是貼圖。
  */
 function litVersion(name, tone) {
-  const img = art[name], cols = WINDOW_COLORS[name];
+  const cols = WINDOW_COLORS[name];
+  let img = art[name];
+  if (EXTRA_WINDOWS[name]) {
+    const a = document.createElement('canvas'); a.width = img.width; a.height = img.height;
+    const ag = a.getContext('2d'), k = img.width / 32;
+    ag.drawImage(img, 0, 0);
+    ag.fillStyle = cols[0];
+    for (const [x, y, w, h] of EXTRA_WINDOWS[name]) { ag.beginPath(); ag.roundRect(x * k, y * k, w * k, h * k, 0.3 * k); ag.fill(); }
+    img = a;
+  }
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d');
   if (tone) g.filter = tone;
