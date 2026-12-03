@@ -1,9 +1,9 @@
-// Microsoft Fluent Emoji（MIT，vendor/fluent/License.txt、vendor/fluent3d/License.txt）：插畫角色風（平面版）與 3D 黏土風（立體版）的道具、客廳家具、城市建築。
+// Microsoft Fluent Emoji（MIT，vendor/fluent/License.txt）：插畫角色風的道具、客廳家具、城市建築。
 // SVG 先點陣化成固定大小的 canvas（道具 256、場景 512），再依調色（晚上、黃昏、雨天）各做一份快取：
 // 每次畫都套 ctx.filter 或重畫 SVG 都很慢。
 // 擴充道具：種類 → [圖片名稱, 中文, 別名, 高度, 對齊點(0.5 置中、1 底部), 垂直位移, 大型]。
 // 高度和 things.js 的 ART_BOX 同一套單位（畫面上約乘 0.35；人大約 800）。
-// 所有畫風都直接用 Fluent 圖（3D 黏土風用立體版）；大型道具（交通工具、聖誕樹、營火）放在地上，不能撿、丟、送、吃。
+// 所有畫風都直接用 Fluent 圖；大型道具（交通工具、聖誕樹、營火）放在地上，不能撿、丟、送、吃。
 export const EXTRA_PROPS = {
   banana: ['banana', '香蕉', [], 46, 1, 4], strawberry: ['strawberry', '草莓', [], 40, 1, 4], watermelon: ['watermelon', '西瓜', [], 54, 1, 4],
   grapes: ['grapes', '葡萄', [], 46, 1, 4], carrot: ['carrot', '紅蘿蔔', ['胡蘿蔔'], 50, 1, 4], bread: ['bread', '麵包', ['吐司', 'toast'], 48, 1, 4],
@@ -33,10 +33,9 @@ const SCENE = ['couch-and-lamp', 'framed-picture', 'potted-plant', 'office-build
 
 import { hash } from './core.js';
 
-// 兩套圖：flat 平面版（SVG，插畫角色風）、3d 立體版（256×256 PNG，3D 黏土風，vendor/fluent3d/）
+// 圖：flat 平面版（SVG，插畫角色風）
 const SETS = {
   flat: { src: (n) => `../../vendor/fluent/${n}.svg`, art: {}, started: null },
-  '3d': { src: (n) => `../../vendor/fluent3d/${n}.png`, art: {}, started: null },
 };
 const cache = new Map();
 
@@ -122,8 +121,6 @@ function litVersion(name, tone, set) {
   const isWin = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
     if (src[i * 4 + 3] < 40) continue;
-    // 3D 版的玻璃是漸層，改用「明顯偏藍」判斷
-    if (set === '3d') { const r = src[i * 4], gg = src[i * 4 + 1], b = src[i * 4 + 2]; if (b > 140 && b > r + 45 && b > gg + 10) isWin[i] = 1; continue; }
     for (const [r, gg, b] of rgb) if (Math.abs(src[i * 4] - r) + Math.abs(src[i * 4 + 1] - gg) + Math.abs(src[i * 4 + 2] - b) < 60) { isWin[i] = 1; break; }
   }
   // 同色相連的區塊＝一扇窗；依名稱與編號固定決定亮不亮

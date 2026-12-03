@@ -50,10 +50,9 @@ export function critterOf(v) {
 }
 
 // ---------------------------------------------------------------- 圖片
-// flat 平面版（SVG，所有畫風預設）、3d 立體版（256×256 PNG，3D 黏土風）
+// flat 平面版（SVG，所有畫風）
 const SETS = {
   flat: { src: (n) => `../../vendor/fluent/animals/${n}.svg`, N: 320, art: {}, started: null },
-  '3d': { src: (n) => `../../vendor/fluent3d/${n}.png`, N: 256, art: {}, started: null },
 };
 const mirrored = new Map();
 

@@ -2,7 +2,7 @@
 //
 // - 調色：顏色與對比稍微加強；雨天降低飽和度
 // - 黃昏光束：晴天黃昏從太陽射出光束
-// - 剪紙風：老電影顆粒；像素風：CRT 掃描線
+// - 像素風：CRT 掃描線
 // - 撞擊：丟中、跌倒的 0.25 秒內加放射狀模糊，增加打擊感
 //
 // 不使用光暈（bloom）：它依亮度決定哪裡發光，卡通畫面裡膚色、白雲、白雪、路面標線和太陽一樣亮，
@@ -45,7 +45,6 @@ export async function createPostFx(source) {
 
   const grade = new F.AdjustmentFilter({ saturation: 1.1, contrast: 1.05 });
   const rays = new F.GodrayFilter({ angle: 30, gain: 0.3, lacunarity: 2.6, alpha: 0.22, parallel: false, center: SUNSET_SUN });
-  const film = new F.OldFilmFilter({ sepia: 0, noise: 0.07, noiseSize: 1.2, scratch: 0, vignetting: 0.18, vignettingAlpha: 0.6 });
   const crt = new F.CRTFilter({ curvature: 0, lineWidth: 3, lineContrast: 0.18, noise: 0.06, noiseSize: 1, vignetting: 0.25, vignettingAlpha: 0.5 });
   // 撞擊的放射狀模糊：中間 300px 保持清楚，邊緣輕微拉長（實測 0.12 會整個畫面糊掉、看不清臉）
   const zoom = new F.ZoomBlurFilter({ strength: 0, center: [source.width / 2, source.height / 2], innerRadius: 300 });
@@ -63,17 +62,15 @@ export async function createPostFx(source) {
       const s = model.script, overcast = s.weather === 'rain' || s.weather === 'snow';
       const sunset = s.time === 'sunset' && !overcast && s.scene !== 'room';
       grade.saturation = s.weather === 'rain' ? 0.85 : styleId === 'pixel' ? 1.15 : 1.1;
-      grade.contrast = styleId === 'papercut' ? 1.08 : 1.05;
+      grade.contrast = 1.05;
       rays.time = t * 0.25;
       // 雜訊的種子由時間決定：同一份劇本每次畫出來都一樣（和引擎的固定種子一致）
       const seed = (Math.round(t * 24) * 0.6180339887) % 1;
-      film.seed = seed;
       crt.time = t * 2; crt.seed = seed;
       const k = impact(model, t);
       zoom.strength = 0.04 * k;
       const list = [grade];
       if (sunset && styleId !== 'cinema3d') list.push(rays); // 3D 電影風有真的陽光
-      if (styleId === 'papercut') list.push(film);
       if (styleId === 'pixel') list.push(crt);
       if (k > 0) list.push(zoom);
       sprite.filters = list;

@@ -11,17 +11,15 @@ import { readKey, saveKey, waitForBridge } from './ai.js';
 import { createPostFx } from './postfx.js';
 import { loadAnimalHeads } from './engine/kenney.js';
 import cozy from './styles/cozy.js';
-import papercut from './styles/papercut.js';
 import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
 import illustrated from './styles/illustrated.js';
-import clay3d from './styles/clay3d.js';
 import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
 import { onModelLoaded } from './engine/three3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 
-const STYLES = [cozy, papercut, pixel, sketch, illustrated, clay3d, anim3d, cinema3d];
+const STYLES = [cozy, pixel, sketch, illustrated, anim3d, cinema3d];
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
 const is3d = (s) => s === anim3d || s === cinema3d;
 const $ = (id) => document.getElementById(id);
@@ -245,6 +243,8 @@ function buildStylePicker() {
   }));
   markStyle();
 }
+/** 換畫風（範例可指定畫風） */
+function pickStyle(id) { const s = STYLES.find((x) => x.id === id); if (!s || state.exporting) return; state.style = s; store.set('animate-style', s.id); markStyle(); if (is3d(s)) load3dStyle(); }
 function markStyle() { for (const b of $('styles').children) b.setAttribute('aria-checked', String(b.dataset.id === state.style.id)); }
 /** 縮圖：每種畫風畫同一格（劇本 40% 的位置），先畫在全尺寸暫存畫布再縮小 */
 function renderThumbs() {
@@ -332,7 +332,7 @@ $('applyJson').onclick = () => {
 // ---------------------------------------------------------------- 範例與作品
 $('samples').replaceChildren(...SAMPLES.map((s) => {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: s.prompt });
-  b.onclick = () => { $('prompt').value = s.prompt; load(s.script, { prompt: s.prompt, save: false }); msg('genMsg', '這是事先寫好的範例劇本；按「生成動畫」會請 AI 重新寫一份。', 'ok'); };
+  b.onclick = () => { $('prompt').value = s.prompt; if (s.style) pickStyle(s.style); load(s.script, { prompt: s.prompt, save: false }); msg('genMsg', '這是事先寫好的範例劇本；按「生成動畫」會請 AI 重新寫一份。', 'ok'); };
   return b;
 }));
 const worksKey = () => `animate-works:${state.uid}`;
@@ -371,8 +371,6 @@ requestAnimationFrame(tick);
 renderWorks(); syncKey();
 // 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
 Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
-// 3D 黏土風的圖（約 2 MB）等插畫角色風載入後再抓，不拖慢第一次畫面
-illustrated.ready().then(() => clay3d.ready()).then(() => { renderThumbs(); draw(state.frame, true); });
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
 onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => { if (is3d(state.style)) draw(state.frame, true); });
