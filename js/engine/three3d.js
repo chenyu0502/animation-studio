@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, hairPlan, lookModel, skirtOf } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -270,8 +270,9 @@ export function makeInstance(a) {
     dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
   }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
-  const sk = skirtOf(L);
-  if (sk) addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]);
+  const sk = skirtOf(L), ex = L ? extrasOf(L) : [];
+  const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
+  if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }
 
@@ -320,6 +321,69 @@ function addSkirt(THREE, root, bones, box, spec, color, fabric) {
   skirt.castShadow = true; skirt.frustumCulled = false; skirt.name = 'Skirt';
   root.add(skirt);
   hips.attach(skirt);
+  return { rx, rz, cz, x: hp.x, top, len, flare: spec.flare };
+}
+
+/**
+ * 服裝的男女差別配件（looks.js 的 GENDER_STYLE）：在綁定姿勢的世界座標裡做好，再接到骨頭上跟著動。
+ * 模型臉朝 +z。胸前的配件貼著衣服最前面（量身體中線附近的頂點），背後的配件貼著背。
+ */
+function addExtras(THREE, root, bones, box, extras, skirt) {
+  root.updateMatrixWorld(true);
+  const H = box.max.y - box.min.y, g = box.min.y, v = new THREE.Vector3();
+  // 身體中線附近、每個高度的最前與最後（衣服表面）
+  const bands = 20, front = new Array(bands).fill(-Infinity), back = new Array(bands).fill(Infinity);
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || Array.isArray(o.material) || ['Hair', 'Face'].includes(o.material?.name)) return;
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      o.getVertexPosition(i, v); o.localToWorld(v);
+      const b = Math.floor(((v.y - g) / H) * bands);
+      if (b < 0 || b >= bands || Math.abs(v.x) > H * 0.06) continue;
+      front[b] = Math.max(front[b], v.z); back[b] = Math.min(back[b], v.z);
+    }
+  });
+  const at = (arr, y, d) => { const b = Math.min(bands - 1, Math.max(0, Math.floor(((y - g) / H) * bands))); return Number.isFinite(arr[b]) ? arr[b] : d; };
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true, ...o });
+  const put = (mesh, bone) => { mesh.castShadow = true; mesh.frustumCulled = false; root.add(mesh); (bone ?? root).attach(mesh); return mesh; };
+  const torso = bones.Torso ?? bones.Chest ?? bones.Hips, hips = bones.Hips ?? torso, neck = bones.Neck ?? torso;
+  const cone = new THREE.ConeGeometry(0.5, 1, 4);
+  for (const [kind, color] of extras) {
+    const m = mat(color);
+    if (kind === 'bowtie' || kind === 'bow') { // 領結（小）、蝴蝶結（大，下面多兩條緞帶）
+      const k = kind === 'bow' ? 1.4 : 1.15, y = g + H * (kind === 'bow' ? 0.6 : 0.605), z = at(front, y, H * 0.12) + H * 0.015, w = H * 0.03 * k;
+      const grp = new THREE.Group(); grp.position.set(0, y, z);
+      for (const sx of [1, -1]) {
+        const c = new THREE.Mesh(cone, m); c.scale.set(w * 0.9, w * 1.3, w * 0.5); c.rotation.z = sx * Math.PI / 2; c.position.x = sx * w * 0.6; grp.add(c);
+        if (kind === 'bow') { const r = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); r.scale.set(w * 0.35, w * 1.4, w * 0.15); r.position.set(sx * w * 0.35, -w * 0.9, 0); r.rotation.z = sx * 0.3; grp.add(r); }
+      }
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(w * 0.32, 8, 6), mat(new THREE.Color(color).multiplyScalar(0.85))); grp.add(knot);
+      put(grp, neck);
+    } else if (kind === 'tie') { // 領帶：結＋往下變寬的長條，貼著胸前
+      const y0 = g + H * 0.625, y1 = g + H * 0.44, z0 = at(front, y0, H * 0.12) + H * 0.01, z1 = at(front, y1, H * 0.12) + H * 0.01;
+      const tg = new THREE.CylinderGeometry(0.5, 1, 1, 4); tg.rotateY(Math.PI / 4); // 四角錐轉 45 度，正面是平的
+      const tie = new THREE.Mesh(tg, m);
+      tie.scale.set(H * 0.03, Math.hypot(y0 - y1, z0 - z1), H * 0.008);
+      tie.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2); tie.rotation.x = Math.atan2(z0 - z1, y0 - y1);
+      put(tie, torso);
+      const knot = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); knot.scale.set(H * 0.025, H * 0.022, H * 0.015); knot.position.set(0, y0, z0); put(knot, torso);
+    } else if (kind === 'apron' && skirt) { // 圍裙：裙子前面一片，比裙子大一點點
+      const ap = new THREE.Mesh(new THREE.CylinderGeometry(1.04, skirt.flare * 1.04, 1, 8, 1, true, -0.75, 1.5), mat(color, { side: THREE.DoubleSide }));
+      const l = skirt.len * 0.85; ap.scale.set(skirt.rx, l, skirt.rz); ap.position.set(skirt.x, skirt.top - l / 2 - H * 0.005, skirt.cz);
+      put(ap, hips);
+    } else if (kind === 'cape') { // 披風：從肩膀披到小腿，背後半圈往下張開
+      const y0 = g + H * 0.63, y1 = g + H * 0.12, zb = at(back, g + H * 0.55, -H * 0.1);
+      const cape = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.5, 1, 10, 1, true, Math.PI - 1.2, 2.4), mat(color, { side: THREE.DoubleSide }));
+      cape.scale.set(H * 0.16, y0 - y1, H * 0.1); cape.position.set(0, (y0 + y1) / 2, zb + H * 0.07);
+      put(cape, torso);
+    } else if (kind === 'tails') { // 燕尾：腰後兩片往下到膝蓋
+      const y0 = g + H * 0.36, y1 = g + H * 0.16, zb = at(back, g + H * 0.32, -H * 0.1);
+      for (const sx of [1, -1]) {
+        const t = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m);
+        t.scale.set(H * 0.06, y0 - y1, H * 0.012); t.position.set(sx * H * 0.035, (y0 + y1) / 2, zb - H * 0.012); t.rotation.set(-0.12, 0, sx * 0.08);
+        put(t, hips);
+      }
+    }
+  }
 }
 
 // 原模型的小腿末端是尖的、沒有腳掌：在兩隻 Foot 骨頭上各接一隻鞋子（鞋身＋鞋底），跟著骨頭動。

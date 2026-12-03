@@ -479,7 +479,7 @@ test('角色建立：服裝依性別區分，女生的裙裝', async () => {
   const L = normalizeLook({ gender: 'female', outfit: 'suit', main: '#123456' });
   assert.equal(L.outfit, 'office');
   assert.equal(L.main, OUTFITS.office[3][0]);
-  assert.equal(normalizeLook({ gender: 'male', outfit: 'dress' }).outfit, 'casual');
+  assert.equal(normalizeLook({ gender: 'male', outfit: 'dress' }).outfit, 'tuxedo');
   assert.ok(skirtOf(normalizeLook({ gender: 'female', outfit: 'classy' })));
   assert.equal(skirtOf(normalizeLook({ gender: 'male', outfit: 'classy' })), null);
 });

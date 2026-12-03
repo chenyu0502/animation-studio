@@ -45,31 +45,65 @@ export const OUTFITS = {
   dress: ['連身洋裝', 'casual_female', 'casual_female', ['#e07aa0', '#e07aa0', '#f6d0de'], 'cotton'],
   skirt: ['襯衫百褶裙', 'casual2_female', 'casual2_female', ['#f2f0ea', '#2f3a4a', '#a8432c'], 'cotton'],
   office: ['套裝窄裙', 'suit_female', 'suit_female', ['#2b2b30', '#f2f0ea', '#8d8d96'], 'wool'],
+  // 男生限定
+  tuxedo: ['燕尾禮服', 'suit_male', 'suit_male', ['#1b1b20', '#f2f0ea', '#1b1b20'], 'wool'],
+  samurai: ['武士袴', 'kimono_male', 'kimono_male', ['#e8e2d4', '#2f3a4a', '#2b2b30'], 'linen'],
+  uniform: ['學生制服', 'suit_male', 'suit_male', ['#26304a', '#f2f0ea', '#a8432c'], 'wool'],
 };
 /** 只有一種性別能選的服裝；另一種性別選到時換成對應的款式 */
-export const OUTFIT_GENDER = { suit: 'male', dress: 'female', skirt: 'female', office: 'female' };
-const OUTFIT_SWAP = { suit: 'office', office: 'suit', dress: 'casual', skirt: 'street' };
-/** 男女名稱不同的服裝 [男, 女] */
-const OUTFIT_NAMES = { classy: ['紳士禮服', '淑女長裙'], kimono: ['和服', '和服長袍'], mage: ['巫師袍', '女巫裝'], suit: ['西裝領帶', '套裝窄裙'] };
+export const OUTFIT_GENDER = { suit: 'male', tuxedo: 'male', samurai: 'male', uniform: 'male', dress: 'female', skirt: 'female', office: 'female' };
+const OUTFIT_SWAP = { suit: 'office', tuxedo: 'dress', samurai: 'kimono', uniform: 'skirt', office: 'suit', dress: 'tuxedo', skirt: 'uniform' };
+/** 依性別換的名稱 [男, 女] */
+const OUTFIT_NAMES = {
+  casual: ['休閒 T 恤短褲', '休閒 T 恤短裙'], street: ['街頭風長褲', '街頭風窄裙'], outdoor: ['戶外背心短褲', '戶外背心短裙'],
+  classy: ['紳士禮服', '淑女長裙'], chef: ['廚師服', '廚師裙裝'], doctor: ['醫師袍領帶', '醫師袍窄裙'], worker: ['工作吊帶褲', '工作吊帶裙'],
+  cowboy: ['牛仔', '牛仔長裙'], pirate: ['海盜', '海盜長裙'], ninja: ['忍者', '女忍者短裙'], knight: ['騎士盔甲披風', '騎士盔甲戰裙'],
+  viking: ['維京', '維京長裙'], kimono: ['和服', '和服長袍'], mage: ['巫師袍', '女巫裝'], elf: ['精靈', '精靈短裙'], soldier: ['軍裝', '軍裝窄裙'],
+};
 export const outfitName = (k, gender) => OUTFIT_NAMES[k]?.[gender === 'female' ? 1 : 0] ?? OUTFITS[k][0];
 /** 這個性別可以選的服裝 */
 export const outfitsFor = (gender) => Object.keys(OUTFITS).filter((k) => !OUTFIT_GENDER[k] || OUTFIT_GENDER[k] === gender);
 /**
- * 女生的裙子：len 裙長（腰到地面的比例），flare 下擺張開的倍數，pleats 百褶，color 用主色或輔色，
- * legs 腿的材質換成膚色（褲子藏在裙子下面，露出來的部分當成光腿）。
+ * 每種服裝的男女差別（Quaternius 男女版衣服一樣，差別用程式加）：
+ * skirt 裙子：len 裙長（腰到地面的比例），flare 下擺張開的倍數，pleats 百褶，color 用 look 的哪個顏色，
+ *   legs 這些材質換成膚色（褲子藏在裙子下面，露出來的部分當成光腿）。武士袴也用它（寬大的褲裙）。
+ * extras 配件 [種類, 顏色]：bowtie 領結、bow 胸前蝴蝶結、tie 領帶、apron 圍裙、cape 披風、tails 燕尾。
+ *   顏色是 look 的欄位名（main、second、accent）或色碼。
  */
-export const SKIRTS = {
-  dress: { len: 0.55, flare: 1.45, color: 'main', legs: ['Pants'] },
-  skirt: { len: 0.36, flare: 1.55, pleats: true, color: 'second', legs: ['Pants'] },
-  office: { len: 0.55, flare: 1.08, color: 'main' }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
-  classy: { len: 0.93, flare: 1.6, color: 'second' },
-  kimono: { len: 0.95, flare: 1.12, color: 'main' },
+export const GENDER_STYLE = {
+  casual: { female: { skirt: { len: 0.4, flare: 1.4, color: 'second', legs: ['Pants'] } } },
+  street: { female: { skirt: { len: 0.46, flare: 1.1, color: 'second', legs: ['Pants'] }, extras: [['bow', 'accent']] } },
+  outdoor: { female: { skirt: { len: 0.36, flare: 1.35, color: 'second', legs: ['Pants'] } } },
+  classy: { male: { extras: [['bowtie', 'accent']] }, female: { skirt: { len: 0.93, flare: 1.6, color: 'second' }, extras: [['bow', 'accent']] } },
+  chef: { male: { extras: [['bowtie', 'accent']] }, female: { skirt: { len: 0.55, flare: 1.3, color: 'second' }, extras: [['apron', '#f6f4ef']] } },
+  doctor: { male: { extras: [['tie', 'accent']] }, female: { skirt: { len: 0.55, flare: 1.08, color: 'second' } } },
+  worker: { female: { skirt: { len: 0.48, flare: 1.2, color: 'second', legs: ['Pants'] } } },
+  cowboy: { female: { skirt: { len: 0.72, flare: 1.55, color: 'second' } } },
+  pirate: { male: { extras: [['cape', 'accent']] }, female: { skirt: { len: 0.8, flare: 1.5, color: 'accent' } } },
+  ninja: { female: { skirt: { len: 0.36, flare: 1.4, pleats: true, color: 'second' } } },
+  knight: { male: { extras: [['cape', 'accent']] }, female: { skirt: { len: 0.5, flare: 1.3, pleats: true, color: 'main' } } },
+  viking: { male: { extras: [['cape', 'accent']] }, female: { skirt: { len: 0.75, flare: 1.4, color: 'second' } } },
+  kimono: { female: { skirt: { len: 0.95, flare: 1.12, color: 'main' }, extras: [['bow', 'accent']] } },
+  mage: { male: { extras: [['cape', 'second']] }, female: { skirt: { len: 0.95, flare: 1.55, color: 'main' } } },
+  elf: { female: { skirt: { len: 0.45, flare: 1.45, color: 'main' } } },
+  soldier: { male: { extras: [['tie', 'second']] }, female: { skirt: { len: 0.52, flare: 1.1, color: 'second' } } },
+  dress: { female: { skirt: { len: 0.55, flare: 1.45, color: 'main', legs: ['Pants'] }, extras: [['bow', 'accent']] } },
+  skirt: { female: { skirt: { len: 0.36, flare: 1.55, pleats: true, color: 'second', legs: ['Pants'] }, extras: [['bow', 'accent']] } },
+  office: { female: { skirt: { len: 0.55, flare: 1.08, color: 'main' } } }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
+  tuxedo: { male: { extras: [['bowtie', '#1b1b20'], ['tails', 'main']] } }, // 模型的領帶改成和襯衫同色，換戴領結
+  samurai: { male: { skirt: { len: 0.92, flare: 1.35, pleats: true, color: 'second' } } },
+  uniform: {}, // 西裝模型本身的領帶換成點綴色（紅領帶），和西裝領帶差在配色
 };
-export const skirtOf = (look) => (look?.gender === 'female' ? SKIRTS[look.outfit] ?? null : null);
+const styleOf = (look) => (look ? GENDER_STYLE[look.outfit]?.[look.gender === 'female' ? 'female' : 'male'] ?? null : null);
+export const skirtOf = (look) => styleOf(look)?.skirt ?? null;
+/** 配件：[[種類, 實際顏色]] */
+export const extrasOf = (look) => (styleOf(look)?.extras ?? []).map(([k, c]) => [k, c.startsWith('#') ? c : look[c]]);
+
 /** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
 export const OUTFIT_SLOTS = {
   casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
   suit: [['Black'], ['Shirt'], ['Details', 'Belt']], office: [['Black'], ['Shirt'], ['Details', 'Belt']],
+  tuxedo: [['Black'], ['Shirt', 'Details'], ['Belt']], uniform: [['Black'], ['Shirt'], ['Details', 'Belt']], samurai: [['Clothes'], [], ['Band']],
   dress: [['Shirt'], [], ['Belt']], skirt: [['Shirt'], [], ['Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],
   chef: [['Clothes'], ['DarkClothes'], ['Band']], doctor: [['Main'], ['Black'], ['Brown']], worker: [['Vest'], ['Pants'], ['Hat']],
   cowboy: [['Jacket'], ['Pants'], ['Scarf']], pirate: [['Clothes'], ['Brown'], ['Red']], ninja: [['Main'], ['Grey'], ['Details']],
@@ -134,10 +168,14 @@ export function voiceOf(look) {
 /** 外觀套到劇本的人物上（引擎原本的欄位也一併換掉，2D 畫風才看得到） */
 export function applyLook(ch, raw) {
   const look = normalizeLook(raw);
-  Object.assign(ch, { kind: 'person', look, color: look.main, pants: look.second, hair: look.hair, hairColor: look.hairColor, size: 'normal', voice: voiceOf(look) });
+  // 2D 的褲子：西裝類的輔色是襯衫，褲子和外套同色
+  const pants = PANTS_MAIN.has(look.outfit) ? look.main : look.second;
+  Object.assign(ch, { kind: 'person', look, color: look.main, pants, hair: look.hair, hairColor: look.hairColor, size: 'normal', voice: voiceOf(look) });
   delete ch.species; delete ch.critter; delete ch.breed;
   return ch;
 }
+
+const PANTS_MAIN = new Set(['suit', 'tuxedo', 'uniform', 'office']);
 
 /** 3D 模型：依性別挑男版或女版（兩版身體一樣，只有頭髮不同；頭髮另外依髮型決定，見 hairPlan） */
 export function lookModel(look) {
