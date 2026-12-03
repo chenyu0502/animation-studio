@@ -195,12 +195,25 @@ function paintFace(THREE, H, look) {
   m.material = mt;
 }
 
-/** 體型的性別差異：每格動畫套完之後再調整（動畫片段會覆寫骨頭的位置與縮放） */
+/**
+ * 體型的性別差異：每格動畫套完之後調整肩膀位置與軀幹寬度。
+ * 動畫片段不一定每格都重寫這些值（數值沒變時 three.js 不會再寫），所以不能直接乘：
+ * 記住上次寫進去的值，如果動畫沒有重寫（值還是上次的），先除回去再乘，結果永遠只套一次。
+ */
 export function shapeBody(inst, gender) {
-  const B = inst.bones, k = gender === 'female' ? 0.86 : 1.1;
-  for (const s of ['ShoulderL', 'ShoulderR']) if (B[s]) B[s].position.multiplyScalar(1).setComponent(0, B[s].position.x * k);
+  const B = inst.bones;
+  const k = gender === 'female' ? 0.86 : 1.1, t = gender === 'female' ? 0.9 : 1.07;
+  const mem = (inst._shape ??= {});
+  const scaleOnce = (key, get, set, f) => {
+    const now = get(), last = mem[key];
+    const base = last && Math.abs(now - last.out) < 1e-9 ? last.base : now;
+    const out = base * f;
+    set(out);
+    mem[key] = { base, out };
+  };
+  for (const n of ['ShoulderL', 'ShoulderR']) if (B[n]) scaleOnce(n, () => B[n].position.x, (v) => { B[n].position.x = v; }, k);
   if (B.Torso && B.Neck) {
-    const t = gender === 'female' ? 0.9 : 1.07;
-    B.Torso.scale.x *= t; B.Neck.scale.x /= t;
+    scaleOnce('torso', () => B.Torso.scale.x, (v) => { B.Torso.scale.x = v; }, t);
+    scaleOnce('neck', () => B.Neck.scale.x, (v) => { B.Neck.scale.x = v; }, 1 / t);
   }
 }
