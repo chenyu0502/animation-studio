@@ -108,13 +108,13 @@ export function shotCamera(shot, t, who, all) {
     }
     case 'medium': {
       // 中景：膝蓋以上，從角色面向的那一側拍
-      const f = A.facing, d = 3.0 + A.h * 1.8;
+      const f = A.facing, d = 3.0 + A.h * 1.8 + Math.max(0, A.h - 1.2) * 1.5;
       const look = add(A.p, V(0, A.h * 0.62, 0));
       return { pos: lerp3(add(look, V(f * d * 0.35 + side * 0.2, 0.15, d * 0.92)), add(look, V(f * d * 0.3 + side * 0.2, 0.1, d * 0.82)), e), look, fov: 32, aperture: 0.0016 };
     }
     case 'close': {
       // 特寫：臉，從臉朝的方向斜前方拍，背景大幅模糊
-      const f = A.facing, d = 2.1 + A.h * 1.15;
+      const f = A.facing, d = 2.6 + A.h * 1.3 + Math.max(0, A.h - 1.2) * 1.8; // 大象、長頸鹿等大型動物再退後一些
       const look = add(A.p, V(0, A.h * 0.86, 0));
       return { pos: lerp3(add(look, V(f * d * 0.32, 0.08, d * 0.95)), add(look, V(f * d * 0.28, 0.05, d * 0.85)), e), look, fov: 30, aperture: 0.003 };
     }

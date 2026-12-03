@@ -183,8 +183,10 @@ function buildQuad(THREE, K, P, seed) {
   const mouth = K.G(headTurn, 0, -H * 0.3, H * 0.8 + sl);
   let trunk = null;
   if (stype === 'trunk') {
-    trunk = []; let par = K.G(headTurn, 0, -H * 0.15, H * 0.85);
-    par.rotation.x = Math.PI * 0.62;
+    // 鼻子從臉的前方往下垂（固定的底座），每一節再各自彎；動作只轉各節，底座不動
+    trunk = []; const base = K.G(headTurn, 0, -H * 0.15, H * 0.85);
+    base.rotation.x = 2.75;
+    let par = K.G(base);
     for (let i = 0; i < 6; i++) { K.cyl(sr * (1 - i * 0.1), sr * (0.92 - i * 0.1), sl / 6, fur, par, [0, 0, 0]); const nx = K.G(par, 0, sl / 6, 0); trunk.push(par); par = nx; }
     mouth.position.set(0, -H * 0.5, H * 0.9);
   } else if (stype === 'disc') {
@@ -258,6 +260,8 @@ function poseQuad(R, st, t, heightM, U, seed) {
   hips.position.set(0, lift, 0); hips.rotation.set(0, 0, 0); body.rotation.set(0, 0, 0); head.parent.rotation.set(0, 0, 0);
   const baseNeck = Math.PI / 2 - P.neck[1]; neck.rotation.set(baseNeck, 0, 0);
   for (const L of legs) { L.hip.rotation.set(0, 0, 0); L.knee.rotation.set(0, 0, 0); }
+  // 鼻子：自然下垂，末端稍微往前捲
+  if (trunk) trunk.forEach((g, i) => g.rotation.set(i >= 4 ? -0.22 : 0, 0, 0));
   body.scale.setScalar(1 + Math.sin(t * 2.4 + seed) * 0.012);
   let tailUp = P.tail[0] === 'thick' ? -0.05 : P.tail[0] === 'curl' ? 0.9 : P.tail[0] === 'bushy' ? 1.6 : 0.3, wag = Math.sin(t * 2 + seed) * 0.15;
   let blink = (t * 0.31 + seed * 0.17) % 1 < 0.035 ? 0.15 : 1;
@@ -285,7 +289,7 @@ function poseQuad(R, st, t, heightM, U, seed) {
       if (fast) body.rotation.x = Math.sin(ph) * 0.06;
       if (low) body.rotation.y = Math.sin(ph) * 0.12;
       if (slow) body.rotation.z = Math.sin(ph) * 0.04;
-      if (trunk) trunk.forEach((g, i) => (g.rotation.z = Math.sin(ph + i * 0.5) * 0.08));
+      if (trunk) trunk.forEach((g, i) => (g.rotation.z += Math.sin(ph + i * 0.5) * 0.08));
     }
     if (act === 'sneak') { hips.position.y -= lift * 0.2; neck.rotation.x += 0.3; }
     wag = Math.sin(ph) * 0.2;
@@ -306,12 +310,12 @@ function poseQuad(R, st, t, heightM, U, seed) {
     hips.position.y += air * h - crouch * lift * 0.12;
     legs.forEach((L) => { L.hip.rotation.x = (L.front ? -0.5 : 0.5) * air + (L.front ? 0.3 : -0.4) * crouch; L.knee.rotation.x = (L.front ? 0.2 : -0.6) * crouch; });
     body.rotation.x = -0.15 * air;
-    if (trunk) trunk.forEach((g) => (g.rotation.x = -0.35 * air));
+    if (trunk) trunk.forEach((g) => (g.rotation.x += -0.35 * air));
     if (act === 'laugh') { head.parent.rotation.x = Math.sin(t * 14) * 0.1 * env; blink = 0.3; }
     tailUp += 0.4 * air;
   } else if (act === 'eat') {
     neck.rotation.x += 0.7 * env; head.parent.rotation.x = (0.15 + Math.sin(t * 10) * 0.1) * env;
-    if (trunk) trunk.forEach((g) => (g.rotation.x = -0.4 * env * Math.sin(t * 5)));
+    if (trunk) trunk.forEach((g) => (g.rotation.x += -0.4 * env * Math.sin(t * 5)));
   } else if (act === 'angry') {
     body.scale.y *= 1 + 0.1 * env; neck.rotation.x += 0.3 * env; tailUp += 0.5;
     legs.forEach((L) => (L.knee.rotation.x = Math.sin(t * 12 + (L.front ? 0 : 2)) * 0.12 * env));
@@ -324,19 +328,19 @@ function poseQuad(R, st, t, heightM, U, seed) {
     legs.forEach((L) => (L.hip.rotation.x = Math.sin(t * 18 + L.side) * 0.4 * k)); blink = lerp(1, 0.2, k);
   } else if (REACH.has(act)) {
     const L = legs[1];
-    if (trunk) trunk.forEach((g, i) => (g.rotation.x = -(act === 'wave' ? 0.3 + Math.sin(tau * 8) * 0.25 : 0.25) * env * (i + 1) / 3));
+    if (trunk) trunk.forEach((g, i) => (g.rotation.x += -(act === 'wave' ? 0.3 + Math.sin(tau * 8) * 0.25 : 0.25) * env * (i + 1) / 3));
     else { L.hip.rotation.x = -1.2 * env; L.knee.rotation.x = (act === 'wave' ? 0.6 + Math.sin(tau * 12) * 0.45 : 0.2) * env; }
     body.rotation.x = -0.12 * env;
     if (act === 'hug') { legs[0].hip.rotation.x = -1.0 * env; body.rotation.x = -0.3 * env; }
     if (act === 'pickup') { neck.rotation.x += 0.7 * env * Math.sin(u * Math.PI); L.hip.rotation.x = 0; }
   } else if (act === 'talk') {
     head.parent.rotation.x = Math.sin(t * 9) * 0.07;
-    if (trunk) trunk.forEach((g, i) => (g.rotation.z = Math.sin(t * 4 + i) * 0.1));
+    if (trunk) trunk.forEach((g, i) => (g.rotation.z += Math.sin(t * 4 + i) * 0.1));
   } else if (act === 'look') {
     head.parent.rotation.y = 0.5 * env;
   } else {
     head.parent.rotation.y = Math.sin(t * 0.6 + seed) * 0.25;
-    if (trunk) trunk.forEach((g, i) => (g.rotation.z = Math.sin(t * 1.2 + i * 0.6) * 0.06));
+    if (trunk) trunk.forEach((g, i) => (g.rotation.z += Math.sin(t * 1.2 + i * 0.6) * 0.06));
   }
   for (const e of eyeGs) e.scale.y = blink;
   for (const [i, e] of ears.entries()) e.rotation.x = P.ears[0] === 'fan' ? Math.sin(t * 3 + i) * 0.15 : P.ears[0] === 'long' ? Math.sin(t * 2.5 + i) * 0.08 : 0;
