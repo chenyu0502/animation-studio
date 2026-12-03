@@ -483,3 +483,52 @@ test('角色建立：服裝依性別區分，女生的裙裝', async () => {
   assert.ok(skirtOf(normalizeLook({ gender: 'female', outfit: 'classy' })));
   assert.equal(skirtOf(normalizeLook({ gender: 'male', outfit: 'classy' })), null);
 });
+
+test('照故事演：蹲下閃開打飛雪人帽子、滾雪球變大、舉起砸中兩人、坐著大笑', () => {
+  const { script, notes } = normalizeScript({
+    duration: 20, scene: 'snow',
+    characters: [
+      { id: 'a', name: '大哥', kind: 'person', x: 30, facing: 'right' },
+      { id: 'b', name: '二哥', kind: 'person', x: 60, facing: 'left' },
+      { id: 'c', name: '妹妹', kind: 'person', x: 90, facing: 'left' },
+    ],
+    props: [{ id: 'sm', kind: 'snowman', x: 10 }],
+    actions: [
+      { t: 0, who: 'c', do: 'roll', prop: 'snowball', dur: 11 },
+      { t: 0.5, who: 'a', do: 'throw', prop: 'snowball', target: 'b' },
+      { t: 2, who: 'b', do: 'throw', prop: 'snowball', target: 'a' },
+      { t: 2.2, who: 'a', do: '蹲下', dur: 1.2 },
+      { t: 11.2, who: 'c', do: 'lift', prop: 'snowball' },
+      { t: 12.4, who: 'c', do: 'throw', prop: 'snowball', target: ['a', 'b'] },
+      { t: 15, who: 'a', do: 'sit', dur: 1 },
+      { t: 16, who: 'a', do: 'laugh', dur: 3 },
+    ],
+  });
+  assert.deepEqual(notes, []);
+  assert.equal(script.actions.find((x) => x.who === 'a' && x.t === 2.2).do, 'duck');
+  const m = compile(script);
+  sweep(m);
+  // 丟大哥的雪球落空，打飛後面雪人的帽子；帽子落在地上
+  const miss = m.projectiles.find((p) => p.from === 'b');
+  assert.equal(miss.hit, 'snowman');
+  assert.ok(m.hatOff.sm > 2 && m.hatOff.sm < 4);
+  const after = groundProps(m, 6);
+  assert.equal(after.find((p) => p.id === 'sm').hat, false);
+  assert.ok(after.some((p) => p.kind === 'snowhat'));
+  assert.notEqual(groundProps(m, 1).find((p) => p.id === 'sm').hat, false);
+  // 大家丟的是別顆雪球，妹妹的雪球越滾越大
+  const own = script.actions.find((x) => x.do === 'roll').prop;
+  assert.ok(!m.projectiles.some((p) => p.prop === own && p.from !== 'c'));
+  const size = (t) => groundProps(m, t).find((p) => p.id === own).scale;
+  assert.ok(size(1) < size(5) && size(5) < size(10.5) && size(10.5) > 4);
+  // 舉起後雙手在頭上，一次砸中兩個人
+  assert.ok(charState(m, 'c', 12.2).hold?.lift);
+  const big = m.projectiles.find((p) => p.prop === own);
+  assert.ok(big.big);
+  assert.equal(m.effects.filter((e) => e.kind === 'impact' && Math.abs(e.t - big.t1) < 1e-6 && ['a', 'b'].includes(e.at)).length, 2);
+  // 坐下後接著笑：繼續坐著
+  const st = charState(m, 'a', 17);
+  assert.equal(st.pose.sitK, 1);
+  assert.equal(st.pose.expr, 'laugh');
+  assert.equal(st.act, 'sit');
+});

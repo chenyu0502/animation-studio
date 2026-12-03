@@ -122,6 +122,9 @@ const PEOPLE_CLIPS = {
   eat: { clip: 'Walk_Carry', still: 0.3, nod: true },
   hug: { clip: 'Walk_Carry', still: 0.3 },
   look: { clip: 'Idle', loop: true },
+  duck: { clip: 'PickUp', still: 0.42 },
+  roll: { clip: 'Walk_Carry', loop: true },
+  lift: { clip: 'Victory', still: 0.25 },
 };
 const ANIMAL_CLIPS = {
   idle: { clip: 'Idle', loop: true },

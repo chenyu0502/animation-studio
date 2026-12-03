@@ -185,16 +185,24 @@ function blob(id, r) {
 }
 
 // ---------------------------------------------------------------- 道具看板（2D 道具畫成小圖）
-const PROP = 512, PROP_PX = 256;
+const PROP_BASE = 512, PROP_PX_BASE = 256;
+/** 雪人與滾大的雪球比一般道具大很多：用大一倍的看板才畫得下 */
+const bigBoard = (p) => p.kind === 'snowman' || (p.scale ?? 1) > 1.6;
+let PROP = PROP_BASE, PROP_PX = PROP_PX_BASE;
 function propSprite(key, p, style, env, facing) {
+  const big = bigBoard(p);
+  PROP = big ? PROP_BASE * 2 : PROP_BASE; PROP_PX = big ? PROP_PX_BASE * 2 : PROP_PX_BASE;
+  key += big ? ':big' : '';
   let s = stage.props.get(key);
-  const sig = `${p.kind}|${p.color}|${Math.round((p.eatK ?? 0) * 10)}|${facing}`;
+  const sig = `${p.kind}|${p.color}|${Math.round((p.eatK ?? 0) * 10)}|${facing}|${Math.round((p.scale ?? 1) * 10)}|${p.hat}|${p.lift}|${Math.round((p.spin ?? 0) * 4)}`;
   if (!s) {
     const { THREE } = three();
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = PROP_PX;
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: tint(stage.model.script) }));
     sp.scale.set(PROP / U, PROP / U, 1);
+    // 大片白色（雪人、大雪球）在泛光下會糊成一團亮光：稍微壓暗
+    if (big) sp.material.color.multiplyScalar(0.84);
     stage.scene.add(sp);
     stage.props.set(key, (s = { canvas, tex, sp, sig: null }));
   }
@@ -220,7 +228,7 @@ export function renderCinema(ctx, model, style, tReal) {
   const frame = Math.round(tReal * FPS), t = frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / 2) };
   const s = model.script;
-  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration]);
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman')]);
   if (!stage || stage.key !== key || stage.model !== model) {
     if (!stage || stage.key !== key) buildStage(model, key);
     else { stage.model = model; stage.shots = planShots(model); }

@@ -2,6 +2,7 @@
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
 import { ACTIONS, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
+import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
 
@@ -59,6 +60,29 @@ export function spreadStart(chars, xs) {
   return out;
 }
 
+/** 滾雪球：滾了幾秒，雪球就變多大（1 倍到 4.5 倍） */
+export const SNOW_MAX = 4.5;
+function snowScale(rolls, pid, t) {
+  let sec = 0;
+  for (const r of rolls) if (r.prop === pid && t > r.t0) sec += Math.min(t, r.t1) - r.t0;
+  return Math.min(SNOW_MAX, 1 + sec * 0.38);
+}
+/** 道具在 t 秒的大小（只有滾過的雪球會變大） */
+export const propScale = (model, pid, t) => (model.rolls?.length ? snowScale(model.rolls, pid, t) : 1);
+
+/** 坐著也能做的動作：坐下後接著笑、說話、歡呼，要繼續坐著 */
+const SEATED_OK = new Set(['laugh', 'talk', 'cheer', 'cry', 'look', 'think', 'wave', 'eat', 'idle']);
+/** 這一段是不是接在坐下後面（中間沒有站起來）；是的話回傳那段坐下 */
+function seatedFrom(list, i) {
+  for (let j = i - 1; j >= 0; j--) {
+    const s = list[j], nx = list[j + 1];
+    if (s.t1 < nx.t0 - 0.05) return null;
+    if (s.act === 'sit') return s;
+    if (!SEATED_OK.has(s.act) || s.move) return null;
+  }
+  return null;
+}
+
 export function compile(script) {
   const chars = script.characters;
   const byId = Object.fromEntries(chars.map((c) => [c.id, c]));
@@ -74,6 +98,9 @@ export function compile(script) {
   const projectiles = [];
   const propEvents = Object.fromEntries(script.props.map((p) => [p.id, []]));
   const propById = Object.fromEntries(script.props.map((p) => [p.id, p]));
+  /** 滾雪球的紀錄、雪人帽子被打飛的時間、飛走的帽子 */
+  const rolls = [], hatOff = {}, hats = [];
+  const snowK = (pid, t) => snowScale(rolls, pid, t);
 
   /** 角色在 t 秒的位置與面向（只看已經排好的片段） */
   const placeAt = (id, t) => {
@@ -94,7 +121,7 @@ export function compile(script) {
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
       if (t < e.t) break;
-      if (e.type === 'hold') holder = e.who;
+      if (e.type === 'hold' || e.type === 'push') holder = e.who;
       // 丟出去、還在空中：當成已經在落點。角色這時跑去撿，會跑向球要落下的地方（像狗預判落點），
       // 不會以為球還在丟的人手上而跑反方向。
       if (e.type === 'fly') {
@@ -202,23 +229,57 @@ export function compile(script) {
         propEvents[pid].push({ t: t1, type: 'gone' });
         sfx.push({ t: t0 + 0.2, kind: 'munch' });
       }
+      if (a.do === 'roll') {
+        // 滾雪球：雪球在腳前面的地上，越滾越大；滾完留在原地
+        propEvents[pid].push({ t: t0, type: 'push', who: a.who });
+        rolls.push({ prop: pid, t0, t1 });
+        const end = placeAt(a.who, t1);
+        propEvents[pid].push({ t: t1, type: 'drop', x: end.x + end.facing * (reach(ch) + 20 * CHAR_SCALE * snowK(pid, t1)) });
+      }
+      if (a.do === 'lift') propEvents[pid].push({ t: t0 + Math.min(0.35, a.dur * 0.4), type: 'hold', who: a.who });
       if (a.do === 'throw') {
         const rel = t0 + a.dur * 0.5;
         const hold = propPlaceAt(pid, t0).holder;
         if (hold !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         const from = placeAt(a.who, rel);
-        let toX, hitId = null;
-        if (a.target && byId[a.target]) { hitId = a.target; toX = placeAt(a.target, rel + 0.5).x; }
+        const k = snowK(pid, rel), big = k > 1.8;
+        const want = (a.targets ?? (a.target ? [a.target] : [])).filter((id) => byId[id]);
+        let toX, hits = [], miss = false, snowman = null;
+        const flightOf = (x) => clamp(Math.abs(x - from.x) / 1300, 0.35, 0.85);
+        if (want.length) {
+          toX = want.reduce((sum, id) => sum + placeAt(id, rel + 0.5).x, 0) / want.length;
+          const tHit = rel + flightOf(toX);
+          // 對象正在蹲下：雪球從頭上飛過去
+          hits = want.filter((id) => !script.actions.some((b) => b.who === id && b.do === 'duck' && b.t <= tHit + 0.3 && b.t + b.dur >= tHit - 0.3));
+          miss = !hits.length;
+        } else if (a.targetProp && propById[a.targetProp]) { snowman = a.targetProp; toX = propPlaceAt(snowman, rel).x; }
         else toX = from.x + facing * 520;
-        const flight = clamp(Math.abs(toX - from.x) / 1300, 0.35, 0.85);
-        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: rel + flight, x0: from.x, x1: toX, hit: hitId, facing });
+        if (miss) {
+          // 落空：繼續往後飛，後面有雪人就打中雪人
+          const dir = toX >= from.x ? 1 : -1;
+          snowman = script.props.find((p) => p.kind === 'snowman' && (propPlaceAt(p.id, rel).x - toX) * dir > 0 && Math.abs(propPlaceAt(p.id, rel).x - toX) < 900)?.id ?? null;
+          toX = snowman ? propPlaceAt(snowman, rel).x : toX + dir * 420;
+        }
+        const flight = flightOf(toX) * (big ? 1.25 : 1);
+        const tEnd = rel + flight;
+        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x, x1: toX, hit: hits[0] ?? (snowman ? 'snowman' : null), high: snowman ? 1.15 : big ? 1.6 : 1, facing, k, big });
         propEvents[pid].push({ t: rel, type: 'fly' });
         const kind = propById[pid].kind;
-        propEvents[pid].push({ t: rel + flight, type: kind === 'snowball' ? 'gone' : 'land', x: toX + facing * 60 });
+        propEvents[pid].push({ t: tEnd, type: kind === 'snowball' ? 'gone' : 'land', x: toX + facing * 60 });
         sfx.push({ t: rel, kind: 'whoosh' });
-        sfx.push({ t: rel + flight, kind: hitId ? 'hit' : 'thud' });
-        if (hitId) autoFx.push({ t: rel + flight, kind: 'impact', at: hitId, auto: true, shake: 1 });
-        if (hitId) segs[hitId].push({ t0: rel + flight, t1: rel + flight + 0.45, act: '_hit', overlay: true, from: facing });
+        sfx.push({ t: tEnd, kind: hits.length || snowman ? 'hit' : 'thud' });
+        for (const id of hits) {
+          autoFx.push({ t: tEnd, kind: 'impact', at: id, auto: true, shake: big ? 2.2 : 1 });
+          segs[id].push({ t0: tEnd, t1: tEnd + (big ? 0.8 : 0.45), act: '_hit', overlay: true, from: facing, big });
+        }
+        if (big && hits.length) autoFx.push({ t: tEnd, kind: 'smoke', at: hits[0], auto: true, shake: 2 });
+        if (snowman && hatOff[snowman] === undefined) {
+          // 雪人的帽子被打飛：往後上方飛，落在雪人後面
+          hatOff[snowman] = tEnd;
+          const sx = propPlaceAt(snowman, tEnd).x, dir = toX >= from.x ? 1 : -1;
+          hats.push({ prop: snowman, t0: tEnd, t1: tEnd + 0.9, x0: sx, x1: sx + dir * 260, facing: dir });
+          autoFx.push({ t: tEnd, kind: 'impact', at: (sx - 170) / 15.8, auto: true, shake: 0.6 });
+        }
       }
     }
     if (a.do === 'jump') sfx.push({ t: t0 + a.dur * 0.22, kind: 'boing' });
@@ -252,7 +313,7 @@ export function compile(script) {
   for (const c of script.captions) sfx.push({ t: c.t, kind: 'caption' });
 
   return {
-    script, byId, segs, start, projectiles, propEvents, propById, effects, sfx: sfx.sort((a, b) => a.t - b.t),
+    script, byId, segs, start, projectiles, propEvents, propById, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
     duration: script.duration, placeAt, propPlaceAt,
   };
 }
@@ -277,13 +338,23 @@ export function charState(model, id, t) {
     dist = s.dist0 + (s.move ? Math.abs(x - s.x0) : 0);
   }
   let pose;
+  const ci = cur ? list.indexOf(cur) : -1;
+  // 坐著接其他動作：下一段也坐著時，坐下這段結尾不站起來
+  const sitNext = (s, k) => s.act === 'sit' && list[k + 1] && list[k + 1].t0 <= s.t1 + 0.05 && seatedFrom(list, k + 1);
+  const seat = cur && isPerson && SEATED_OK.has(cur.act) ? seatedFrom(list, ci) : null;
+  const hk = (k) => holdKind(model, id, k);
   if (cur) {
-    const tau = t - cur.t0, u = seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move });
+    const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t) });
+    if (seat) {
+      // 坐在地上做動作：下半身維持坐姿，上半身做原本的動作
+      const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
+      pose = { ...pose, legF: sp.legF, legB: sp.legB, bodyY: sp.bodyY + Math.min(0, (pose.bodyY ?? 0)) * 0, sitK: sp.sitK, lean: (pose.lean ?? 0) * 0.6 };
+    }
     // 剛開始的 0.18 秒從前一個姿勢（或站姿）過渡
     if (tau < BLEND) {
       const before = prev && prev.t1 > cur.t0 - 0.05
-        ? poseFn(prev.act, prev.t1 - prev.t0, 1, { time: cur.t0, dist, moving: false })
+        ? poseFn(prev.act, prev.t1 - prev.t0, prev.act === 'sit' && seat ? 0.9 : 1, { time: cur.t0, dist, moving: false })
         : idle(cur.t0);
       pose = blendPose(before, pose, EZ.io(tau / BLEND));
     }
@@ -321,7 +392,7 @@ export function charState(model, id, t) {
   for (const o of list.overlays ?? []) {
     if (t >= o.t0 && t < o.t1) {
       const k = Math.sin(seg(t, o.t0, o.t1) * Math.PI);
-      if (isPerson) { pose = { ...pose, lean: (pose.lean ?? 0) - 0.35 * k * (o.from === facing ? -1 : 1), expr: 'wow', mouth: 0.8 }; }
+      if (isPerson) { pose = { ...pose, lean: (pose.lean ?? 0) - (o.big ? 0.6 : 0.35) * k * (o.from === facing ? -1 : 1), expr: 'wow', mouth: 0.8 }; }
       else pose = { ...pose, tilt: (pose.tilt ?? 0) - 0.3 * k, expr: 'wow' };
     }
   }
@@ -329,12 +400,22 @@ export function charState(model, id, t) {
   let hold = null;
   for (const [pid, evs] of Object.entries(model.propEvents)) {
     let holder = model.propById[pid].holder;
-    for (const e of evs) { if (t < e.t) break; if (e.type === 'hold') holder = e.who; if (['land', 'drop', 'gone', 'fly'].includes(e.type)) holder = null; }
-    if (holder === id) { hold = { id: pid, kind: model.propById[pid].kind, color: model.propById[pid].color, eatK: eatProgress(model, pid, id, t) }; break; }
+    for (const e of evs) { if (t < e.t) break; if (e.type === 'hold') holder = e.who; if (['land', 'drop', 'gone', 'fly', 'push'].includes(e.type)) holder = null; }
+    if (holder === id) {
+      const k = propScale(model, pid, t);
+      hold = { id: pid, kind: model.propById[pid].kind, color: model.propById[pid].color, eatK: eatProgress(model, pid, id, t), scale: k, lift: k > 1.8 };
+      break;
+    }
   }
+  // 舉著大東西（例如巨型雪球）時，雙手一直撐在頭上
+  if (hold?.lift && isPerson && !['throw', 'lift'].includes(cur?.act)) pose = { ...pose, armF: [2.95, 0.15], armB: [2.85, 0.2] };
   const talking = cur && cur.act === 'talk' && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0 } : null;
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
+  if (seat) {
+    // 3D：坐著做的動作，骨架維持坐下的動畫
+    return { x, facing, pose, hold, talking, act: 'sit', ...anim, tau: t - seat.t0, dur: seat.t1 - seat.t0, seatedAct: cur.act };
+  }
   if (cur) {
     Object.assign(anim, { tau: t - cur.t0, dur: cur.t1 - cur.t0 });
     const before = prev && prev.t1 > cur.t0 - 0.05 ? prev : null;
@@ -345,6 +426,18 @@ export function charState(model, id, t) {
     if (last) Object.assign(anim, { tau: t - last.t1, dur: 1, prevAct: last.act, prevTau: last.t1 - last.t0, prevDur: last.t1 - last.t0 });
   }
   return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim };
+}
+
+/** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
+function holdKind(model, id, t) {
+  for (const [pid, evs] of Object.entries(model.propEvents)) {
+    let holder = model.propById[pid].holder;
+    for (const e of evs) { if (t < e.t) break; if (e.type === 'hold') holder = e.who; if (['land', 'drop', 'gone', 'push'].includes(e.type)) holder = null; }
+    const next = evs.find((e) => e.t > t && e.t < t + 0.4 && e.type === 'hold' && e.who === id);
+    const flew = model.projectiles.find((p) => p.prop === pid && p.from === id && t >= p.t0 - 1 && t < p.t0 + 0.6);
+    if ((holder === id || next || flew) && propScale(model, pid, t) > 1.8) return true;
+  }
+  return false;
 }
 
 function eatProgress(model, pid, who, t) {
@@ -360,23 +453,42 @@ export function groundProps(model, t) {
     for (const e of model.propEvents[p.id]) {
       if (t < e.t) break;
       if (e.type === 'hold') { holder = e.who; state = 'held'; }
+      if (e.type === 'push') { holder = e.who; state = 'push'; }
       if (e.type === 'fly') state = 'fly';
       if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; }
       if (e.type === 'gone') state = 'gone';
     }
-    if (state === 'ground') out.push({ ...p, wx: x });
+    const scale = propScale(model, p.id, t);
+    if (state === 'push') {
+      // 滾雪球：在推的人腳前面，跟著滾動轉
+      const st = charState(model, holder, t), r = 20 * CHAR_SCALE * scale;
+      out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing });
+    } else if (state === 'ground') {
+      const hat = p.kind === 'snowman' ? !(model.hatOff?.[p.id] <= t) : undefined;
+      out.push({ ...p, wx: x, ground: true, scale, hat });
+    }
   }
+  // 被打飛、落在地上的雪人帽子
+  for (const h of model.hats ?? []) if (t >= h.t1) out.push({ id: 'hat_' + h.prop, kind: 'snowhat', wx: h.x1, ground: true });
   return out;
 }
 
-/** 飛行中的道具 */
+/** 飛行中的道具（含被打飛的雪人帽子） */
 export function flying(model, t) {
-  return model.projectiles.filter((p) => t >= p.t0 && t < p.t1).map((p) => {
+  const out = model.projectiles.filter((p) => t >= p.t0 && t < p.t1).map((p) => {
     const u = seg(t, p.t0, p.t1);
     const dx = Math.abs(p.x1 - p.x0);
-    const y0 = GROUND - 170 * CHAR_SCALE, y1 = p.hit ? GROUND - 160 * CHAR_SCALE : GROUND - 20;
-    return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, wx: lerp(p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * (120 + dx * 0.12), spin: u * 9 };
+    const hi = p.high ?? 1;
+    // 大雪球從頭上舉著丟出去；打雪人打在帽子的高度
+    const y0 = GROUND - (p.big ? 300 : 170) * CHAR_SCALE, y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - 160 * CHAR_SCALE : GROUND - 20;
+    return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx: lerp(p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * (120 + dx * 0.12) * hi, spin: u * 9 };
   });
+  for (const h of model.hats ?? []) {
+    if (t < h.t0 || t >= h.t1) continue;
+    const u = seg(t, h.t0, h.t1);
+    out.push({ prop: 'hat_' + h.prop, kind: 'snowhat', facing: h.facing, wx: lerp(h.x0, h.x1, u), wy: lerp(GROUND - 168 * SNOWMAN_K * CHAR_SCALE, GROUND - 8, u) - Math.sin(u * Math.PI) * 230, spin: u * 7 * h.facing });
+  }
+  return out;
 }
 
 export { idlePose };

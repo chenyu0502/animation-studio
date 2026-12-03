@@ -94,7 +94,7 @@ export function renderFrame(ctx, model, style, tReal) {
   }
   setM(camMatrix(cam, 1));
   // 地上的道具
-  for (const p of groundProps(model, t)) drawProp(pt, p, p.wx, GROUND - 6, 1, 1);
+  for (const p of groundProps(model, t)) drawProp(pt, p, p.wx, GROUND - 6, worldSized(p) ? CHAR_SCALE : 1, 1);
   // 角色（影子先畫）
   const anchors = {};
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
@@ -108,7 +108,7 @@ export function renderFrame(ctx, model, style, tReal) {
   }
   if (style.drawPeople) Object.assign(anchors, style.drawPeople(c, states.filter(({ ch }) => owns(ch)), t, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f), cast));
   // 飛行中的道具
-  for (const f of flying(model, t)) drawProp(pt, f, f.wx, f.wy, 1, f.facing, f.spin);
+  for (const f of flying(model, t)) drawProp(pt, f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin);
   // 特效
   for (const e of model.effects) {
     const d = fxDuration(e);
@@ -143,3 +143,6 @@ export function renderFrame(ctx, model, style, tReal) {
 }
 
 export { W, H, FPS };
+
+/** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
+const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || (p.scale ?? 1) > 1.05;

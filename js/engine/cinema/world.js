@@ -239,11 +239,13 @@ export function buildWorld(THREE, script) {
       tree(7.5, -3.2, 1.2, true); tree(-8, -4, 1.3, true); tree(-3, -6.5, 1.0, true); tree(3, -7.5, 1.4, true); tree(11, -5, 1.1);
       for (let i = 0; i < 80; i++) { const s = spot(-32, -8, 45); if (s) tree(s[0], s[1], rr(1, 1.8), rnd() < 0.8); }
       for (let i = 0; i < 20; i++) { const s = spot(-8, 8, 18, 0.5); if (s) bush(s[0], s[1], rr(0.5, 0.9)); }
-      // 雪人
+      // 雪人（劇本裡有雪人道具時不放，免得出現兩個雪人）
+      if (!script.props?.some((p) => p.kind === 'snowman')) {
       const sm = group(-5.5, -3.2); sm.rotation.y = 0.4;
       mesh(new THREE.IcosahedronGeometry(0.55, 2), mat('#ffffff'), 0, 0.5, 0, sm); mesh(new THREE.IcosahedronGeometry(0.4, 2), mat('#ffffff'), 0, 1.25, 0, sm); mesh(new THREE.IcosahedronGeometry(0.28, 2), mat('#ffffff'), 0, 1.8, 0, sm);
       const nose = mesh(new THREE.ConeGeometry(0.05, 0.3, 6), mat('#f08a2c'), 0, 1.8, 0.35, sm); nose.rotation.x = Math.PI / 2;
       mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), mat('#2b2730'), 0, 2.12, 0, sm);
+      }
       lamp(2.6, -2.8, night); bench(-1.5, -3.2);
       mountains('#c9d6e8');
     },

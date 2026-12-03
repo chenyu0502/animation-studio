@@ -17,7 +17,19 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       pt.fill(R(ellipsePts(x, y - 2, 22 * sz, 7 * sz, 0.3, 18)), '#ffffff', { key: k + 's', outline: false });
       break;
     }
-    case 'snowball': pt.fill(R(circlePts(x, y, 20 * sz, 20)), '#ffffff', { key: k }); break;
+    case 'snowball': {
+      // 滾過的雪球會變大：在地上時底部貼地，舉在頭上時在手的上方
+      const r = 20 * sz * (p.scale ?? 1), cy = p.ground ? y - r + 8 * s : p.lift ? y - r * 0.8 : y;
+      const P = (Q) => (p.spin && p.ground ? xform(Q, x, cy, p.spin) : R(Q));
+      pt.fill(P(circlePts(x, cy, r, r > 40 ? 36 : 20)), '#ffffff', { key: k });
+      if (r > 30) {
+        // 大雪球：滾進去的紋路，滾動時跟著轉
+        for (let i = 0; i < 3; i++) pt.line(P([[x - r * 0.5 + i * r * 0.35, cy - r * 0.55 + i * 0.3 * r], [x - r * 0.2 + i * r * 0.35, cy - r * 0.4 + i * 0.3 * r]]), '#cfdbe6', Math.max(2, r * 0.05), { key: k + 'l' + i, outline: false });
+      }
+      break;
+    }
+    case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
+    case 'snowhat': drawSnowHat(pt, k, x, y, s, R); break;
     case 'fish': {
       const col = c ?? '#7fb6d8', f = facing;
       pt.fill(R(ellipsePts(x + 6 * f * sz, y, 34 * sz, 15 * sz, 0, 22)), col, { key: k });
@@ -76,6 +88,31 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       break;
     default: pt.fill(circlePts(x, y, 18 * sz, 16), c ?? '#f2c230', { key: k });
   }
+}
+
+/** 雪人的大小（倍數）；compile.js 算帽子、打中的高度也用它 */
+export const SNOWMAN_K = 1.05;
+/** 雪人：三顆雪球、紅蘿蔔鼻子、笑咪咪的眼睛與嘴；hat 為 false 時帽子已經被打飛 */
+function drawSnowman(pt, k, x, y, s, hat) {
+  const S = s * SNOWMAN_K;
+  const ball = (cy, r, i) => pt.fill(circlePts(x, y - cy * S, r * S, 30), '#ffffff', { key: k + 'b' + i });
+  ball(38, 42, 0); ball(102, 32, 1); ball(150, 24, 2);
+  // 笑咪咪的眼睛（彎彎的線）
+  for (const dx of [-9, 9]) pt.line([[x + (dx - 5) * S, y - 154 * S], [x + dx * S, y - 158 * S], [x + (dx + 5) * S, y - 154 * S]], '#2b2730', 3 * S, { key: k + 'e' + dx });
+  pt.fill([[x + 1 * S, y - 149 * S], [x + 22 * S, y - 145 * S], [x + 1 * S, y - 142 * S]], '#f08a2c', { key: k + 'n' });
+  pt.line([[x - 11 * S, y - 138 * S], [x - 4 * S, y - 133 * S], [x + 4 * S, y - 133 * S], [x + 11 * S, y - 138 * S]], '#2b2730', 3 * S, { key: k + 'm' });
+  for (const [cy, i] of [[112, 0], [96, 1], [80, 2]]) pt.fill(circlePts(x, y - cy * S, 3.5 * S, 8), '#2b2730', { key: k + 'd' + i, outline: false });
+  pt.line([[x - 30 * S, y - 108 * S], [x - 58 * S, y - 128 * S]], '#7a5232', 4 * S, { key: k + 'a1' });
+  pt.line([[x + 30 * S, y - 108 * S], [x + 58 * S, y - 126 * S]], '#7a5232', 4 * S, { key: k + 'a2' });
+  pt.fill(roundRectPts(x - 24 * S, y - 128 * S, 48 * S, 9 * S, 4 * S), '#d8473c', { key: k + 'sc' });
+  if (hat) drawSnowHat(pt, k + 'h', x, y - 168 * S, s, (P) => P);
+}
+/** 雪人的黑色高帽（底部中心在 (x, y)） */
+function drawSnowHat(pt, k, x, y, s, R) {
+  const S = s * SNOWMAN_K;
+  pt.fill(R(rectPts(x - 21 * S, y - 5 * S, 42 * S, 7 * S)), '#2b2730', { key: k + 'br' });
+  pt.fill(R(rectPts(x - 13 * S, y - 32 * S, 26 * S, 28 * S)), '#2b2730', { key: k + 'tp' });
+  pt.fill(R(rectPts(x - 13 * S, y - 12 * S, 26 * S, 5 * S)), '#d8473c', { key: k + 'bd', outline: false });
 }
 
 /**

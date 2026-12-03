@@ -82,21 +82,25 @@ export const ACTIONS = {
   sleep: ['睡覺', 2.5, false],
   fall: ['跌倒', 1.2, false],
   spin: ['轉圈', 1, false],
-  throw: ['丟東西（prop 填道具，target 填對象）', 0.9, false],
+  throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
   give: ['給（prop 填道具，target 填對象）', 1.2, false],
   eat: ['吃（prop 填道具）', 1.6, false],
   hug: ['擁抱（target 填對象）', 1.6, false],
   look: ['看向（target 填對象）', 1, false],
+  duck: ['蹲下閃躲（飛過來的東西會從頭上飛過，打中後面的東西）', 0.8, false],
+  roll: ['滾雪球（prop 填雪球；滾越久雪球越大，可以從 t=0 一直滾）', 3, false],
+  lift: ['舉起（prop 填道具，大雪球也舉得起來）', 1, false],
 };
 
 export const PROPS = {
   ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
+  snowman: '雪人（大型，放在地上；被雪球打中帽子會飛掉）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'snowman' || !!EXTRA_PROPS[kind]?.[6];
 
 export const EFFECTS = {
   impact: '撞擊', sparkle: '閃亮', hearts: '愛心', confetti: '彩帶', question: '問號', exclaim: '驚嘆號', zzz: '睡覺 Z', sweat: '汗滴', smoke: '一陣煙',
@@ -135,7 +139,7 @@ export function guessVoice(c) {
   return female ? 'woman' : 'man';
 }
 
-export const LIMITS = { minDur: 5, maxDur: 20, maxChars: 5, maxProps: 8, maxActions: 60 };
+export const LIMITS = { minDur: 5, maxDur: 20, maxChars: 5, maxProps: 12, maxActions: 60 };
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const str = (v, max = 60) => String(v ?? '').trim().slice(0, max);
@@ -165,10 +169,12 @@ const ACTION_ALIASES = {
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
   steal: 'pickup', catch: 'pickup', kick: 'throw', bark: 'talk', meow: 'talk',
+  dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
+  raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
 };
 
 const PROP_ALIASES = {
-  snow: 'snowball', present: 'gift', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
+  snow: 'snowball', present: 'gift', 雪人: 'snowman', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
 };
@@ -222,7 +228,7 @@ export function normalizeScript(raw) {
       pants: colorOf(c?.pants, '#33405a'),
       size: SIZES[str(c?.size).toLowerCase()] ? str(c?.size).toLowerCase() : 'normal',
       x: stagePos(num(c?.x, 20 + (60 / Math.max(1, rawChars.length - 1 || 1)) * i)),
-      facing: str(c?.facing).toLowerCase() === 'left' ? -1 : 1,
+      facing: str(c?.facing).toLowerCase() === 'left' || Number(c?.facing) < 0 ? -1 : 1,
     });
     const me = chars[chars.length - 1];
     if (species) {
@@ -259,6 +265,22 @@ export function normalizeScript(raw) {
     props.push({ id: str(p?.id, 20) || `p${i + 1}`, kind, x: Math.min(95, Math.max(5, num(p?.x, 50))), holder: isBigProp(kind) ? null : charRef(p?.holder), color: colorOf(p?.color, null) });
   });
   const propIds = new Set(props.map((p) => p.id));
+  /** 滾雪球、舉起時寫明 id 的道具 → 做這個動作的角色 */
+  const reserved = new Map();
+  for (const a of Array.isArray(r.actions) ? r.actions : []) {
+    const w = charRef(a?.who), d = str(a?.do, 20).toLowerCase();
+    if (!w || !['roll', 'lift'].includes(d)) continue;
+    if (propIds.has(str(a?.prop, 20))) reserved.set(str(a.prop, 20), w);
+    else if (d === 'roll' && ![...reserved.values()].includes(w) && props.length < LIMITS.maxProps) {
+      // 滾雪球沒寫 id：給滾的人一顆自己的雪球，別人丟雪球時不會拿走它
+      const id = `roll_${w}`;
+      props.push({ id, kind: 'snowball', x: 50, holder: null, color: null });
+      propIds.add(id); reserved.set(id, w);
+    }
+  }
+  /** 這個角色自己在滾、舉的雪球 */
+  const mine = (who, kind) => [...reserved].find(([id, w]) => w === who && props.find((p) => p.id === id)?.kind === kind)?.[0] ?? null;
+  const lastAct = {};
   /** 動作裡提到的道具：先找 id，再找種類；都沒有就自動建立（拿在做動作的角色手上） */
   const propRef = (v, who) => {
     const s = str(v, 20);
@@ -266,7 +288,8 @@ export function normalizeScript(raw) {
     if (propIds.has(s)) return s;
     const kind = propOf(s);
     if (!kind) return null;
-    const same = props.find((p) => p.kind === kind);
+    // 用種類找：別人正在滾、要舉起的那顆（劇本寫明 id 的）留給他
+    const same = props.find((p) => p.kind === kind && !(reserved.get(p.id) && reserved.get(p.id) !== who)) ?? (reserved.size ? null : props.find((p) => p.kind === kind));
     if (same) return same.id;
     if (props.length >= LIMITS.maxProps) return null;
     const id = `${kind}${props.length + 1}`;
@@ -279,8 +302,9 @@ export function normalizeScript(raw) {
   const actions = [];
   const rawActions = Array.isArray(r.actions) ? r.actions : [];
   const unknown = new Set();
+  let cur = null;
   const thrown = new Set();
-  rawActions.slice(0, LIMITS.maxActions).forEach((a) => {
+  rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
     let act = str(a?.do, 20).toLowerCase();
@@ -289,11 +313,21 @@ export function normalizeScript(raw) {
       if (!alias) unknown.add(str(a?.do, 20));
       act = alias ?? 'idle';
     }
+    cur = act;
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
     const out = { t, who, do: act, dur };
-    const target = charRef(a?.target) ?? charRef(a?.to);
+    // 對象可以是陣列（一次砸中好幾個人）或「c1,c2」
+    const tl = (Array.isArray(a?.target) ? a.target : typeof a?.target === 'string' && /[,，、]/.test(a.target) ? a.target.split(/[,，、]/) : [a?.target])
+      .map((v) => charRef(typeof v === 'string' ? v.trim() : v)).filter((v) => v && v !== who);
+    const target = tl[0] ?? charRef(a?.to);
     if (target && target !== who) out.target = target;
+    if (act === 'throw' && tl.length > 1) out.targets = [...new Set(tl)];
+    // 丟雪人（或其他大型道具）：對象是道具
+    if (act === 'throw' && !out.target) {
+      const tp = [a?.target, a?.to].map((v) => str(Array.isArray(v) ? v[0] : v, 20)).find((v) => propIds.has(v) || props.some((p) => p.kind === propOf(v) && isBigProp(p.kind)));
+      if (tp) out.targetProp = propIds.has(tp) ? tp : props.find((p) => p.kind === propOf(tp)).id;
+    }
     if (ACTIONS[act][2]) {
       const to = a?.to;
       if (charRef(to) && charRef(to) !== who) out.to = charRef(to);
@@ -303,8 +337,10 @@ export function normalizeScript(raw) {
       else out.to = null;
     }
     if (a?.text) out.text = str(a.text, 40);
-    if (['throw', 'pickup', 'give', 'eat'].includes(act)) {
-      let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : null);
+    if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
+      let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : act === 'roll' ? propRef('snowball', who) : null);
+      // 滾雪球只能滾雪球
+      if (act === 'roll' && p && props.find((x) => x.id === p)?.kind !== 'snowball') p = propRef('snowball', who);
       // 雪球丟出去就碎了：同一顆再丟一次時，改成新做一顆
       if (p && act === 'throw' && thrown.has(p) && props.find((x) => x.id === p)?.kind === 'snowball' && props.length < LIMITS.maxProps) {
         const id = `snowball${props.length + 1}`;
@@ -316,9 +352,10 @@ export function normalizeScript(raw) {
       const kindOfP = p && props.find((x) => x.id === p)?.kind;
       if (p && isBigProp(kindOfP)) { notes.push(`${PROPS[kindOfP].replace(/（.*）/, '')}太大，拿不起來，改成揮手`); p = null; }
       if (p && act === 'throw') thrown.add(p);
-      if (!p) { out.do = act === 'eat' ? 'laugh' : 'wave'; } else out.prop = p;
+      if (!p) { out.do = act === 'eat' ? 'laugh' : act === 'roll' || act === 'lift' ? 'idle' : 'wave'; } else out.prop = p;
     }
     actions.push(out);
+    lastAct[who] = out.do;
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);

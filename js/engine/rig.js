@@ -105,7 +105,12 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'spin':
       p.sx = c(u * TAU * 2); p.armF = [Math.PI / 2, 0]; p.armB = [Math.PI / 2, 0]; p.expr = 'happy'; p.bodyY = s(u * Math.PI) * 20; break;
-    case 'throw': {
+    case 'throw': if (ctx.big) {
+      // 舉著大雪球往前砸：雙手從頭上往前甩
+      const rel = EZ.o(seg(u, 0.4, 0.62));
+      p.armF = [lerp(2.95, 1.6, rel), 0.15]; p.armB = [lerp(2.85, 1.5, rel), 0.2];
+      p.lean = lerp(-0.12, 0.3, rel); p.legF = [0.3, 0.15]; p.legB = [-0.3, 0.1]; p.expr = 'focus'; p.mouth = rel * 0.8; break;
+    } else {
       const wind = EZ.io(seg(u, 0, 0.42)), rel = EZ.o(seg(u, 0.42, 0.6));
       p.armF = [lerp(lerp(0.2, -2.4, wind), 1.7, rel), lerp(0.8, 0.1, rel)];
       p.armB = [lerp(0.2, 1.0, wind) - rel * 0.8, 0.5]; p.lean = lerp(-0.12 * wind, 0.22, rel);
@@ -123,6 +128,27 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [1.45, 1.0]; p.armB = [1.35, 1.1]; p.lean = 0.12; p.expr = 'laugh'; break;
     case 'look':
       p.head = -0.05; p.expr = 'neutral'; break;
+    case 'duck': {
+      // 蹲下抱頭：很快蹲低，最後站起來
+      const k = EZ.o(seg(u, 0, 0.2)) * (1 - EZ.io(seg(u, 0.82, 1)));
+      p.legF = [lerp(0.06, 1.25, k), lerp(0, 2.2, k)]; p.legB = [lerp(-0.06, 0.5, k), lerp(0, 2.2, k)];
+      p.bodyY = -62 * k; p.lean = 0.35 * k; p.armF = [lerp(0.2, 2.7, k), lerp(0.3, 2.4, k)]; p.armB = [lerp(-0.1, 2.5, k), lerp(0.3, 2.3, k)];
+      p.head = 0.2 * k; p.expr = 'scared'; p.mouth = 0.5 * k; p.sq = 1 - 0.06 * k; break;
+    }
+    case 'roll': {
+      // 彎腰推雪球，腳原地小步走
+      const ph = tau * 5;
+      p.lean = 0.42; p.armF = [1.2 + 0.08 * s(ph), 0.25]; p.armB = [1.05 + 0.08 * s(ph), 0.3];
+      p.legF = [0.25 * s(ph), Math.max(0, -s(ph)) * 0.4]; p.legB = [-0.25 * s(ph), Math.max(0, s(ph)) * 0.4];
+      p.bodyY = -6 + Math.abs(s(ph)) * 3; p.expr = 'focus'; break;
+    }
+    case 'lift': {
+      // 蹲低抱起，再撐到頭上
+      const k = EZ.io(seg(u, 0, 0.5)), dip = s(seg(u, 0, 0.5) * Math.PI);
+      p.armF = [lerp(0.9, 2.95, k), lerp(0.6, 0.15, k)]; p.armB = [lerp(0.8, 2.85, k), lerp(0.6, 0.2, k)];
+      p.legF = [0.25 + 0.2 * dip, 0.6 * dip]; p.legB = [-0.25, 0.6 * dip]; p.bodyY = -20 * dip;
+      p.lean = -0.05 * k; p.expr = 'focus'; p.mouth = 0.3 * k; break;
+    }
     default: break;
   }
   return p;
