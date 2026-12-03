@@ -10,7 +10,9 @@ export const HEIGHTS = { short: ['嬌小', 0.92], mid: ['中等', 1], tall: ['�
 /** 體格：寬度倍數 */
 export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: ['壯碩', 1.15] };
 export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
-export const HAIR_STYLES = { short: '短髮', long: '長髮', spiky: '刺蝟頭', bun: '包包頭', pigtails: '雙馬尾', bald: '光頭' };
+export const HAIR_STYLES = { short: '短髮', bob: '鮑伯頭', spiky: '刺蝟頭', long: '長髮', bun: '包包頭', pigtails: '雙馬尾', bald: '光頭' };
+/** 有帽子或頭盔的服裝：3D 保留模型原本的頭髮（換顏色），不另做髮型 */
+export const HEADWEAR = new Set(['pirate', 'elf', 'worker', 'cowboy', 'mage', 'classy', 'knight', 'soldier']);
 export const HAIR_TONES = { 黑: '#2b2730', 深棕: '#3a2a24', 棕: '#7a4a2a', 金: '#d9a441', 紅: '#a8432c', 灰白: '#c9c5c0', 粉: '#e99ab8', 藍: '#4a72c4' };
 export const EYE_TONES = { 黑: '#2b2730', 棕: '#6b4428', 琥珀: '#c98a2a', 綠: '#3f8f5a', 藍: '#3b6fd4', 灰: '#8d96a0', 紫: '#8a5cc7', 紅: '#c83a3a' };
 
@@ -64,7 +66,6 @@ export const PALETTES = {
 
 const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : d);
 const pick = (v, table, d) => (Object.hasOwn(table, v) ? v : d);
-const LONG = ['long', 'bun', 'pigtails'];
 
 /** 整理成固定欄位（缺的補預設值）；給角色建立頁、劇本、AI 回來的資料共用 */
 export function normalizeLook(raw = {}) {
@@ -107,11 +108,10 @@ export function applyLook(ch, raw) {
   return ch;
 }
 
-/** 3D 模型：長髮系用女版、短髮系用男版（魔法袍依性別分巫師與女巫） */
+/** 3D 模型：依性別挑男版或女版（髮型另外用程式組，戴帽子的服裝才用模型原本的頭髮） */
 export function lookModel(look) {
   const o = OUTFITS[look.outfit] ?? OUTFITS.casual;
-  const female = look.outfit === 'mage' ? look.gender === 'female' : LONG.includes(look.hair);
-  return female ? o[2] : o[1];
+  return look.gender === 'female' ? o[2] : o[1];
 }
 
 /** 一句話描述（給 AI 的提示詞與角色卡片） */

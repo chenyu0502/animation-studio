@@ -329,7 +329,9 @@ function drawPerson(pt, ch, st, drawProp) {
   const peep = pt.style.headArt?.(ch, p.expr, p.mouth) ?? null;
   if (ch.hair === 'long' && !peep) pt.fill(T(ellipsePts(neck[0] - 12 * S, neck[1] - R * 0.6, R * 0.95, R * 1.25, -p.lean, 28)), ch.hairColor, { key: key + 'hl', role: 'hair' });
   // 身體
-  pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S, 30 * S, 12)), outfit, { key: key + 'torso', role: 'outfit' });
+  // 角色建立的性別：女生身體窄一點、男生寬一點
+  const tw = ch.look?.gender === 'female' ? 0.9 : ch.look?.gender === 'male' ? 1.06 : 1;
+  pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), outfit, { key: key + 'torso', role: 'outfit' });
   pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
   // 前方腿
   pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), pants, { key: key + 'lF1' });
@@ -342,7 +344,7 @@ function drawPerson(pt, ch, st, drawProp) {
     drawHair(pt, ch, T, hc, R, p, 'back');
     pt.fill(T(circlePts(hc[0], hc[1], R, 40)), SKIN, { key: key + 'head', role: 'skin' });
     const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]);
-    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f, eye: ch.look?.eyes });
+    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f, eye: ch.look?.eyes, gender: ch.look?.gender, brow: ch.hairColor });
     drawHair(pt, ch, T, hc, R, p, 'front');
   }
   // 前方手臂與手上的東西
@@ -430,7 +432,9 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
   if (ch.hair === 'bald') return;
   if (layer === 'back') {
     if (ch.hair === 'bun') pt.fill(T(rot(circlePts(hc[0] - R * 0.35, hc[1] - R * 1.0, R * 0.38, 18))), c, { key: k + 'bun', role: 'hair' });
-    if (ch.hair === 'pigtails') for (const sx of [-1, 1]) pt.fill(T(rot(ellipsePts(hc[0] + sx * R * 0.95, hc[1] + R * 0.2, R * 0.28, R * 0.5, sx * 0.3, 18))), c, { key: k + 'pt' + sx, role: 'hair' });
+    // 鮑伯頭：後腦到下巴一圈齊長的頭髮
+    if (ch.hair === 'bob') pt.fill(T(rot(ellipsePts(hc[0] - R * 0.12, hc[1] + R * 0.12, R * 1.14, R * 1.06, 0, 28))), c, { key: k + 'bob', role: 'hair' });
+    if (ch.hair === 'pigtails') for (const sx of [-1, 1]) pt.fill(T(rot(ellipsePts(hc[0] + sx * R * 1.08, hc[1] + R * 0.55, R * 0.27, R * 0.8, sx * 0.25, 20))), c, { key: k + 'pt' + sx, role: 'hair' }); // 雙馬尾往下垂到肩膀
     return;
   }
   // 前層：頭頂與瀏海
@@ -441,7 +445,7 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
     for (let i = 0; i <= 8; i++) { const t = Math.PI * 1.05 + (i / 8) * Math.PI * 0.9, rr = R * (i % 2 ? 1.08 : 1.38); spikes.push([hc[0] + Math.cos(t) * rr, hc[1] + Math.sin(t) * rr]); }
     pt.fill(T(rot([...spikes, [hc[0] + R * 0.9, hc[1] - R * 0.05], [hc[0] - R * 0.95, hc[1] + R * 0.1]])), c, { key: k + 'sp', role: 'hair' });
   } else {
-    const fringe = [[hc[0] + R * 1.02, hc[1] - R * 0.05], [hc[0] + R * 0.6, hc[1] - R * 0.32], [hc[0] + R * 0.15, hc[1] - R * 0.18], [hc[0] - R * 0.3, hc[1] - R * 0.36], [hc[0] - R * 0.98, hc[1] + (ch.hair === 'long' ? R * 0.5 : R * 0.15)]];
+    const fringe = [[hc[0] + R * 1.02, hc[1] - R * 0.05], [hc[0] + R * 0.6, hc[1] - R * 0.32], [hc[0] + R * 0.15, hc[1] - R * 0.18], [hc[0] - R * 0.3, hc[1] - R * 0.36], [hc[0] - R * 0.98, hc[1] + (ch.hair === 'long' ? R * 0.5 : ch.hair === 'bob' ? R * 0.75 : R * 0.15)]];
     pt.fill(T(rot([...cap, ...fringe])), c, { key: k + 'cap', role: 'hair' });
   }
 }

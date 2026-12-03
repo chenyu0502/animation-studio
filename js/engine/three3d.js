@@ -4,7 +4,8 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, OUTFIT_SLOTS, lookModel } from './looks.js';
+import { FABRICS, HEADWEAR, OUTFIT_SLOTS, lookModel } from './looks.js';
+import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 
@@ -260,13 +261,14 @@ export function makeInstance(a) {
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
+  if (L) dressHead(THREE, root, bones, L, HEADWEAR.has(L.outfit));
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
-  return { root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
+  return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }
 
 /** 角色建立的外觀 → 材質名稱：[顏色, 衣服材質]（模型的皮膚、頭髮、眼睛、主色、輔色、點綴） */
 function lookColors(L) {
-  const out = { Skin: [L.skin], Hair: [L.hairColor], Face: [L.eyes] };
+  const out = { Skin: [L.skin], Hair: [L.hairColor] };
   const cloth = FABRICS[L.fabric];
   const [main, second, accent] = OUTFIT_SLOTS[L.outfit] ?? [[], [], []];
   for (const n of main) out[n] = [L.main, cloth];
@@ -335,6 +337,7 @@ export function applyPose(inst, st, t, height) {
     }
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
     inst.mixer.update(0);
+    if (inst.look) shapeBody(inst, inst.look.gender);
     // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
     const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
     if (C.nod && B.Head) B.Head.rotation.x += Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3);

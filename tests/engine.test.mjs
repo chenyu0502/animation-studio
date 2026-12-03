@@ -449,7 +449,8 @@ test('角色建立：外觀整理、套到劇本、演員依名字或順序上�
   assert.equal(L.main, OUTFITS.casual[3][0]); // 不合法的顏色改回預設
   assert.equal(L.hk, +(0.78 * 1.08).toFixed(3));
   assert.equal(lookModel(L), 'casual_female');
-  assert.equal(lookModel({ ...L, hair: 'short' }), 'casual_male');
+  assert.equal(lookModel({ ...L, hair: 'short' }), 'casual_female'); // 模型依性別，髮型另外組
+  assert.equal(lookModel({ ...L, gender: 'male' }), 'casual_male');
   for (const k of Object.keys(OUTFITS)) assert.ok(OUTFIT_SLOTS[k], k);
   // 劇本帶 look：種類、配色、配音都跟著外觀
   const { script } = normalizeScript({ characters: [{ id: 'a', name: '小美', kind: 'cat', look: L }, { id: 'b', name: '路人' }], actions: [] });

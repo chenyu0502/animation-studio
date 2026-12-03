@@ -71,11 +71,15 @@ export function defaultFace(pt, x, y, s, f, expr, mouth, o = {}) {
       const ry = (expr === 'wow' || expr === 'scared' ? 11 : expr === 'sly' || expr === 'focus' ? 6 : 9) * s;
       pt.fill(ellipsePts(cx, 0, (expr === 'wow' ? 8 : 6.5) * s, ry, 0, 16), o.eye ?? ink, { key: o.key + 'eye' + i, outline: false, flat: true });
       pt.fill(circlePts(cx + 2.2 * s * f, -ry * 0.4, 2.4 * s, 8), '#ffffff', { key: o.key + 'hi' + i, outline: false, flat: true });
+      // 角色建立的女生：外眼角兩根睫毛
+      if (o.gender === 'female') { const out = (i === 0 ? -1 : 1); for (let k = 0; k < 2; k++) line([[cx + out * 4 * s, -ry * 0.75 + k * 3 * s], [cx + out * (11 + k * 2) * s, -ry * 1.05 + k * 5 * s]], 2.6 * s); }
     }
     // 眉毛
     if (expr === 'angry' || expr === 'focus') line([[cx - 9 * s, -16 * s - (i === 0 ? 0 : 6 * s) * (f > 0 ? 1 : -1)], [cx + 9 * s, -16 * s - (i === 0 ? 6 * s : 0) * (f > 0 ? 1 : -1)]].map(([a, b]) => [a, b]), 3.5 * s);
     else if (expr === 'cry' || expr === 'scared') line([[cx - 9 * s, -18 * s + (i === 0 ? 5 : -5) * s * f * 0], [cx + 9 * s, -14 * s - (i ? 4 : -4) * s]], 3 * s);
     else if (expr === 'think') line([[cx - 8 * s, -18 * s - (i ? 5 : 0) * s], [cx + 8 * s, -18 * s - (i ? 0 : 0) * s]], 3 * s);
+    // 角色建立的男生：平常也畫粗眉毛（髮色）
+    else if (o.gender === 'male') pt.line([[cx - 9 * s, -19 * s], [cx + 9 * s, -20 * s]], o.brow ?? ink, 4.5 * s, { key: o.key + 'br' + i, noJitter: true });
   }
   // 嘴巴
   const mx = 6 * s * f, my = 24 * s;

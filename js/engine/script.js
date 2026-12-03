@@ -57,7 +57,7 @@ export const KINDS = { person: '人', cat: '貓', dog: '狗' };
 export const SIZES = { small: 0.78, normal: 1, big: 1.18 };
 /** 角色的身高倍數：大小（small／normal／big）乘上角色建立設定的年齡與身高 */
 export const sizeK = (ch) => (SIZES[ch.size] ?? 1) * (ch.look?.hk ?? 1);
-export const HAIRS = ['short', 'long', 'spiky', 'bun', 'pigtails', 'bald'];
+export const HAIRS = ['short', 'long', 'spiky', 'bun', 'pigtails', 'bald', 'bob'];
 
 /** 動作：名稱 → [說明, 預設秒數, 是否移動位置] */
 export const ACTIONS = {
