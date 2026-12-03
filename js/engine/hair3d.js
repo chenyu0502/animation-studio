@@ -44,9 +44,9 @@ const HAIR_TOP = ['short', 'bob', 'spiky', 'long', 'bun', 'pigtails'];
 
 /**
  * @param look normalizeLook 的結果
- * @param keepHair 服裝有帽子、頭盔時保留模型原本的頭髮（只換顏色）
+ * @param hat 服裝有帽子或頭盔：髮蓋縮小藏在帽子裡，刺蝟頭的尖刺改從帽緣下面冒出來，包包頭移到後頸
  */
-export function dressHead(THREE, root, bones, look, keepHair) {
+export function dressHead(THREE, root, bones, look, hat = false) {
   const head = bones.Head;
   if (!head) return;
   const H = measureHead(THREE, root, head);
@@ -74,19 +74,23 @@ export function dressHead(THREE, root, bones, look, keepHair) {
     add(new THREE.SphereGeometry(1, 10, 6), lip, [0, eyeBot - 0.3, front + 0.01], [0.12, 0.055, 0.08]);
   }
 
-  if (keepHair || !HAIR_TOP.includes(look.hair)) return; // 光頭或戴帽子：不另做頭髮
+  // 模型原本的頭髮一律藏起來（帽子、頭盔是別的材質，會留著）
   root.traverse((o) => { if (o.isMesh && o.material?.name === 'Hair') o.visible = false; });
+  if (!HAIR_TOP.includes(look.hair)) { head.attach(parts); return; } // 光頭：只留臉部細節
   const hair = mat(look.hairColor);
   const hairDark = mat(new THREE.Color(look.hairColor).multiplyScalar(0.8));
   const S = (w, h) => new THREE.SphereGeometry(1, w, h);
   // 髮蓋：頭頂到後腦，前面停在眉毛上方
   // 頭不是正圓（低多邊形、偏方），髮蓋要比量到的半徑大兩成才不會被頭皮穿過
   // 前緣停在眉毛上方、後面蓋到後腦下方
-  const cap = (k = 1.24, down = 0.52) => add(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * down), hair, [0, 0.06, -0.06], [k, k * 1.02, k], [-0.4, 0, 0]);
+  // 戴帽子時縮小，藏在帽子裡面
+  const cap = (k = 1.24, down = 0.52) => add(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * down), hair, [0, 0.06, -0.06], [k * (hat ? 0.92 : 1), k * (hat ? 0.92 : 1.02), k * (hat ? 0.92 : 1)], [-0.4, 0, 0]);
   const fringe = (n, len, sweep = 0) => {
     for (let i = 0; i < n; i++) {
       const u = (i / (n - 1)) * 2 - 1;
-      add(new THREE.ConeGeometry(0.28, len, 4), hair, [u * 0.68 + sweep * 0.2, 0.72 - Math.abs(u) * 0.14 - len * 0.3, 1.0 - Math.abs(u) * 0.3], [1, 1, 0.5], [Math.PI - 0.35, 0, u * 0.45 + sweep]);
+      // 戴帽子時瀏海往下、往內收，不穿出帽子前緣
+      const dy = hat ? -0.14 : 0, dz = hat ? 0.9 : 1;
+      add(new THREE.ConeGeometry(0.28, len, 4), hair, [u * 0.68 + sweep * 0.2, 0.72 - Math.abs(u) * 0.14 - len * 0.3 + dy, (1.0 - Math.abs(u) * 0.3) * dz], [1, 1, 0.5], [Math.PI - 0.35, 0, u * 0.45 + sweep]);
     }
   };
   // 兩側與後面垂下來的髮片：bottom 是髮尾的高度（頭半徑的倍數，往下是負的）
@@ -105,9 +109,11 @@ export function dressHead(THREE, root, bones, look, keepHair) {
     case 'spiky':
       cap(1.2);
       for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2, up = i % 2 ? 0.55 : 0.75;
+        // 戴帽子：尖刺改成從帽緣下面往兩側、後面翹出來
+        const a = (i / 9) * Math.PI * 2, up = hat ? (i % 2 ? -0.1 : 0.12) : i % 2 ? 0.55 : 0.75;
+        if (hat && Math.sin(a) > 0.55) continue; // 臉的正前方不放
         const dir = new THREE.Vector3(Math.cos(a) * 0.7, up, Math.sin(a) * 0.7 - 0.25).normalize();
-        const m = add(new THREE.ConeGeometry(0.4, 1.15, 4), hair, [dir.x * 1.05, dir.y * 1.05 + 0.1, dir.z * 1.05]);
+        const m = add(new THREE.ConeGeometry(hat ? 0.3 : 0.4, hat ? 0.8 : 1.15, 4), hair, [dir.x * 1.05, dir.y * 1.05 + (hat ? 0 : 0.1), dir.z * 1.05]);
         m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       }
       fringe(4, 0.35, 0.3);
@@ -117,8 +123,13 @@ export function dressHead(THREE, root, bones, look, keepHair) {
       break;
     case 'bun': // 包包頭：頭頂後方一顆髮髻，前面短瀏海
       cap(); fringe(5, 0.34);
-      add(S(10, 8), hair, [0, 1.15, -0.5], [0.5, 0.46, 0.5]);
-      add(new THREE.TorusGeometry(0.36, 0.08, 6, 12), hairDark, [0, 0.9, -0.42], [1, 1, 1], [Math.PI / 2 + 0.6, 0, 0]);
+      if (hat) { // 戴帽子：髮髻移到後頸
+        add(S(10, 8), hair, [0, -0.35, -1.25], [0.48, 0.44, 0.44]);
+        add(new THREE.TorusGeometry(0.34, 0.08, 6, 12), hairDark, [0, -0.3, -0.98], [1, 1, 1]);
+      } else {
+        add(S(10, 8), hair, [0, 1.15, -0.5], [0.5, 0.46, 0.5]);
+        add(new THREE.TorusGeometry(0.36, 0.08, 6, 12), hairDark, [0, 0.9, -0.42], [1, 1, 1], [Math.PI / 2 + 0.6, 0, 0]);
+      }
       break;
     case 'pigtails': // 雙馬尾：兩側綁起，往下垂
       cap(); fringe(5, 0.38);
