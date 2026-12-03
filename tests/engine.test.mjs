@@ -426,3 +426,16 @@ test('3D 電影風：自動分鏡從 0 秒排到片尾、鏡頭不重疊，攝�
     }
   }
 });
+
+test('3D 電影風：19 種換頭動物與 26 種全身動物都有對應的 3D 動物；「蝸牛」不會被當成牛', async () => {
+  const { BEASTS, beastOf } = await import('../js/engine/cinema/beasts3d.js');
+  const { CRITTERS } = await import('../js/engine/critters.js');
+  for (const c of Object.keys(CRITTERS)) assert.ok(BEASTS[c], `少了 ${c}`);
+  const QUATERNIUS = new Set(['cow', 'horse', 'moose', 'buffalo']); // 這些用現成模型
+  for (const sp of Object.keys(SPECIES)) if (!QUATERNIUS.has(sp)) assert.ok(beastOf({ species: sp }), `少了 ${sp}`);
+  const ch = (k) => normalizeScript({ characters: [{ id: 'a', name: k, kind: k }], actions: [] }).script.characters[0];
+  assert.equal(ch('蝸牛').critter, 'snail');
+  assert.equal(ch('牛').species, 'cow');
+  assert.equal(beastOf(ch('綿羊')), 'sheep');
+  assert.equal(beastOf(ch('山羊')), 'goat');
+});

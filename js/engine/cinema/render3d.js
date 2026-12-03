@@ -11,6 +11,9 @@ import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js
 import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, poseYaw, three, want } from '../three3d.js';
 import { buildWorld } from './world.js';
 import { makeCat } from './cat3d.js';
+import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
+import { critterLift } from '../critters.js';
+import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
@@ -102,9 +105,11 @@ const sizeOf = (ch) => SIZES[ch.size] ?? 1;
 /** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
 const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
 /** 3D 模型的身高（公尺） */
+/** 程式做的動物：物種的預設大小就是 BEASTS 的高度，劇本寫大、小時再依比例放大縮小 */
+const beastH = (ch, id) => BEASTS[id].h * sizeOf(ch) / (SIZES[SPECIES[ch.species]?.size] ?? 1);
 /** 程式做的貓：腳到耳朵尖的高度（公尺） */
 const CAT_H = 0.62;
-const heightM = (ch, a) => a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
+const heightM = (ch, a) => a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
 
 function actor3d(ch, a) {
   const k = ch.id + '|' + a.file;
@@ -112,6 +117,17 @@ function actor3d(ch, a) {
   if (!inst) {
     inst = makeInstance(a);
     inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    stage.scene.add(inst.root);
+    stage.actors.set(k, inst);
+  }
+  return inst;
+}
+
+function beastActor(ch, a, i) {
+  const k = ch.id + '|' + a.beast;
+  let inst = stage.actors.get(k);
+  if (!inst) {
+    inst = makeBeast(three().THREE, a.beast, i + 1);
     stage.scene.add(inst.root);
     stage.actors.set(k, inst);
   }
@@ -228,11 +244,15 @@ export function renderCinema(ctx, model, style, tReal) {
   for (const { ch, i, st, a } of states) {
     const X = toX(st.x), Z = LANE[i % LANE.length];
     const S = sizeOf(ch) * CHAR_SCALE;
-    const Y = stage.world.heightAt(X, Z) + ((ch.swimY ?? 0) * S) / U;
-    if (a && (a.cat || modelLoaded(a.file))) {
-      const inst = a.cat ? catActor(ch, a) : actor3d(ch, a);
+    const Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
+    // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
+    const beast = !a ? beastOf(ch) : null;
+    const r = beast ? { beast, animal: true } : a;
+    if (r && (r.cat || r.beast || modelLoaded(r.file))) {
+      const a = r;
+      const inst = a.cat ? catActor(ch, a) : a.beast ? beastActor(ch, a, i) : actor3d(ch, a);
       const hm = heightM(ch, a);
-      if (a.cat) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
+      if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit);
       inst.root.position.set(X, Y, Z);
@@ -364,7 +384,8 @@ function smoothActor(model, id, t, shot, states) {
   const row = states.find((s) => s.ch.id === id);
   if (!row) return { p: [0, 0, 0], h: PERSON_H, facing: 1 };
   const a = row.a, ch = row.ch;
-  const h = a ? heightM(ch, a) : (ch.kind === 'person' ? PERSON_H : 0.75) * sizeOf(ch);
+  const b = !a ? beastOf(ch) : null;
+  const h = a ? heightM(ch, a) : b ? beastH(ch, b) : (ch.kind === 'person' ? PERSON_H : 0.75) * sizeOf(ch);
   let sx = 0, sw = 0, f = 0;
   for (const d of [-0.35, -0.2, -0.1, 0, 0.1, 0.2, 0.35]) {
     const w = 1 - Math.abs(d) * 1.6;
@@ -372,7 +393,9 @@ function smoothActor(model, id, t, shot, states) {
     sx += toX(st.x) * w; sw += w; f += st.facing * w;
   }
   const X = sx / sw, Z = LANE[row.i % LANE.length];
-  return { p: [X, stage.world.heightAt(X, Z), Z], h, facing: f >= 0 ? 1 : -1 };
+  // 飛在空中、游在水中的動物：鏡頭對準牠實際的高度
+  const up = (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * sizeOf(ch) * CHAR_SCALE) / U;
+  return { p: [X, stage.world.heightAt(X, Z) + up, Z], h, facing: f >= 0 ? 1 : -1 };
 }
 
 /** 在場角色的範圍（跑出畫面外的不算）；鏡頭頭尾各取一次，全景不會跟著人晃 */

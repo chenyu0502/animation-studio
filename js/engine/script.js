@@ -8,6 +8,20 @@ import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 
 /** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
+/** 名稱比對到的長度：完全相同最高，其次是包含的最長別名 */
+function aliasLen(entry, id, v) {
+  const k = String(v ?? '').trim().toLowerCase();
+  let len = 0;
+  for (const a of [id, entry.name, ...entry.alias]) { const al = a.toLowerCase(); if (al === k) return 999; if (k.includes(al)) len = Math.max(len, al.length); }
+  return len;
+}
+function whichAnimal(v) {
+  const sp = speciesOf(v), cr = critterOf(v);
+  if (!sp && !cr) return null;
+  if (sp && cr) return aliasLen(SPECIES[sp], sp, v) >= aliasLen(CRITTERS[cr], cr, v) ? { species: sp } : { critter: cr };
+  return sp ? { species: sp } : { critter: cr };
+}
+
 export function speciesOf(v) {
   const k = String(v ?? '').trim().toLowerCase();
   if (!k) return null;
@@ -183,9 +197,10 @@ export function normalizeScript(raw) {
   rawChars.slice(0, LIMITS.maxChars).forEach((c, i) => {
     let kind = pickKey(c?.kind, KINDS, null);
     // 19 種動物（兔子、熊、熊貓…）：用狗的身體，頭換成該動物（rig.js 依 species 畫）
-    const species = kind ? null : speciesOf(c?.species) ?? speciesOf(c?.kind);
     // 26 種全身動物（鳥、魚、烏龜…）：整張 Fluent 圖，用跳動、搖擺、擠壓伸展來動（rig.js 的 drawCritter）
-    const critter = kind || species ? null : critterOf(c?.species) ?? critterOf(c?.kind);
+    // 兩邊都對得到時取比對到比較長的名稱（「蝸牛」是蝸牛，不是名字裡有「牛」的乳牛）
+    const animal = kind ? {} : whichAnimal(c?.species) ?? whichAnimal(c?.kind) ?? {};
+    const species = animal.species ?? null, critter = animal.critter ?? null;
     if (species || critter) kind = 'dog';
     if (!kind) {
       const k = str(c?.kind).toLowerCase();
