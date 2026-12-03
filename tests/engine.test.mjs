@@ -389,3 +389,15 @@ test('擴充道具：中文名、別名都對得到；大型道具不能撿，�
   assert.ok(notes.some((n) => n.includes('汽車')));
   assert.equal(script.props.find((p) => p.kind === 'kite')?.holder ?? null, null, '撿東西時自動建立的道具放在地上');
 });
+
+test('動態表情特效：英文代號與中文名稱都接受，每種都有對應的動畫檔', async () => {
+  const { EMOTE_FX } = await import('../js/engine/emote.js');
+  const { EFFECTS } = await import('../js/engine/script.js');
+  const fs = await import('node:fs');
+  const { script } = normalizeScript({ duration: 6, characters: [{ id: 'a', kind: 'person' }], effects: [{ t: 1, kind: 'idea', at: 'a' }, { t: 2, kind: '彩虹', at: 'a' }, { t: 3, kind: 'nope', at: 'a' }] });
+  assert.deepEqual(script.effects.map((e) => e.kind), ['idea', 'rainbow']);
+  for (const [kind, [code]] of Object.entries(EMOTE_FX)) {
+    assert.ok(EFFECTS[kind], `${kind} 要在 EFFECTS 裡`);
+    assert.ok(fs.existsSync(new URL(`../vendor/noto-anim/${code}.json`, import.meta.url)), `${code}.json 要存在`);
+  }
+});

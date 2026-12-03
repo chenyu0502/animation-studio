@@ -1,6 +1,7 @@
 // 道具與特效的形狀。
 import { RNG, TAU, circlePts, ellipsePts, rectPts, roundRectPts, seg, shade, EZ, xform } from './core.js';
 import { EXTRA_PROPS, fluentArt } from './fluent.js';
+import { EMOTE_FX, drawEmote } from './emote.js';
 
 /** 畫一個道具，(x, y) 是拿著的位置（手或嘴）或地上的位置 */
 export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
@@ -111,8 +112,8 @@ export function heartPts(x, y, r) {
   return P;
 }
 
-const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.6, confetti: 2.4, question: 1.4, exclaim: 0.9, zzz: 2.5, sweat: 1.2, smoke: 0.8 };
-export const fxDuration = (e) => e.dur ?? FX_DUR[e.kind] ?? 1;
+const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.8, confetti: 2.4, question: 1.6, exclaim: 1.2, zzz: 2.5, sweat: 1.2, smoke: 0.8, fireworks: 2.6, rainbow: 3, lightning: 1.4 };
+export const fxDuration = (e) => e.dur ?? FX_DUR[e.kind] ?? (EMOTE_FX[e.kind] ? 2 : 1);
 
 /**
  * 插畫角色風：撞擊、閃亮、煙霧改用 Kenney 粒子圖（style.fxArt，白色圖片上色）。
@@ -165,6 +166,8 @@ function particleEffect(pt, e, at, u, t, R) {
 export function drawEffect(pt, e, at, u, t) {
   const R = RNG('fx', e.kind, e.t);
   const k = 'fx' + e.kind + e.t;
+  // 動態表情（問號、驚嘆號、愛心、燈泡、音符…）：Noto 的 Lottie 動畫；愛心另外保留飄上去的小愛心
+  if (EMOTE_FX[e.kind]) { drawEmote(pt.ctx, e.kind, at, u, t - e.t); if (e.kind !== 'hearts') return; }
   if (particleEffect(pt, e, at, u, t, R)) return;
   switch (e.kind) {
     case 'impact': {

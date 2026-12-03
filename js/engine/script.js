@@ -83,6 +83,9 @@ export const isBigProp = (kind) => !!EXTRA_PROPS[kind]?.[6];
 
 export const EFFECTS = {
   impact: '撞擊', sparkle: '閃亮', hearts: '愛心', confetti: '彩帶', question: '問號', exclaim: '驚嘆號', zzz: '睡覺 Z', sweat: '汗滴', smoke: '一陣煙',
+  // 動態表情（engine/emote.js）：頭上冒出會動的表情；煙火、彩虹、閃電出現在角色上方的天空
+  idea: '靈光一閃', music: '音符', fire: '熱血火焰', star: '閃亮星星', love: '愛心眼', cry: '大哭', lol: '笑翻', shock: '嚇壞', thinking: '思考中',
+  mindblown: '腦袋爆炸', party: '派對', clap: '拍手', strong: '加油', angry: '氣炸', ghost: '鬼', hundred: '一百分', fireworks: '煙火', rainbow: '彩虹', lightning: '閃電',
 };
 
 export const SHOTS = { wide: '全景', medium: '中景', close: '特寫' };

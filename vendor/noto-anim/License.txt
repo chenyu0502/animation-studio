@@ -1,0 +1,9 @@
+Noto Emoji Animation（Google）
+https://googlefonts.github.io/noto-emoji-animation/
+授權：CC BY 4.0（Creative Commons Attribution 4.0 International）
+https://creativecommons.org/licenses/by/4.0/
+
+使用時需要標示作者：Noto Emoji Animation by Google, CC BY 4.0。
+
+檔名是 Unicode 代碼（例如 1f4a1 = 💡），取自 fonts.gstatic.com/s/e/notoemoji/latest/<代碼>/lottie.json。
+修改：1f386（煙火）刪掉了名為 bg 的黑色背景圖層，其餘未修改。
