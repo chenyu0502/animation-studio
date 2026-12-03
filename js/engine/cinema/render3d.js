@@ -1,0 +1,374 @@
+// 3D 電影風的一格畫面：整個世界都是 3D（engine/cinema/world.js），攝影機由自動導演決定（director.js），
+// 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
+// 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
+// 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
+import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp } from '../core.js';
+import { SIZES } from '../script.js';
+import { charState, flying, groundProps, stageX } from '../compile.js';
+import { drawCharacter } from '../rig.js';
+import { drawEffect, drawProp, fxDuration } from '../things.js';
+import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
+import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, poseYaw, three, want } from '../three3d.js';
+import { buildWorld } from './world.js';
+import { planShots, shotCamera } from './director.js';
+
+/** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
+const U = (200 * CHAR_SCALE) / 1.55;
+const PERSON_H = 1.55;
+const toX = (x) => (x - W / 2) / U;
+/** 每個角色在深度上錯開一點，站在一起時不會穿在一起 */
+const LANE = [0, -0.28, 0.22, -0.5, 0.4];
+
+let P = null, loading = null;
+/** 載入 three.js、後製模組與角色共用動畫 */
+export function loadCinema() {
+  if (loading) return loading;
+  if (typeof document === 'undefined') return (loading = Promise.resolve(false));
+  loading = (async () => {
+    if (!(await load3d())) return false;
+    const base = '../../../vendor/three/addons/';
+    const [{ EffectComposer }, { RenderPass }, { BokehPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      import(base + 'postprocessing/EffectComposer.js'), import(base + 'postprocessing/RenderPass.js'), import(base + 'postprocessing/BokehPass.js'),
+      import(base + 'postprocessing/UnrealBloomPass.js'), import(base + 'postprocessing/OutputPass.js'),
+    ]);
+    P = { EffectComposer, RenderPass, BokehPass, UnrealBloomPass, OutputPass };
+    return true;
+  })().catch((e) => { console.warn('3D 電影風載入失敗', e); return false; });
+  return loading;
+}
+export const cinemaReady = () => !!P && !!three();
+/** 匯出前：等劇本用到的模型都載入 */
+export async function prepareCinema(cast) {
+  if (!(await loadCinema())) return false;
+  await Promise.all([...assign(cast, true).values()].map((a) => want(a.file)));
+  return true;
+}
+
+// ---------------------------------------------------------------- 狀態（換劇本時重建）
+let gl = null; // { renderer, composer, bokeh, bloom, camera, w, h }
+let stage = null; // { key, scene, world, actors, sprites, shots, model }
+
+function setupGL(w, h) {
+  const { THREE } = three();
+  if (!gl) {
+    const canvas = document.createElement('canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const camera = new THREE.PerspectiveCamera(36, W / H, 0.1, 500);
+    gl = { renderer, camera, w: 0, h: 0, scene: null };
+  }
+  if (gl.w !== w || gl.h !== h || gl.scene !== stage.scene) {
+    gl.renderer.setSize(w, h, false);
+    const composer = new P.EffectComposer(gl.renderer);
+    composer.setSize(w, h);
+    composer.addPass(new P.RenderPass(stage.scene, gl.camera));
+    gl.bokeh = new P.BokehPass(stage.scene, gl.camera, { focus: 6, aperture: 0.001, maxblur: 0.008 });
+    composer.addPass(gl.bokeh);
+    gl.bloom = new P.UnrealBloomPass(new THREE_V2(w, h), 0.2, 0.55, 0.92);
+    composer.addPass(gl.bloom);
+    composer.addPass(new P.OutputPass());
+    gl.composer?.dispose?.();
+    Object.assign(gl, { composer, w, h, scene: stage.scene });
+  }
+}
+const THREE_V2 = function (x, y) { return new (three().THREE.Vector2)(x, y); };
+
+function dispose(obj) {
+  obj.traverse((o) => {
+    if (o.isSkinnedMesh) return; // 角色的幾何是模型共用的
+    o.geometry?.dispose?.();
+    for (const m of [o.material].flat()) { if (!m) continue; m.map?.dispose?.(); m.emissiveMap?.dispose?.(); m.dispose?.(); }
+  });
+}
+
+function buildStage(model, key) {
+  const { THREE } = three();
+  if (stage) dispose(stage.scene);
+  const scene = new THREE.Scene();
+  const world = buildWorld(THREE, model.script);
+  scene.add(world.root);
+  scene.fog = world.fog;
+  scene.background = world.background;
+  gl && (gl.renderer.toneMappingExposure = world.exposure);
+  stage = { key, scene, world, actors: new Map(), boards: new Map(), props: new Map(), blobs: new Map(), shots: planShots(model), model, smooth: new Map() };
+}
+
+// ---------------------------------------------------------------- 角色
+const sizeOf = (ch) => SIZES[ch.size] ?? 1;
+/** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
+const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
+/** 3D 模型的身高（公尺） */
+const heightM = (ch, a) => (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
+
+function actor3d(ch, a) {
+  const k = ch.id + '|' + a.file;
+  let inst = stage.actors.get(k);
+  if (!inst) {
+    inst = makeInstance(a);
+    inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    stage.scene.add(inst.root);
+    stage.actors.set(k, inst);
+  }
+  return inst;
+}
+
+/** 沒有 3D 模型的角色：用 2D 畫在小畫布上，當成面向攝影機的看板 */
+const BOARD = 720, BOARD_PX = 512, BOARD_FOOT = 40;
+function board(ch) {
+  let b = stage.boards.get(ch.id);
+  if (!b) {
+    const { THREE } = three();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = BOARD_PX;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: tint(stage.model.script) }));
+    sp.center.set(0.5, BOARD_FOOT / BOARD);
+    sp.scale.set(BOARD / U * 0.85, BOARD / U * 0.85, 1);
+    stage.scene.add(sp);
+    stage.boards.set(ch.id, (b = { canvas, g: canvas.getContext('2d'), tex, sp }));
+  }
+  return b;
+}
+/** 2D 看板不受光照：依時段把顏色調暗、調暖 */
+const tint = (s) => (s.time === 'night' ? '#8494c4' : s.time === 'sunset' ? '#ffd9bd' : s.scene === 'sea' ? '#bfe4f0' : '#ffffff');
+
+/** 地上的圓形陰影（2D 看板用） */
+function blob(id, r) {
+  let m = stage.blobs.get(id);
+  if (!m) {
+    const { THREE } = three();
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    stage.scene.add(m);
+    stage.blobs.set(id, m);
+  }
+  m.scale.set(r * 2, r * 1.2, 1);
+  return m;
+}
+
+// ---------------------------------------------------------------- 道具看板（2D 道具畫成小圖）
+const PROP = 512, PROP_PX = 256;
+function propSprite(key, p, style, env, facing) {
+  let s = stage.props.get(key);
+  const sig = `${p.kind}|${p.color}|${Math.round((p.eatK ?? 0) * 10)}|${facing}`;
+  if (!s) {
+    const { THREE } = three();
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = PROP_PX;
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: tint(stage.model.script) }));
+    sp.scale.set(PROP / U, PROP / U, 1);
+    stage.scene.add(sp);
+    stage.props.set(key, (s = { canvas, tex, sp, sig: null }));
+  }
+  if (s.sig !== sig) {
+    const g = s.canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PROP_PX, PROP_PX);
+    const k = PROP_PX / PROP;
+    g.setTransform(k, 0, 0, k, PROP_PX / 2, PROP_PX / 2);
+    drawProp(makePainter(g, style, env), p, 0, 0, CHAR_SCALE, facing, 0);
+    s.tex.needsUpdate = true; s.sig = sig;
+  }
+  s.sp.visible = true;
+  return s.sp;
+}
+
+// ---------------------------------------------------------------- 一格
+/**
+ * @param {CanvasRenderingContext2D} ctx 輸出畫布（通常 1920×1080）
+ */
+export function renderCinema(ctx, model, style, tReal) {
+  if (!cinemaReady()) return false;
+  const { THREE } = three();
+  const frame = Math.round(tReal * FPS), t = frame / FPS;
+  const env = { t, frame, boil: Math.floor(frame / 2) };
+  const s = model.script;
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration]);
+  if (!stage || stage.key !== key || stage.model !== model) {
+    if (!stage || stage.key !== key) buildStage(model, key);
+    else { stage.model = model; stage.shots = planShots(model); }
+  }
+  const cw = ctx.canvas.width, chh = ctx.canvas.height;
+  setupGL(cw, chh);
+  gl.renderer.toneMappingExposure = stage.world.exposure;
+  stage.world.update(t);
+
+  const roles = assign(s.characters, true);
+  const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) }));
+  for (const inst of stage.actors.values()) inst.root.visible = false;
+  for (const b of stage.boards.values()) b.sp.visible = false;
+  for (const p of stage.props.values()) p.sp.visible = false;
+  for (const m of stage.blobs.values()) m.visible = false;
+
+  // ---- 角色
+  const anchors = {}; // id → { head: Vector3, top: Vector3, hand: Vector3, h }
+  const v = new THREE.Vector3();
+  const heldDraws = [];
+  for (const { ch, i, st, a } of states) {
+    const X = toX(st.x), Z = LANE[i % LANE.length];
+    const S = sizeOf(ch) * CHAR_SCALE;
+    const Y = stage.world.heightAt(X, Z) + ((ch.swimY ?? 0) * S) / U;
+    if (a && modelLoaded(a.file)) {
+      const inst = actor3d(ch, a);
+      const hm = heightM(ch, a);
+      applyPose(inst, st, t, heightPx(ch, a));
+      inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
+      inst.root.scale.setScalar(hm * inst.unit);
+      inst.root.position.set(X, Y, Z);
+      inst.root.visible = true;
+      inst.root.updateMatrixWorld(true);
+      const B = inst.bones;
+      const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
+      if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
+      const hand = B.FistR ? B.FistR.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
+      anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing };
+      if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing });
+    } else {
+      // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
+      if (a) want(a.file);
+      const b = board(ch), k = BOARD_PX / BOARD;
+      b.g.setTransform(1, 0, 0, 1, 0, 0); b.g.clearRect(0, 0, BOARD_PX, BOARD_PX);
+      b.g.setTransform(k, 0, 0, k, BOARD_PX / 2 - st.x * k, BOARD_PX - (GROUND + BOARD_FOOT) * k);
+      const pt = makePainter(b.g, style, env);
+      const an = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, sc, f) => drawProp(pt, hold, x, y, sc, f));
+      b.tex.needsUpdate = true;
+      b.sp.position.set(X, Y, Z);
+      b.sp.visible = true;
+      // 看板上的 2D 錨點換成 3D：橫向沿著攝影機的右方
+      const m = 0.85 / U;
+      const pt3 = (p2) => new THREE.Vector3(X + (p2[0] - st.x) * m, Y + (GROUND - p2[1]) * m, Z + 0.05);
+      const hm = ((ch.kind === 'person' ? 270 : 125 * ANIMAL_SCALE) * S) * m;
+      anchors[ch.id] = { head: pt3(an.head), top: pt3([an.head[0], an.top]), hand: pt3(an.hand ?? an.head), h: hm, x: X, y: Y, z: Z, facing: st.facing, board: true };
+      const r = (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * S * m;
+      const bl = blob(ch.id, r); bl.position.set(X, Y + 0.02, Z); bl.visible = true;
+    }
+  }
+  // ---- 道具：手上的、地上的、飛行中的
+  for (const h of heldDraws) {
+    const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);
+    sp.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, 0, 0.12));
+    sp.scale.setScalar((PROP / U) * 0.7);
+  }
+  for (const p of groundProps(model, t)) {
+    const sp = propSprite('ground:' + p.id, p, style, env, 1);
+    const X = toX(p.wx);
+    sp.position.set(X, stage.world.heightAt(X, -0.15) + 6 / U, -0.15);
+    sp.center.set(0.5, 0.5);
+    sp.scale.setScalar(PROP / U);
+  }
+  for (const f of flying(model, t)) {
+    const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
+    const X = toX(f.wx);
+    sp.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85, 0.3);
+    sp.material.rotation = f.spin;
+    sp.scale.setScalar((PROP / U) * 0.85);
+  }
+
+  // ---- 攝影機
+  const shots = stage.shots;
+  let shot = shots[0];
+  for (const sh of shots) if (t >= sh.t0) shot = sh;
+  const who = (id, tt) => smoothActor(model, id, tt, shot, states);
+  // 全景看整段鏡頭裡角色的平均範圍，不跟著人晃
+  shot.span ??= [0, 0.25, 0.5, 0.75, 1].map((k) => spread(model, lerp(shot.t0, shot.t1 - 1e-3, k), states)).reduce((a, b) => ({ cx: a.cx + b.cx / 5, span: Math.max(a.span, b.span) }), { cx: 0, span: 0 });
+  const cam = shotCamera(shot, t, who, () => shot.span);
+  // 撞擊時晃動
+  let shake = 0;
+  for (const e of model.effects) if (e.shake && t >= e.t && t < e.t + 0.3) shake = Math.max(shake, e.shake * (1 - (t - e.t) / 0.3));
+  if (shake) { const R = RNG('shake3d', frame); cam.pos[0] += R.r(-1, 1) * 0.06 * shake; cam.pos[1] += R.r(-1, 1) * 0.05 * shake; }
+  // 攝影機不鑽進地下、不跑到舞台後面
+  cam.pos[2] = Math.max(cam.pos[2], 0.9);
+  cam.pos[1] = Math.max(cam.pos[1], stage.world.heightAt(cam.pos[0], cam.pos[2]) + 0.25);
+  const C = gl.camera;
+  C.aspect = cw / chh; C.fov = cam.fov;
+  C.position.set(...cam.pos);
+  C.lookAt(...cam.look);
+  C.updateProjectionMatrix();
+  C.updateMatrixWorld(true);
+  gl.bokeh.uniforms.focus.value = C.position.distanceTo(v.set(...cam.look));
+  gl.bokeh.uniforms.aperture.value = cam.aperture;
+  gl.bloom.strength = stage.world.bloom;
+  // 道具看板離攝影機太近（擋在鏡頭前）就淡掉
+  for (const p of stage.props.values()) if (p.sp.visible) { const d = p.sp.position.distanceTo(C.position); p.sp.material.opacity = clamp((d - 0.9) / 0.8); p.sp.visible = d > 0.9; }
+  // 道具與看板只轉 z（地上的道具不跟著鏡頭傾斜）
+  gl.composer.render();
+
+  // ---- 合成到輸出畫布，再疊 2D
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(gl.renderer.domElement, 0, 0, cw, chh);
+  const sx = cw / W;
+  ctx.setTransform(sx, 0, 0, sx, 0, 0);
+  const project = (p3) => { v.copy(p3).project(C); return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1]; };
+  /** 某個錨點附近，1 公尺在畫面上是幾像素，換成 2D 特效的縮放比例 */
+  const scaleAt = (p3) => { const [, y0] = project(p3); const [, y1] = project(p3.clone().add(new THREE.Vector3(0, 1, 0))); return Math.abs(y0 - y1) / U; };
+  const pt = makePainter(ctx, style, env);
+  for (const e of model.effects) {
+    const d = fxDuration(e);
+    if (t < e.t || t >= e.t + d) continue;
+    let at = { x: W / 2, y: H * 0.3 }, sc = 1;
+    const A = typeof e.at === 'string' ? anchors[e.at] : null;
+    if (A) { const [x, y, ok] = project(A.head); if (!ok) continue; at = { x, y }; sc = scaleAt(A.head); }
+    else if (typeof e.at === 'number') { const p3 = new THREE.Vector3(toX(stageX(e.at)), 1.3, 0); const [x, y] = project(p3); at = { x, y }; sc = scaleAt(p3); }
+    if (e.kind === 'confetti') { at = { x: W / 2, y: 0 }; sc = 1; }
+    sc = clamp(sc, 0.4, e.kind === 'confetti' ? 1 : 1.8);
+    ctx.save();
+    ctx.setTransform(sx * sc, 0, 0, sx * sc, sx * at.x * (1 - sc), sx * at.y * (1 - sc));
+    drawEffect(pt, e, at, (t - e.t) / d, t);
+    ctx.restore();
+  }
+  // 暗角
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // 對話框與字幕
+  const avoid = s.captions.map((cap) => captionRect(ctx, cap, t)).filter(Boolean);
+  for (const { ch, st } of states) {
+    if (!st.talking || !anchors[ch.id]) continue;
+    let [x, y, ok] = project(anchors[ch.id].top);
+    if (!ok) continue;
+    x = clamp(x, 260, W - 260); y = clamp(y, 150, H - 120);
+    avoid.push(drawBubble(ctx, style, st.talking.text, x, y, st.talking.u, ch.id + st.talking.t0, avoid));
+  }
+  for (const cap of s.captions) drawCaption(ctx, style, cap, t);
+  // 片頭淡入、片尾淡出
+  const fade = Math.max(1 - t / 0.5, 1 - (model.duration - t) / 0.6, 0);
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, fade)})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+  return true;
+}
+
+/** 鏡頭用的角色位置：前後 0.35 秒加權平均（跌倒、轉身時鏡頭不會甩） */
+function smoothActor(model, id, t, shot, states) {
+  const row = states.find((s) => s.ch.id === id);
+  if (!row) return { p: [0, 0, 0], h: PERSON_H, facing: 1 };
+  const a = row.a, ch = row.ch;
+  const h = a ? heightM(ch, a) : (ch.kind === 'person' ? PERSON_H : 0.75) * sizeOf(ch);
+  let sx = 0, sw = 0, f = 0;
+  for (const d of [-0.35, -0.2, -0.1, 0, 0.1, 0.2, 0.35]) {
+    const w = 1 - Math.abs(d) * 1.6;
+    const st = charState(model, id, clamp(t + d, shot.t0, shot.t1 - 1e-3));
+    sx += toX(st.x) * w; sw += w; f += st.facing * w;
+  }
+  const X = sx / sw, Z = LANE[row.i % LANE.length];
+  return { p: [X, stage.world.heightAt(X, Z), Z], h, facing: f >= 0 ? 1 : -1 };
+}
+
+/** 在場角色的範圍（跑出畫面外的不算）；鏡頭頭尾各取一次，全景不會跟著人晃 */
+function spread(model, t, states) {
+  const xs = [];
+  for (const { ch } of states) {
+    const x = charState(model, ch.id, t).x;
+    if (x > 40 && x < W - 40) xs.push(toX(x));
+  }
+  if (!xs.length) return { cx: 0, span: 6 };
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) };
+}

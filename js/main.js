@@ -17,10 +17,13 @@ import sketch from './styles/sketch.js';
 import illustrated from './styles/illustrated.js';
 import clay3d from './styles/clay3d.js';
 import anim3d from './styles/anim3d.js';
+import cinema3d from './styles/cinema3d.js';
 import { onModelLoaded } from './engine/three3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 
-const STYLES = [cozy, papercut, pixel, sketch, illustrated, clay3d, anim3d];
+const STYLES = [cozy, papercut, pixel, sketch, illustrated, clay3d, anim3d, cinema3d];
+/** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
+const is3d = (s) => s === anim3d || s === cinema3d;
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const store = {
@@ -236,7 +239,7 @@ function buildStylePicker() {
     const c = document.createElement('canvas'); c.width = 384; c.height = 216;
     thumbCanvases.set(s.id, c);
     b.append(c, Object.assign(document.createElement('strong'), { textContent: s.name }), Object.assign(document.createElement('span'), { textContent: s.blurb }));
-    b.onclick = () => { if (state.exporting) return; state.style = s; store.set('animate-style', s.id); markStyle(); draw(state.frame, true); if (s === anim3d) load3dStyle(); };
+    b.onclick = () => { if (state.exporting) return; state.style = s; store.set('animate-style', s.id); markStyle(); draw(state.frame, true); if (is3d(s)) load3dStyle(); };
     b.dataset.id = s.id;
     return b;
   }));
@@ -268,7 +271,7 @@ $('mp4').onclick = async () => {
   state.playing = false; syncPlay(); stopAudio();
   state.exporting = true; setBusy(true);
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
-  if (state.style === anim3d) await anim3d.ready(state.model.script.characters); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
+  if (is3d(state.style)) await state.style.ready(state.model.script.characters); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
   const t0 = performance.now();
@@ -372,9 +375,9 @@ Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); 
 illustrated.ready().then(() => clay3d.ready()).then(() => { renderThumbs(); draw(state.frame, true); });
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
 onEmoteLoaded(() => draw(state.frame, true));
-onModelLoaded(() => { if (state.style === anim3d) draw(state.frame, true); });
-function load3dStyle() { return anim3d.ready().then(() => { renderThumbs(); draw(state.frame, true); }); }
-if (state.style === anim3d) load3dStyle();
+onModelLoaded(() => { if (is3d(state.style)) draw(state.frame, true); });
+function load3dStyle() { return state.style.ready(state.model?.script.characters).then(() => { renderThumbs(); draw(state.frame, true); }); }
+if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
 loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });
 // 電影感特效：動畫先畫出來，再在背景載入 PixiJS（約 1.1 MB）

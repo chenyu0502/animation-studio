@@ -72,7 +72,7 @@ export async function createPostFx(source) {
       const k = impact(model, t);
       zoom.strength = 0.04 * k;
       const list = [grade];
-      if (sunset) list.push(rays);
+      if (sunset && styleId !== 'cinema3d') list.push(rays); // 3D 電影風有真的陽光
       if (styleId === 'papercut') list.push(film);
       if (styleId === 'pixel') list.push(crt);
       if (k > 0) list.push(zoom);

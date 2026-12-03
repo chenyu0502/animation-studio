@@ -401,3 +401,28 @@ test('動態表情特效：英文代號與中文名稱都接受，每種都有�
     assert.ok(fs.existsSync(new URL(`../vendor/noto-anim/${code}.json`, import.meta.url)), `${code}.json 要存在`);
   }
 });
+
+test('3D 電影風：自動分鏡從 0 秒排到片尾、鏡頭不重疊，攝影機永遠在舞台前方', async () => {
+  const { planShots, shotCamera } = await import('../js/engine/cinema/director.js');
+  const TYPES = new Set(['establish', 'outro', 'wide', 'medium', 'close', 'ots', 'two', 'track', 'low']);
+  for (const s of SAMPLES) {
+    const m = compile(normalizeScript(s.script).script);
+    const shots = planShots(m);
+    assert.equal(shots[0].t0, 0);
+    assert.equal(shots.at(-1).t1, m.duration);
+    shots.forEach((sh, i) => {
+      assert.ok(TYPES.has(sh.type), sh.type);
+      assert.ok(sh.t1 > sh.t0);
+      if (i) assert.equal(sh.t0, shots[i - 1].t1);
+      if (!['establish', 'outro', 'wide'].includes(sh.type)) assert.ok(m.byId[sh.on], `${sh.type} 要有拍攝對象`);
+    });
+    // 同一份劇本排出來的鏡頭每次都一樣
+    assert.deepEqual(planShots(m), shots);
+    const who = () => ({ p: [0, 0, 0], h: 1.55, facing: 1 });
+    for (const sh of shots) for (const k of [0, 0.5, 0.99]) {
+      const c = shotCamera({ ...sh, with: sh.with ?? sh.on }, sh.t0 + (sh.t1 - sh.t0) * k, who, () => ({ cx: 0, span: 4 }));
+      assert.ok(c.pos.every(Number.isFinite) && c.look.every(Number.isFinite));
+      assert.ok(c.pos[2] > 0.5, `${sh.type} 的攝影機跑到舞台後面`);
+    }
+  }
+});

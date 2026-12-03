@@ -68,6 +68,8 @@ const layerCache = new Map();
  * @param {number} tReal 秒
  */
 export function renderFrame(ctx, model, style, tReal) {
+  // 3D 電影風自己畫整格（three.js 還沒載入時回傳 false，先照 2D 畫）
+  if (style.render3d?.(ctx, model, tReal)) return;
   const frame = Math.round(tReal * FPS);
   // 畫風可以用「一拍二」（每秒 12 張）讓動作有定格動畫的感覺
   const t = style.onTwos ? Math.floor(frame / 2) * 2 / FPS : frame / FPS;

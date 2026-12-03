@@ -43,12 +43,12 @@ function personChoices(ch) {
 
 // ---------------------------------------------------------------- 動物：依劇本寫的種類（breed 保留原文）挑模型
 /** 模型 → 畫面上的身高（大小 = 1 時，像素）、步伐倍數 */
-const ANIMALS = {
+export const ANIMALS = {
   shibainu: { h: 120, stride: 0.55 }, husky: { h: 140, stride: 0.6 }, wolf: { h: 150, stride: 0.6 }, fox: { h: 110, stride: 0.55 },
   deer: { h: 230, stride: 0.55 }, stag: { h: 280, stride: 0.55 }, horse: { h: 245, stride: 0.5 }, horse_white: { h: 245, stride: 0.5 },
   donkey: { h: 220, stride: 0.5 }, alpaca: { h: 250, stride: 0.5 }, cow: { h: 220, stride: 0.45 }, bull: { h: 230, stride: 0.45 },
 };
-function animalChoices(ch) {
+function animalChoices(ch, standIn) {
   const b = `${ch.breed ?? ''} ${ch.name ?? ''}`.toLowerCase();
   const light = /白|white/.test(b) || ['#f4f4f4', '#f2f2f2', '#ffffff'].includes(String(ch.color).toLowerCase());
   if (ch.critter) return [];
@@ -60,23 +60,25 @@ function animalChoices(ch) {
     if (ch.species === 'goat') return /羊駝|草泥馬|alpaca|llama/.test(b) ? ['alpaca'] : [];
     return [];
   }
-  if (ch.kind === 'cat') return /狐|fox/.test(b) ? ['fox'] : [];
+  if (ch.kind === 'cat') return /狐|fox/.test(b) ? ['fox'] : standIn ? ['cat'] : [];
   if (ch.kind === 'dog') return /狼|wolf/.test(b) ? ['wolf'] : /哈士奇|husky|雪橇/.test(b) ? ['husky'] : /狐|fox/.test(b) ? ['fox'] : ['shibainu', 'husky'];
   return [];
 }
 
 /** 整個卡司一起分配模型：同一個候選清單裡依出場順序輪流，避免兩個人長得一樣。結果依卡司記住 */
 const casting = new Map();
-function assign(cast) {
-  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}`).join('|');
+/** standIn：3D 電影風用。沒有貓的模型，用縮小、換毛色的狐狸代替（全 3D 的世界裡，2D 的貓太突兀） */
+export function assign(cast, standIn = false) {
+  const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const out = new Map(), used = new Map();
   let n = 0;
   for (const ch of cast) {
-    const list = ch.kind === 'person' ? personChoices(ch) : animalChoices(ch);
+    const list = ch.kind === 'person' ? personChoices(ch) : animalChoices(ch, standIn);
     if (!list.length) continue;
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
+    if (pick === 'cat') { out.set(ch.id, { file: 'animals/fox', animal: true, model: 'fox', scale: 0.72, fur: ch.color ?? '#f0a040', order: 0 }); continue; }
     out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0 });
   }
   casting.set(sig, out);
@@ -168,10 +170,13 @@ export function load3d() {
   return loading;
 }
 export const ready3d = () => !!T;
+/** 3D 電影風共用：three.js 模組與已載入的模型 */
+export const three = () => T;
+export const modelLoaded = (file) => !!lib.models[file];
 /** 模型載入完成時呼叫（畫面重畫用） */
 export const onModelLoaded = (fn) => { onModel = fn; };
 
-function want(file) {
+export function want(file) {
   if (lib.models[file]) return Promise.resolve(true);
   if (!T) return Promise.resolve(false);
   return (lib.pending[file] ??= T.loader.loadAsync(BASE + file + '.glb').then((g) => {
@@ -218,6 +223,14 @@ function setup(w, h) {
 function instance(ch, a) {
   const key = ch.id + '|' + a.file;
   if (pool.has(key)) return pool.get(key);
+  const inst = makeInstance(a);
+  scene.add(inst.root);
+  pool.set(key, inst);
+  return inst;
+}
+
+/** 依分配結果複製一個角色（模型要先載入）：骨架、動畫混合器、膚色 */
+export function makeInstance(a) {
   const { THREE, clone } = T;
   const M = lib.models[a.file];
   const root = clone(M.scene);
@@ -230,21 +243,21 @@ function instance(ch, a) {
   const bones = {};
   // 原檔的皮膚是深灰色（預留給貼圖），換成膚色；每個人依出場順序略有深淺。哥布林、殭屍本來就是綠色，不換
   const skin = new THREE.Color(SKINS[(a.order ?? 0) % SKINS.length]);
+  // 代替貓的狐狸：毛色換成劇本寫的顏色（貼圖顏色是線性空間，稍微調暗才不會太亮）
+  const fur = a.fur ? new THREE.Color(a.fur).multiplyScalar(0.8) : null;
   root.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const fixed = mats.map((mt) => {
+      if (fur && mt?.name === 'Main') { const c = mt.clone(); c.color.copy(fur); return c; }
       if (mt?.name !== 'Skin' || mt.color.r > 0.03 || mt.color.g > 0.03) return mt;
       const c = mt.clone(); c.color.copy(skin); return c;
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
-  const inst = { root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
-  scene.add(root);
-  pool.set(key, inst);
-  return inst;
+  return { root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }
 
 const clipName = (inst, c) => (Array.isArray(c) ? c.find((n) => inst.clips[n]) ?? c[0] : c);
@@ -258,6 +271,45 @@ function clipTime(inst, act, tau, dur, dist, height) {
   if (C.loop) return [name, tau % len];
   if (C.fit) return [name, Math.min(len - 1e-3, tau * Math.max(1, len / Math.max(0.3, dur)))];
   return [name, Math.min(len - 1e-3, tau)];
+}
+
+/** 依角色狀態（compile.js 的 charState）設定骨架：目前動作與前一個動作交叉淡入，再加程式補的頭、手動作 */
+export function applyPose(inst, st, t, height) {
+    // 動畫：目前動作與前一個動作交叉淡入
+    const tau = st.tau ?? 0, dist = st.dist ?? 0;
+    const [name, time] = clipTime(inst, st.act, tau, st.dur ?? 1, dist, height);
+    for (const ac of Object.values(inst.actions)) ac.enabled = false;
+    const cur = inst.actions[name];
+    let w = 1;
+    if (st.prevAct && tau < BLEND) {
+      w = EZ.io(tau / BLEND);
+      const [pn, pt] = clipTime(inst, st.prevAct, st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
+      const pa = inst.actions[pn];
+      if (pa && pa !== cur) { pa.enabled = true; pa.setEffectiveWeight(1 - w); pa.time = pt; }
+      else w = 1;
+    }
+    if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
+    inst.mixer.update(0);
+    // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
+    const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
+    if (C.nod && B.Head) B.Head.rotation.x += Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3);
+    if (C.tilt && B.Head) B.Head.rotation.z += 0.25 * EZ.io(clamp(tau / 0.4));
+    // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
+    if (C.wave && B.UpperArmR) {
+      const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
+      B.UpperArmR.rotation.y += up * 2.5;
+      if (B.LowerArmR) B.LowerArmR.rotation.z -= up * (0.9 + Math.sin(tau * 12) * 0.45);
+    }
+}
+
+/** 角色的朝向（繞 y 軸）：side 是側面偏離正面的角度；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面；轉圈、跳舞另外加 */
+export function poseYaw(inst, st, side) {
+  const sx = st.pose?.sx ?? 1, tau = st.tau ?? 0, C = inst.table[st.act] ?? inst.table.idle;
+  let yaw = st.facing * side * Math.sign(sx || 1);
+  if (Math.abs(sx) < 1) yaw = st.facing * lerp(-side, side, (sx + 1) / 2);
+  if (C.spin) yaw += EZ.io(clamp(tau / Math.max(0.3, st.dur ?? 1))) * Math.PI * 2;
+  if (C.dance) yaw += Math.sin(tau * 4) * 0.5;
+  return yaw;
 }
 
 /**
@@ -299,39 +351,10 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
     const S = (SIZES[ch.size] ?? 1) * CHAR_SCALE;
     const height = heightOf(s);
     const k = height * inst.unit;
-    const p = st.pose ?? {};
-    // 動畫：目前動作與前一個動作交叉淡入
-    const tau = st.tau ?? 0, dist = st.dist ?? 0;
-    const [name, time] = clipTime(inst, st.act, tau, st.dur ?? 1, dist, height);
-    for (const ac of Object.values(inst.actions)) ac.enabled = false;
-    const cur = inst.actions[name];
-    let w = 1;
-    if (st.prevAct && tau < BLEND) {
-      w = EZ.io(tau / BLEND);
-      const [pn, pt] = clipTime(inst, st.prevAct, st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
-      const pa = inst.actions[pn];
-      if (pa && pa !== cur) { pa.enabled = true; pa.setEffectiveWeight(1 - w); pa.time = pt; }
-      else w = 1;
-    }
-    if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
-    inst.mixer.update(0);
-    // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
-    const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
-    if (C.nod && B.Head) B.Head.rotation.x += Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3);
-    if (C.tilt && B.Head) B.Head.rotation.z += 0.25 * EZ.io(clamp(tau / 0.4));
-    // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
-    if (C.wave && B.UpperArmR) {
-      const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
-      B.UpperArmR.rotation.y += up * 2.5;
-      if (B.LowerArmR) B.LowerArmR.rotation.z -= up * (0.9 + Math.sin(tau * 12) * 0.45);
-    }
+    applyPose(inst, st, t, height);
+    const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
-    const sx = p.sx ?? 1, side = inst.animal ? Math.PI / 2 - 0.35 : YAW;
-    let yaw = st.facing * side * Math.sign(sx || 1);
-    if (Math.abs(sx) < 1) yaw = st.facing * lerp(-side, side, (sx + 1) / 2);
-    if (C.spin) yaw += EZ.io(clamp(tau / Math.max(0.3, st.dur ?? 1))) * Math.PI * 2;
-    if (C.dance) yaw += Math.sin(tau * 4) * 0.5;
-    inst.root.rotation.set(0, yaw, 0);
+    inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
     inst.root.scale.setScalar(k);
     inst.root.position.set(st.x, -(GROUND - (ch.swimY ?? 0) * S), 0);
     inst.root.visible = true;
