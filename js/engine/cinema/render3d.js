@@ -44,7 +44,7 @@ export const cinemaReady = () => !!P && !!three();
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepareCinema(cast) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...assign(cast, true).values()].filter((a) => a.file).map((a) => want(a.file)));
+  await Promise.all([...assign(cast, true).values()].filter((a) => a.file).map((a) => want(a.file, a.look)));
   return true;
 }
 
@@ -248,7 +248,7 @@ export function renderCinema(ctx, model, style, tReal) {
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
     const beast = !a ? beastOf(ch) : null;
     const r = beast ? { beast, animal: true } : a;
-    if (r && (r.cat || r.beast || modelLoaded(r.file))) {
+    if (r && (r.cat || r.beast || modelLoaded(r.file, r.look))) {
       const a = r;
       const inst = a.cat ? catActor(ch, a) : a.beast ? beastActor(ch, a, i) : actor3d(ch, a);
       const hm = heightM(ch, a);
@@ -266,7 +266,7 @@ export function renderCinema(ctx, model, style, tReal) {
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
     } else {
       // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
-      if (a) want(a.file);
+      if (a) want(a.file, a.look);
       const b = board(ch), k = BOARD_PX / BOARD;
       b.g.setTransform(1, 0, 0, 1, 0, 0); b.g.clearRect(0, 0, BOARD_PX, BOARD_PX);
       b.g.setTransform(k, 0, 0, k, BOARD_PX / 2 - st.x * k, BOARD_PX - (GROUND + BOARD_FOOT) * k);

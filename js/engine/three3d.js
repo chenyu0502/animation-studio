@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, lookModel } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, hairPlan, lookModel } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -175,11 +175,15 @@ export function load3d() {
 export const ready3d = () => !!T;
 /** 3D 電影風共用：three.js 模組與已載入的模型 */
 export const three = () => T;
-export const modelLoaded = (file) => !!lib.models[file];
+/** 角色建立的演員要借別的模型的頭髮：那個模型也要載入 */
+const donorFile = (file, look) => { const d = look && file?.startsWith('people/') ? hairPlan(look, file.slice(7)).donor : null; return d ? 'people/' + d : null; };
+export const modelLoaded = (file, look) => !!lib.models[file] && (!donorFile(file, look) || !!lib.models[donorFile(file, look)]);
 /** 模型載入完成時呼叫（畫面重畫用） */
 export const onModelLoaded = (fn) => { onModel = fn; };
 
-export function want(file) {
+export function want(file, look) {
+  const d = donorFile(file, look);
+  if (d && d !== file) return Promise.all([want(file), want(d)]).then((r) => r.every(Boolean));
   if (lib.models[file]) return Promise.resolve(true);
   if (!T) return Promise.resolve(false);
   return (lib.pending[file] ??= T.loader.loadAsync(BASE + file + '.glb').then((g) => {
@@ -196,14 +200,14 @@ export function owns3d(ch, cast) {
   if (!T) return false;
   const a = assign(cast ?? [ch]).get(ch.id);
   if (!a) return false;
-  if (lib.models[a.file]) return true;
-  want(a.file);
+  if (modelLoaded(a.file, a.look)) return true;
+  want(a.file, a.look);
   return false;
 }
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepare3d(cast) {
   if (!(await load3d())) return;
-  await Promise.all([...assign(cast).values()].map((a) => want(a.file)));
+  await Promise.all([...assign(cast).values()].map((a) => want(a.file, a.look)));
 }
 
 function setup(w, h) {
@@ -252,8 +256,6 @@ export function makeInstance(a) {
     if (!o.isMesh) return;
     o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    // 光頭：藏起頭髮
-    if (L?.hair === 'bald' && mats.some((mt) => mt?.name === 'Hair')) { o.visible = false; return; }
     const fixed = mats.map((mt) => {
       if (recolor?.[mt?.name]) { const c = mt.clone(); const [col, cloth] = recolor[mt.name]; c.color.set(col); if (cloth) { c.roughness = cloth[1]; c.metalness = cloth[2]; } return c; }
       if (mt?.name !== 'Skin' || mt.color.r > 0.03 || mt.color.g > 0.03) return mt;
@@ -261,7 +263,12 @@ export function makeInstance(a) {
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
-  if (L) dressHead(THREE, root, bones, L, FULL_HELMET.has(L.outfit) ? 'full' : HEADWEAR.has(L.outfit));
+  if (L) {
+    // 忍者男版是整個包住頭的頭套，和騎士頭盔一樣不做頭髮
+    const full = FULL_HELMET.has(L.outfit) || a.file.endsWith('/ninja_male');
+    const plan = hairPlan(L, a.file.slice(7)), d = plan.donor && lib.models['people/' + plan.donor];
+    dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
+  }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }

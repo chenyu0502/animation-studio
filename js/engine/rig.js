@@ -434,7 +434,13 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
     if (ch.hair === 'bun') pt.fill(T(rot(circlePts(hc[0] - R * 0.35, hc[1] - R * 1.0, R * 0.38, 18))), c, { key: k + 'bun', role: 'hair' });
     // 鮑伯頭：後腦到下巴一圈齊長的頭髮
     if (ch.hair === 'bob') pt.fill(T(rot(ellipsePts(hc[0] - R * 0.12, hc[1] + R * 0.12, R * 1.14, R * 1.06, 0, 28))), c, { key: k + 'bob', role: 'hair' });
-    if (ch.hair === 'pigtails') for (const sx of [-1, 1]) pt.fill(T(rot(ellipsePts(hc[0] + sx * R * 1.08, hc[1] + R * 0.55, R * 0.27, R * 0.8, sx * 0.25, 20))), c, { key: k + 'pt' + sx, role: 'hair' }); // 雙馬尾往下垂到肩膀
+    // 雙髮髻：頭頂兩側各一顆
+    if (ch.hair === 'pigtails') for (const sx of [-1, 1]) pt.fill(T(rot(circlePts(hc[0] + sx * R * 0.72 - R * 0.1, hc[1] - R * 0.86, R * 0.34, 18))), c, { key: k + 'pt' + sx, role: 'hair' });
+    // 單馬尾：後腦綁起，往下垂到肩膀
+    if (ch.hair === 'ponytail') {
+      pt.fill(T(rot(ellipsePts(hc[0] - R * 1.12, hc[1] + R * 0.35, R * 0.3, R * 0.85, -0.3, 20))), c, { key: k + 'pony', role: 'hair' });
+      pt.fill(T(rot(circlePts(hc[0] - R * 0.98, hc[1] - R * 0.32, R * 0.12, 10))), shade(c, -0.3), { key: k + 'tie', role: 'hair' });
+    }
     return;
   }
   // 前層：頭頂與瀏海
@@ -444,6 +450,11 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
     const spikes = [];
     for (let i = 0; i <= 8; i++) { const t = Math.PI * 1.05 + (i / 8) * Math.PI * 0.9, rr = R * (i % 2 ? 1.08 : 1.38); spikes.push([hc[0] + Math.cos(t) * rr, hc[1] + Math.sin(t) * rr]); }
     pt.fill(T(rot([...spikes, [hc[0] + R * 0.9, hc[1] - R * 0.05], [hc[0] - R * 0.95, hc[1] + R * 0.1]])), c, { key: k + 'sp', role: 'hair' });
+  } else if (ch.hair === 'buzz') {
+    // 三分頭：貼著頭皮的一層，髮際線高、沒有瀏海
+    const buzz = [];
+    for (let i = 0; i <= 20; i++) { const t = Math.PI * 0.92 + (i / 20) * Math.PI * 1.0; buzz.push([hc[0] + Math.cos(t) * R * 1.02, hc[1] + Math.sin(t) * R * 1.02]); }
+    pt.fill(T(rot([...buzz, [hc[0] + R * 0.75, hc[1] - R * 0.5], [hc[0] - R * 0.2, hc[1] - R * 0.55], [hc[0] - R * 0.7, hc[1] + R * 0.05]])), c, { key: k + 'buzz', role: 'hair' });
   } else {
     const fringe = [[hc[0] + R * 1.02, hc[1] - R * 0.05], [hc[0] + R * 0.6, hc[1] - R * 0.32], [hc[0] + R * 0.15, hc[1] - R * 0.18], [hc[0] - R * 0.3, hc[1] - R * 0.36], [hc[0] - R * 0.98, hc[1] + (ch.hair === 'long' ? R * 0.5 : ch.hair === 'bob' ? R * 0.75 : R * 0.15)]];
     pt.fill(T(rot([...cap, ...fringe])), c, { key: k + 'cap', role: 'hair' });

@@ -111,7 +111,7 @@ export function initCreator({ store, uid, onChange }) {
     if (sig === lastSig) return;
     lastSig = sig;
     const job = (building = (async () => {
-      await want(file);
+      await want(file, S.look);
       if (job !== building) return; // 期間又改了設定
       setup3d();
       const inst = makeInstance({ file, look: S.look, order: 0 });

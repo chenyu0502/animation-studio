@@ -10,8 +10,9 @@ export const HEIGHTS = { short: ['嬌小', 0.92], mid: ['中等', 1], tall: ['�
 /** 體格：寬度倍數 */
 export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: ['壯碩', 1.15] };
 export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
-export const HAIR_STYLES = { short: '短髮', bob: '鮑伯頭', spiky: '刺蝟頭', long: '長髮', bun: '包包頭', pigtails: '雙馬尾', bald: '光頭' };
-/** 有帽子或頭盔的服裝：3D 的髮型照樣換，但髮蓋縮小藏在帽子裡（engine/hair3d.js） */
+/** 髮型（pigtails 是舊資料的鍵，現在畫成雙髮髻） */
+export const HAIR_STYLES = { short: '短髮', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', bald: '光頭' };
+/** 有帽子或頭盔的服裝：3D 的髮型照樣換，借來的頭髮縮小一點藏在帽子裡（engine/hair3d.js） */
 export const HEADWEAR = new Set(['pirate', 'elf', 'worker', 'cowboy', 'mage', 'classy', 'knight', 'soldier']);
 /** 整個包住頭的頭盔（騎士）：不做頭髮，也不加臉部細節，免得穿出頭盔 */
 export const FULL_HELMET = new Set(['knight']);
@@ -110,10 +111,32 @@ export function applyLook(ch, raw) {
   return ch;
 }
 
-/** 3D 模型：依性別挑男版或女版（髮型另外用程式組，戴帽子的服裝才用模型原本的頭髮） */
+/** 3D 模型：依性別挑男版或女版（兩版身體一樣，只有頭髮不同；頭髮另外依髮型決定，見 hairPlan） */
 export function lookModel(look) {
   const o = OUTFITS[look.outfit] ?? OUTFITS.casual;
   return look.gender === 'female' ? o[2] : o[1];
+}
+
+// 3D 髮型盡量用 Quaternius 模型本身做好的頭髮：模型原本就是這種髮型就直接用，不是的話從別的模型借一份頭髮來綁到骨架上
+/** 模型原本就是這種髮型（直接用自己的頭髮） */
+const OWN_HAIR = {
+  short: new Set(['casual_male', 'casual3_male', 'suit_male', 'doctor_male_young', 'doctor_male_old', 'chef_male', 'oldclassy_male', 'cowboy_male']),
+  long: new Set(['casual3_female', 'doctor_female_young', 'doctor_female_old', 'oldclassy_female', 'viking_female', 'pirate_female', 'witch']), // 披肩、沒有綁起來
+  ponytail: new Set(['casual_female', 'casual2_female', 'suit_female', 'soldier_female', 'cowboy_female', 'worker_female']), // 後面綁成一束
+};
+/** 髮型 → 借頭髮的模型；extra 是另外用程式加的部分（髮髻、貼頭短髮：三分頭，刺蝟頭的兩側） */
+const HAIR_DONOR = {
+  short: ['casual_male'], spiky: ['casual2_male', 'buzz'], bob: ['chef_female'], long: ['casual3_female'], ponytail: ['ninja_female'],
+  bun: ['kimono_female', 'bun'], pigtails: ['kimono_female', 'buns'], buzz: [null, 'buzz'], bald: [null],
+};
+/**
+ * 3D 頭髮的做法：own 用模型自己的頭髮；donor 從哪個模型借（people/ 底下的檔名）；extra 另外加的部分。
+ * @returns {{ own: boolean, donor: string | null, extra: string | null }}
+ */
+export function hairPlan(look, model = lookModel(look)) {
+  const [donor, extra = null] = HAIR_DONOR[look.hair] ?? HAIR_DONOR.short;
+  const own = !!OWN_HAIR[look.hair]?.has(model) || donor === model;
+  return { own, donor: own ? null : donor, extra };
 }
 
 /** 一句話描述（給 AI 的提示詞與角色卡片） */

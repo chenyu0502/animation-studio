@@ -1,6 +1,7 @@
-// 3D 人物的頭髮與臉部細節（程式組成）：Quaternius 人物的男女版身體一樣，只有頭髮不同，
+// 3D 人物的頭髮與臉部細節：Quaternius 人物的男女版身體一樣，只有頭髮不同，
 // 所以角色建立的髮型、性別差異在這裡補上：
-// - 頭髮：藏起模型原本的頭髮，依髮型組一頂新的（短髮、鮑伯頭、刺蝟頭、長髮、包包頭、雙馬尾），接在 Head 骨頭上。
+// - 頭髮：用模型本身做好的頭髮（looks.js 的 hairPlan）。模型原本不是這種髮型時，從別的模型借一份 Hair 網格
+//   綁到這個角色的骨架上；包包頭、雙髮髻再加程式做的髮髻，三分頭用頭皮做一層貼頭短髮。
 // - 臉：模型的眼睛與眉毛是同一個材質（Face），用頂點顏色分開上色：眉毛跟髮色、眼睛用瞳色；男生眉毛加粗，
 //   女生眉毛變細、加睫毛、腮紅與嘴唇。
 // 全部在模型剛複製出來（綁定姿勢）時用世界座標組好，再 attach 到骨頭上，之後跟著動畫動。
@@ -49,14 +50,93 @@ function hideHair(root) {
   });
 }
 
-const HAIR_TOP = ['short', 'bob', 'spiky', 'long', 'bun', 'pigtails'];
+/** 皮膚網格（Skin）與 Head 骨頭在它骨架裡的編號 */
+function skinOf(root, head) {
+  let skin = null;
+  root.traverse((o) => { if (!skin && o.isSkinnedMesh && o.material?.name === 'Skin') skin = o; });
+  const hi = skin ? skin.skeleton.bones.indexOf(head) : -1;
+  return hi < 0 ? null : { skin, hi };
+}
+
+/** 幾何座標（綁定空間）裡的頭部中心：主要綁在 Head 骨頭上的皮膚頂點 */
+function headCenterGeo(THREE, skin, hi) {
+  const g = skin.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, pos = g.attributes.position, box = new THREE.Box3(), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi && sw.getComponent(i, k) > 0.5) box.expandByPoint(v.fromBufferAttribute(pos, i));
+  return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+}
+
+/**
+ * 從別的模型借一份頭髮：複製來源的 Hair 網格，改綁到這個角色同名的骨頭上（Quaternius 人物共用同一副骨架）。
+ * shrink < 1：戴帽子時以頭的中心縮小，藏進帽子裡。
+ */
+function borrowHair(THREE, root, donor, color, center, shrink) {
+  const byName = {};
+  root.traverse((o) => { if (o.isBone) byName[o.name] = o; });
+  donor.traverse((o) => {
+    if (!o.isSkinnedMesh || Array.isArray(o.material) || o.material?.name !== 'Hair') return;
+    const parent = root.getObjectByName(o.parent?.name) ?? root;
+    const bones = o.skeleton.bones.map((b) => byName[b.name]);
+    if (bones.some((b) => !b)) return;
+    const geo = o.geometry.clone();
+    if (shrink !== 1 && center) {
+      const pos = geo.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).sub(center).multiplyScalar(shrink).add(center); pos.setXYZ(i, v.x, v.y, v.z); }
+    }
+    const mat = o.material.clone();
+    mat.color.set(color);
+    const m = new THREE.SkinnedMesh(geo, mat);
+    m.name = 'Hair'; m.frustumCulled = false; m.castShadow = true;
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    parent.add(m);
+    m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses.map((x) => x.clone())), o.bindMatrix.clone());
+  });
+}
+
+/**
+ * 三分頭：從皮膚網格取出頭頂、後腦與兩側（髮際線以上、臉以外）的三角形，往外推一點，
+ * 做成一層貼著頭皮的極短髮，顏色是髮色混一點膚色（看得到頭皮）。跟皮膚綁同一副骨架。
+ */
+function buzzCut(THREE, H, sk, center, look) {
+  const { skin } = sk, g = skin.geometry, pos = g.attributes.position, n = pos.count;
+  const browTop = Math.max(H.sides[0].brow.max.y, H.sides[1].brow.max.y);
+  const cs = Math.cos(H.yaw), sn = Math.sin(H.yaw), v = new THREE.Vector3(), keep = new Uint8Array(n);
+  const R = Math.max(H.r.x, H.r.z), Ry = H.r.y;
+  for (let i = 0; i < n; i++) {
+    skin.getVertexPosition(i, v); skin.localToWorld(v);
+    const dx = v.x - H.c.x, dz = v.z - H.c.z;
+    const fz = (dz * cs - dx * sn) / R; // 臉朝前的方向
+    const y = (v.y - H.c.y) / Ry;
+    if (y > 1.3 || y < -0.9) continue; // 頭以外（肩膀、身體）
+    if (v.y > browTop + Ry * 0.06) keep[i] = 1; // 額頭以上
+    else if (fz < 0.05 && y > -0.85) keep[i] = 1; // 後腦到頸背
+    else if (fz < 0.4 && y > -0.2 && Math.abs(dx * cs + dz * sn) / R > 0.68) keep[i] = 1; // 兩側（耳朵上方的鬢角）
+  }
+  const idx = g.index, tri = [];
+  const count = idx ? idx.count : n;
+  for (let t = 0; t < count; t += 3) {
+    const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
+    if (keep[a] && keep[b] && keep[c]) tri.push(a, b, c);
+  }
+  if (!tri.length) return;
+  const geo = g.clone();
+  geo.setIndex(tri);
+  const p2 = geo.attributes.position;
+  for (let i = 0; i < n; i++) if (keep[i]) { v.fromBufferAttribute(p2, i).sub(center).multiplyScalar(1.05).add(center); p2.setXYZ(i, v.x, v.y, v.z); }
+  const col = new THREE.Color(look.hairColor).lerp(new THREE.Color(look.skin), 0.12);
+  const m = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, flatShading: true }));
+  m.name = 'Buzz'; m.frustumCulled = false;
+  m.position.copy(skin.position); m.quaternion.copy(skin.quaternion); m.scale.copy(skin.scale);
+  skin.parent.add(m);
+  m.bind(skin.skeleton, skin.bindMatrix.clone());
+}
 
 /**
  * @param look normalizeLook 的結果
  * @param hat 'full'：整個包住頭的頭盔，不做頭髮與臉部細節，原本的頭髮也藏起來。
- *   true：服裝有帽子或頭盔：髮蓋縮小藏在帽子裡，刺蝟頭的尖刺改從帽緣下面冒出來，包包頭移到後頸
+ *   true：服裝有帽子或頭盔：借來的頭髮縮小一點藏在帽子裡，髮髻移到後頸
+ * @param plan looks.js 的 hairPlan；donor 是借頭髮的模型（已載入的場景），沒有就是 null
  */
-export function dressHead(THREE, root, bones, look, hat = false) {
+export function dressHead(THREE, root, bones, look, hat = false, plan = { own: true, donor: null, extra: null }, donor = null) {
   // 整個包住頭的頭盔：只藏頭髮（騎士模型沒有臉部材質，要在量頭之前處理）
   if (hat === 'full') { hideHair(root); return; }
   const head = bones.Head;
@@ -86,70 +166,24 @@ export function dressHead(THREE, root, bones, look, hat = false) {
     add(new THREE.SphereGeometry(1, 10, 6), lip, [0, eyeBot - 0.3, front + 0.01], [0.12, 0.055, 0.08]);
   }
 
-  // 模型原本的頭髮一律藏起來（帽子、頭盔是別的材質，會留著）
-  hideHair(root);
-  if (!HAIR_TOP.includes(look.hair)) { head.attach(parts); return; } // 光頭：只留臉部細節
-  const hair = mat(look.hairColor);
-  const hairDark = mat(new THREE.Color(look.hairColor).multiplyScalar(0.8));
-  const S = (w, h) => new THREE.SphereGeometry(1, w, h);
-  // 髮蓋：頭頂到後腦，前面停在眉毛上方
-  // 頭不是正圓（低多邊形、偏方），髮蓋要比量到的半徑大兩成才不會被頭皮穿過
-  // 前緣停在眉毛上方、後面蓋到後腦下方
-  // 戴帽子時縮小，藏在帽子裡面
-  const cap = (k = 1.24, down = 0.52) => add(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * down), hair, [0, 0.06, -0.06], [k * (hat ? 0.92 : 1), k * (hat ? 0.92 : 1.02), k * (hat ? 0.92 : 1)], [-0.4, 0, 0]);
-  const fringe = (n, len, sweep = 0) => {
-    for (let i = 0; i < n; i++) {
-      const u = (i / (n - 1)) * 2 - 1;
-      // 戴帽子時瀏海往下、往內收，不穿出帽子前緣
-      const dy = hat ? -0.14 : 0, dz = hat ? 0.9 : 1;
-      add(new THREE.ConeGeometry(0.28, len, 4), hair, [u * 0.68 + sweep * 0.2, 0.72 - Math.abs(u) * 0.14 - len * 0.3 + dy, (1.0 - Math.abs(u) * 0.3) * dz], [1, 1, 0.5], [Math.PI - 0.35, 0, u * 0.45 + sweep]);
-    }
+  // ---- 頭髮：模型自己的頭髮合用就留著，不然藏起來改借別的模型的頭髮
+  if (!plan.own) hideHair(root);
+  const sk = skinOf(root, head), center = sk && headCenterGeo(THREE, sk.skin, sk.hi);
+  if (donor && center) borrowHair(THREE, root, donor, look.hairColor, center, hat ? 0.9 : 1);
+  if (plan.extra === 'buzz' && sk && center) buzzCut(THREE, H, sk, center, look);
+  const hair = mat(look.hairColor), tie = mat(new THREE.Color(look.hairColor).multiplyScalar(0.7));
+  const S = () => new THREE.SphereGeometry(1, 12, 9);
+  const knot = (p, k, ring) => { // 髮髻：一顆圓球，根部一圈髮圈
+    add(S(), hair, p, [k, k * 0.92, k]);
+    add(new THREE.TorusGeometry(1, 0.22, 6, 14), tie, ring.p, [k * 0.62, k * 0.62, k * 0.62], ring.r);
   };
-  // 兩側與後面垂下來的髮片：bottom 是髮尾的高度（頭半徑的倍數，往下是負的）
-  const curtain = (bottom, flare = 1) => {
-    // 圓筒從臉的兩側繞到後面，正面留一個開口（three 的圓筒角度從 +z 起算）
-    const len = 0.5 - bottom, open = Math.PI * 0.95;
-    add(new THREE.CylinderGeometry(1.2, 1.2 * flare, len, 14, 1, true, open / 2, Math.PI * 2 - open), hair, [0, 0.5 - len / 2, -0.1], [1, 1, 1]).material = mat(look.hairColor, { side: THREE.DoubleSide });
-  };
-  switch (look.hair) {
-    case 'short':
-      cap(); fringe(5, 0.42);
-      break;
-    case 'bob': // 鮑伯頭：齊下巴，厚瀏海
-      cap(1.26); curtain(-0.6, 1.06); fringe(6, 0.5);
-      break;
-    case 'spiky':
-      cap(1.2);
-      for (let i = 0; i < 9; i++) {
-        // 戴帽子：尖刺改成從帽緣下面往兩側、後面翹出來
-        const a = (i / 9) * Math.PI * 2, up = hat ? (i % 2 ? -0.1 : 0.12) : i % 2 ? 0.55 : 0.75;
-        if (hat && Math.sin(a) > 0.55) continue; // 臉的正前方不放
-        const dir = new THREE.Vector3(Math.cos(a) * 0.7, up, Math.sin(a) * 0.7 - 0.25).normalize();
-        const m = add(new THREE.ConeGeometry(hat ? 0.3 : 0.4, hat ? 0.8 : 1.15, 4), hair, [dir.x * 1.05, dir.y * 1.05 + (hat ? 0 : 0.1), dir.z * 1.05]);
-        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      }
-      fringe(4, 0.35, 0.3);
-      break;
-    case 'long': // 長髮：披到肩膀以下
-      cap(1.26); curtain(-1.7, 1.15); fringe(5, 0.42, -0.25);
-      break;
-    case 'bun': // 包包頭：頭頂後方一顆髮髻，前面短瀏海
-      cap(); fringe(5, 0.34);
-      if (hat) { // 戴帽子：髮髻移到後頸
-        add(S(10, 8), hair, [0, -0.35, -1.25], [0.48, 0.44, 0.44]);
-        add(new THREE.TorusGeometry(0.34, 0.08, 6, 12), hairDark, [0, -0.3, -0.98], [1, 1, 1]);
-      } else {
-        add(S(10, 8), hair, [0, 1.15, -0.5], [0.5, 0.46, 0.5]);
-        add(new THREE.TorusGeometry(0.36, 0.08, 6, 12), hairDark, [0, 0.9, -0.42], [1, 1, 1], [Math.PI / 2 + 0.6, 0, 0]);
-      }
-      break;
-    case 'pigtails': // 雙馬尾：兩側綁起，往下垂
-      cap(); fringe(5, 0.38);
-      for (const sx of [1, -1]) {
-        add(S(8, 6), mat('#e0473c'), [sx * 1.2, 0.3, -0.3], [0.17, 0.17, 0.17]);
-        add(S(10, 8), hair, [sx * 1.45, -0.4, -0.35], [0.33, 0.8, 0.33], [0, 0, sx * 0.35]);
-      }
-      break;
+  if (plan.extra === 'bun') {
+    if (hat) knot([0, -0.3, -1.2], 0.42, { p: [0, -0.26, -0.92], r: [0, 0, 0] }); // 戴帽子：髮髻移到後頸
+    else knot([0, 1.18, -0.55], 0.48, { p: [0, 0.92, -0.42], r: [Math.PI / 2 + 0.6, 0, 0] });
+  }
+  if (plan.extra === 'buns') for (const sx of [1, -1]) { // 雙髮髻：頭頂兩側各一顆
+    if (hat) knot([sx * 0.62, -0.32, -1.05], 0.34, { p: [sx * 0.5, -0.26, -0.82], r: [0, sx * 0.5, 0] });
+    else knot([sx * 0.82, 0.95, -0.25], 0.4, { p: [sx * 0.66, 0.74, -0.2], r: [Math.PI / 2, 0, -sx * 0.7] });
   }
   head.attach(parts);
 }

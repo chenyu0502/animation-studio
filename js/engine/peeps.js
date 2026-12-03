@@ -5,9 +5,12 @@
 import { hash } from './core.js';
 
 const HEADS = {
+  buzz: ['shaved-2', 'flat-top'],
   short: ['short-1', 'short-2', 'short-3', 'short-4', 'short-5', 'pomp', 'flat-top', 'shaved-2'],
   spiky: ['twists', 'twists-2', 'mohawk', 'dreads-2'],
   long: ['long', 'long-bangs', 'medium-straight', 'bangs', 'bangs-2', 'long-curly', 'medium-bangs'],
+  bob: ['bangs', 'bangs-2', 'medium-straight'],
+  ponytail: ['long-bangs', 'medium-bangs'],
   bun: ['bun', 'bun-2'],
   pigtails: ['buns', 'bantu-knots'],
   bald: ['no-hair-1', 'no-hair-2', 'no-hair-3'],
