@@ -3,7 +3,7 @@
 import { ACTIONS, SIZES } from './script.js';
 import { CRITTERS } from './critters.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
-import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, clamp, lerp, seg } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
 
 /** 劇本的 0..100 → 世界座標 x */
 export const stageX = (x) => (x < 0 ? OFF_LEFT_X : x > 100 ? OFF_RIGHT_X : 170 + x * 15.8);
@@ -173,6 +173,10 @@ export function compile(script) {
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
       if (Math.abs(ox - here.x) > 10) facing = ox > here.x ? 1 : -1;
+    } else if (['talk', 'wave'].includes(a.do)) {
+      // 沒指定對象的說話、揮手：轉向在場的其他角色（他們的平均位置），不要背對大家說話
+      const xs = chars.filter((c) => c.id !== a.who).map((c) => placeAt(c.id, t0).x).filter((x) => x > 0 && x < W);
+      if (xs.length) { const ox = xs.reduce((s, x) => s + x, 0) / xs.length; if (Math.abs(ox - here.x) > 40) facing = ox > here.x ? 1 : -1; }
     }
     const move = Math.abs(x1 - here.x) > 4;
     segs[a.who].push({ t0, t1, act: a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0 });

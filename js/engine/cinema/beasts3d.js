@@ -57,7 +57,7 @@ export const BEASTS = {
   dolphin: { plan: 'fish', h: 0.8, fur: '#6f9cc8', belly: '#e8f2fa', len: 0.9, tall: 0.24, beakNose: true, flukes: true },
   blowfish: { plan: 'fish', h: 0.5, fur: '#f2d06a', belly: '#fff6d6', len: 0.28, tall: 0.28, round: true, quills: '#c9a03a' },
   // 用後腳的
-  kangaroo: { plan: 'biped', h: 1.5, fur: '#c48a5a', belly: '#ecd0ae', size: 0.3, leg: 0.38, tail: 0.75, gait: 'hop', ears: 'long' },
+  kangaroo: { plan: 'biped', h: 1.5, fur: '#c48a5a', belly: '#ecd0ae', size: 0.3, leg: 0.38, tail: 0.6, gait: 'hop', ears: 'long' },
   't-rex': { plan: 'biped', h: 2.3, fur: '#5f9a4a', belly: '#c8d98a', size: 0.4, leg: 0.6, tail: 1.2, bigHead: true, spikes: true },
   // 其他
   crab: { plan: 'crab', h: 0.3, fur: '#e0473c', belly: '#f6a08a' },
@@ -517,16 +517,53 @@ function buildBiped(THREE, K, P) {
   const tail = [];
   let par = K.G(hips, 0, S * 0.1, -S * 0.6);
   for (let i = 0; i < 6; i++) { const r = S * 0.32 * (1 - i / 7); K.cyl(r, r * 0.85, P.tail / 6, fur, par, [0, 0, 0]); const nx = K.G(par, 0, P.tail / 6, 0); tail.push(par); par = nx; }
-  return { root, hips, body, neck, head, mouth: K.G(head, 0, -hr * 0.4, hr * 1.4), arms, legs, tail, ears, eyes: eyeGs, lift, P };
+  return { root, hips, body, neck, neckBase: neck.rotation.x, head, mouth: K.G(head, 0, -hr * 0.4, hr * 1.4), arms, legs, tail, ears, eyes: eyeGs, lift, P, tailBase: -Math.PI / 2 + 0.15, tailCurve: 0.05 };
+}
+
+/** 袋鼠：上身前傾的西洋梨形身體、長耳朵、長臉、短手、粗大的後腿與長腳掌，粗尾巴拖在後面撐地 */
+function buildKangaroo(THREE, K, P) {
+  const fur = K.C(P.fur), belly = K.C(P.belly), S = P.size;
+  const root = new THREE.Group();
+  const lift = S * 0.17 + P.leg * 0.6;
+  const hips = K.G(root, 0, lift, 0), body = K.G(hips);
+  body.rotation.x = 0.28;
+  const col = (p) => (p.z > S * 0.3 ? belly : fur);
+  K.ball(1, col, body, [0, S * 0.45, 0], [S * 0.85, S * 1.0, S * 0.85]);
+  K.ball(1, col, body, [0, S * 1.25, S * 0.08], [S * 0.58, S * 0.7, S * 0.58]);
+  const neck = K.G(body, 0, S * 1.78, S * 0.12);
+  const neckBase = -0.35; neck.rotation.x = neckBase;
+  const head = K.G(neck, 0, S * 0.15, 0);
+  K.ball(1, fur, head, [0, 0, 0], [S * 0.3, S * 0.28, S * 0.32]);
+  K.ball(1, fur, head, [0, -S * 0.07, S * 0.32], [S * 0.17, S * 0.15, S * 0.28]);
+  K.ball(S * 0.06, '#2a2228', head, [0, -S * 0.02, S * 0.58], [1.2, 0.8, 0.8], { jit: 0, detail: 0 });
+  const eyeGs = eyes(THREE, K, head, S * 0.16, S * 0.06, S * 0.24, S * 0.05);
+  const ears = [];
+  for (const sx of [-1, 1]) { const e = K.G(head, sx * S * 0.13, S * 0.2, -S * 0.08); K.ball(1, fur, e, [0, S * 0.22, 0], [S * 0.08, S * 0.25, S * 0.05]); K.ball(1, '#e8b4a0', e, [0, S * 0.22, S * 0.03], [S * 0.045, S * 0.18, S * 0.02], { jit: 0 }); e.rotation.z = -sx * 0.22; ears.push(e); }
+  const arms = [];
+  for (const sx of [-1, 1]) { const a = K.G(body, sx * S * 0.33, S * 1.3, S * 0.38); K.cyl(S * 0.07, S * 0.055, S * 0.42, fur, a, [0, 0, 0], { down: true }); K.ball(S * 0.07, belly, a, [0, -S * 0.43, 0]); a.rotation.x = -0.6; arms.push(a); }
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const hip = K.G(hips, sx * S * 0.45, S * 0.2, 0);
+    K.ball(1, fur, hip, [0, -S * 0.05, S * 0.05], [S * 0.3, S * 0.5, S * 0.5]);
+    const knee = K.G(hip, 0, -S * 0.3, -S * 0.05);
+    const shin = K.cyl(S * 0.1, S * 0.07, P.leg * 0.6, fur, knee, [0, 0, 0], { down: true }); shin.rotation.x = -0.25;
+    K.ball(1, belly.clone().lerp(fur, 0.5), knee, [0, -P.leg * 0.6 - S * 0.02, S * 0.28], [S * 0.13, S * 0.07, S * 0.55], { detail: 0 });
+    legs.push({ hip, knee, side: sx });
+  }
+  const tail = [];
+  let par = K.G(hips, 0, S * 0.2, -S * 0.65);
+  for (let i = 0; i < 6; i++) { const r = S * 0.3 * (1 - i / 7.5); K.cyl(r, r * 0.85, P.tail / 6, fur, par, [0, 0, 0]); const nx = K.G(par, 0, P.tail / 6, 0); tail.push(par); par = nx; }
+  return { root, hips, body, neck, neckBase, head, mouth: K.G(head, 0, -S * 0.12, S * 0.5), arms, legs, tail, ears, eyes: eyeGs, lift, P, tailBase: -Math.PI / 2 - 0.55, tailCurve: 0.1 };
 }
 
 function poseBiped(R, st, t, heightM, U, seed) {
   const { hips, body, neck, head, arms, legs, tail, eyes: eyeGs, lift, P } = R;
   const act = st.act ?? 'idle', tau = st.tau ?? 0, dur = Math.max(0.3, st.dur ?? 1), u = clamp(tau / dur), env = envOf(act, tau, dur);
-  hips.position.set(0, lift, 0); hips.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
+  hips.position.set(0, lift, 0); hips.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); neck.rotation.x = R.neckBase;
+  arms.forEach((a) => a.rotation.set(-0.6, 0, 0));
   legs.forEach((L) => { L.hip.rotation.set(0, 0, 0); L.knee.rotation.set(0, 0, 0); });
   arms.forEach((a) => (a.rotation.z = 0));
-  let blink = (t * 0.3 + seed * 0.2) % 1 < 0.04 ? 0.15 : 1, tailLift = 0.15;
+  let blink = (t * 0.3 + seed * 0.2) % 1 < 0.04 ? 0.15 : 1, tailLift = 0;
   if (MOVES.has(act)) {
     const step = heightM * (P.gait === 'hop' ? 1.2 : FAST.has(act) ? 1.0 : 0.6);
     const ph = ((st.dist ?? 0) / U / step) * Math.PI * 2;
@@ -545,7 +582,7 @@ function poseBiped(R, st, t, heightM, U, seed) {
     arms.forEach((a, i) => (a.rotation.z = (i ? -1 : 1) * 0.8 * air));
     if (act === 'laugh' || act === 'angry') head.rotation.x = -0.4 * env + Math.sin(t * 14) * 0.08;
   } else if (act === 'angry') {
-    head.rotation.x = -0.5 * env + Math.sin(t * 16) * 0.05; tailLift = 0.4;
+    head.rotation.x = -0.5 * env + Math.sin(t * 16) * 0.05; tailLift = 0.25;
   } else if (act === 'sleep' || act === 'sit') {
     hips.position.y -= lift * 0.4 * env; legs.forEach((L) => { L.hip.rotation.x = -1 * env; L.knee.rotation.x = 1.6 * env; });
     if (act === 'sleep') { head.rotation.x = 0.4 * env; blink = lerp(1, 0.1, env); }
@@ -556,14 +593,14 @@ function poseBiped(R, st, t, heightM, U, seed) {
     arms[1].rotation.x = -0.6 - 1.2 * env; arms[1].rotation.z = act === 'wave' ? -Math.sin(tau * 12) * 0.4 * env : 0;
     if (act === 'hug') arms[0].rotation.x = -0.6 - 1.1 * env;
   } else if (act === 'eat' || act === 'pickup') {
-    neck.rotation.x = (P.bigHead ? 0.25 : 0.85) + 0.5 * env;
+    neck.rotation.x = R.neckBase + 0.5 * env;
   } else if (act === 'talk') {
     head.rotation.x = Math.sin(t * 9) * 0.07;
   } else {
     head.rotation.y = Math.sin(t * 0.6 + seed) * 0.3;
   }
   if (!REACH.has(act)) arms.forEach((a) => (a.rotation.x = -0.6 + Math.sin(t * 2) * 0.05));
-  tail.forEach((g, i) => { g.rotation.x = i ? 0.05 : -Math.PI / 2 + tailLift; g.rotation.z = Math.sin(t * 1.5 + i * 0.5) * 0.04; });
+  tail.forEach((g, i) => { g.rotation.x = i ? R.tailCurve : R.tailBase + tailLift; g.rotation.z = Math.sin(t * 1.5 + i * 0.5) * 0.04; });
   for (const e of eyeGs) e.scale.y = blink;
 }
 
@@ -658,7 +695,7 @@ const FLYERS = new Set(['owl', 'parrot', 'butterfly']);
 export function makeBeast(THREE, id, seed = 1, color = null) {
   const P = { ...BEASTS[id] };
   const K = kit(THREE, seed + id.length * 7);
-  const R = P.plan === 'quad' ? buildQuad(THREE, K, P, seed) : P.plan === 'bird' ? buildBird(THREE, K, P) : P.plan === 'fish' ? buildFish(THREE, K, P) : P.plan === 'biped' ? buildBiped(THREE, K, P) : buildSmall(THREE, K, P);
+  const R = P.plan === 'quad' ? buildQuad(THREE, K, P, seed) : P.plan === 'bird' ? buildBird(THREE, K, P) : P.plan === 'fish' ? buildFish(THREE, K, P) : P.plan === 'biped' ? (id === 'kangaroo' ? buildKangaroo(THREE, K, P) : buildBiped(THREE, K, P)) : buildSmall(THREE, K, P);
   R.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   R.root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(R.root);
