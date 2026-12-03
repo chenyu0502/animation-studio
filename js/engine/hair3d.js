@@ -67,9 +67,9 @@ function headCenterGeo(THREE, skin, hi) {
 
 /**
  * 從別的模型借一份頭髮：複製來源的 Hair 網格，改綁到這個角色同名的骨頭上（Quaternius 人物共用同一副骨架）。
- * shrink < 1：戴帽子時以頭的中心縮小，藏進帽子裡。
+ * 各模型的幾何座標尺度不一樣，借來的網格沿用來源的綁定矩陣，所以之後的調整都在世界座標裡做（hairVerts）。
  */
-function borrowHair(THREE, root, donor, color, center, shrink) {
+function borrowHair(THREE, root, donor, color) {
   const byName = {};
   root.traverse((o) => { if (o.isBone) byName[o.name] = o; });
   donor.traverse((o) => {
@@ -77,18 +77,96 @@ function borrowHair(THREE, root, donor, color, center, shrink) {
     const parent = root.getObjectByName(o.parent?.name) ?? root;
     const bones = o.skeleton.bones.map((b) => byName[b.name]);
     if (bones.some((b) => !b)) return;
-    const geo = o.geometry.clone();
-    if (shrink !== 1 && center) {
-      const pos = geo.attributes.position, v = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).sub(center).multiplyScalar(shrink).add(center); pos.setXYZ(i, v.x, v.y, v.z); }
-    }
     const mat = o.material.clone();
     mat.color.set(color);
-    const m = new THREE.SkinnedMesh(geo, mat);
+    const m = new THREE.SkinnedMesh(o.geometry, mat);
     m.name = 'Hair'; m.frustumCulled = false; m.castShadow = true;
     m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
     parent.add(m);
     m.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses.map((x) => x.clone())), o.bindMatrix.clone());
+  });
+}
+
+/** 看得到的頭髮網格（模型自己的或借來的） */
+const hairMeshes = (root) => { const out = []; root.traverse((o) => { if (o.isSkinnedMesh && o.visible && !Array.isArray(o.material) && o.material?.name === 'Hair') out.push(o); }); return out; };
+
+/**
+ * 在世界座標裡改頭髮的頂點。網格的幾何座標要經過骨架蒙皮（各骨頭有縮放與旋轉）才是世界座標，
+ * 所以每個頂點算出自己的蒙皮矩陣，改完再用反矩陣換回幾何座標。fn(v, i) 收到世界座標，直接改 v。
+ * 幾何資料先複製一份，不影響其他角色。
+ */
+function hairVerts(THREE, m, fn) {
+  m.updateMatrixWorld(true);
+  m.skeleton.bones.forEach((b) => b.updateMatrixWorld(true));
+  const bm = m.skeleton.bones.map((b, k) => b.matrixWorld.clone().multiply(m.skeleton.boneInverses[k]));
+  m.geometry = m.geometry.clone();
+  const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const v = new THREE.Vector3(), M = new THREE.Matrix4(), tmp = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  for (let i = 0; i < pos.count; i++) {
+    M.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k);
+      if (!w) continue;
+      tmp.copy(bm[si.getComponent(i, k)]);
+      for (let e = 0; e < 16; e++) M.elements[e] += tmp.elements[e] * w;
+    }
+    M.premultiply(m.bindMatrixInverse).multiply(m.bindMatrix).premultiply(m.matrixWorld);
+    v.fromBufferAttribute(pos, i).applyMatrix4(M);
+    fn(v, i);
+    v.applyMatrix4(inv.copy(M).invert());
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+}
+
+/**
+ * 戴帽子：帽子裡面的頭髮（整個三角形都在帽子下緣以上）拿掉，貼頭的安全帽、軍盔才不會被頭髮穿出來；
+ * 帽緣以下的瀏海、兩側與髮尾照樣留著。帽子是眼睛以上、不是皮膚、臉、頭髮的網格，下緣量它的最低點。
+ */
+function trimUnderHat(THREE, root, H) {
+  const eyeTop = Math.max(H.sides[0].eye.max.y, H.sides[1].eye.max.y), v = new THREE.Vector3();
+  let top = Infinity;
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible || Array.isArray(o.material) || ['Skin', 'Face', 'Hair'].includes(o.material?.name)) return;
+    let lo = Infinity;
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) { o.getVertexPosition(i, v); o.localToWorld(v); lo = Math.min(lo, v.y); }
+    if (lo > eyeTop) top = Math.min(top, lo);
+  });
+  if (!Number.isFinite(top)) top = eyeTop + H.r.y * 0.5;
+  for (const m of hairMeshes(root)) {
+    const above = [];
+    hairVerts(THREE, m, (w, i) => { above[i] = w.y > top; });
+    const g = m.geometry, idx = g.index, n = idx ? idx.count : g.attributes.position.count, tri = [];
+    for (let t = 0; t < n; t += 3) {
+      const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
+      if (!(above[a] && above[b] && above[c])) tri.push(a, b, c);
+    }
+    g.setIndex(tri);
+  }
+}
+
+/** 長髮的髮尾在下巴下方多遠（頭的半高的倍數，大約到背部中段） */
+const LONG_HAIR = 2.7;
+/**
+ * 長髮加長：模型的長髮大約到肩膀，把下巴以下的髮尾往下拉長到背部中段（世界座標）。
+ * 越往下越往後收一點，免得穿進背部；原本就夠長的（例如女巫）不再拉。
+ */
+function lengthenHair(THREE, root, H, k = 3) {
+  const chin = H.c.y - H.r.y * 0.55, back = new THREE.Vector3(-Math.sin(H.yaw), 0, -Math.cos(H.yaw));
+  const hairs = hairMeshes(root);
+  let cur = 0;
+  for (const m of hairs) hairVerts(THREE, m, (v) => { cur = Math.max(cur, chin - v.y); });
+  if (cur <= 0) return;
+  k = Math.min(k, (H.r.y * LONG_HAIR) / cur);
+  if (k <= 1.05) return;
+  for (const m of hairs) hairVerts(THREE, m, (v) => {
+    const d = chin - v.y;
+    if (d <= 0) return;
+    const extra = d * (k - 1);
+    v.y -= extra;
+    v.addScaledVector(back, extra * 0.22);
   });
 }
 
@@ -133,7 +211,7 @@ function buzzCut(THREE, H, sk, center, look) {
 /**
  * @param look normalizeLook 的結果
  * @param hat 'full'：整個包住頭的頭盔，不做頭髮與臉部細節，原本的頭髮也藏起來。
- *   true：服裝有帽子或頭盔：借來的頭髮縮小一點藏在帽子裡，髮髻移到後頸
+ *   true：服裝有帽子或頭盔：帽子裡面的頭髮拿掉（不會穿出貼頭的安全帽），髮髻移到後頸
  * @param plan looks.js 的 hairPlan；donor 是借頭髮的模型（已載入的場景），沒有就是 null
  */
 export function dressHead(THREE, root, bones, look, hat = false, plan = { own: true, donor: null, extra: null }, donor = null) {
@@ -169,7 +247,9 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
   // ---- 頭髮：模型自己的頭髮合用就留著，不然藏起來改借別的模型的頭髮
   if (!plan.own) hideHair(root);
   const sk = skinOf(root, head), center = sk && headCenterGeo(THREE, sk.skin, sk.hi);
-  if (donor && center) borrowHair(THREE, root, donor, look.hairColor, center, hat ? 0.9 : 1);
+  if (donor) borrowHair(THREE, root, donor, look.hairColor);
+  if (hat) trimUnderHat(THREE, root, H);
+  if (look.hair === 'long') lengthenHair(THREE, root, H);
   if (plan.extra === 'buzz' && sk && center) buzzCut(THREE, H, sk, center, look);
   const hair = mat(look.hairColor), tie = mat(new THREE.Color(look.hairColor).multiplyScalar(0.7));
   const S = () => new THREE.SphereGeometry(1, 12, 9);
