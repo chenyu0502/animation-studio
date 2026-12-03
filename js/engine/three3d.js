@@ -254,7 +254,38 @@ export function makeInstance(a) {
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
+  if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0);
   return { root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
+}
+
+// 原模型的小腿末端是尖的、沒有腳掌：在兩隻 Foot 骨頭上各接一隻鞋子（鞋身＋鞋底），跟著骨頭動。
+// 依出場順序換鞋色；穿長袍、盔甲的模型也一樣接（從衣服下襬露出鞋尖）。
+const SHOES = [['#3a2a22', '#e9e2d6'], ['#2b2b30', '#d8d8d8'], ['#f2f0ea', '#b9b4ab'], ['#8a3b2e', '#efe6d8'], ['#2f4a6b', '#f2f0ea']];
+function addFeet(THREE, root, bones, box, order) {
+  root.updateMatrixWorld(true);
+  const H = box.max.y - box.min.y, ground = box.min.y;
+  const [top, sole] = SHOES[order % SHOES.length];
+  const mTop = new THREE.MeshStandardMaterial({ color: top, roughness: 0.75, flatShading: true });
+  const mSole = new THREE.MeshStandardMaterial({ color: sole, roughness: 0.9, flatShading: true });
+  const L = H * 0.13, Wd = H * 0.075, Ht = H * 0.05;
+  const body = new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); // 半球：平底的圓頭鞋
+  const base = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+  for (const side of ['L', 'R']) {
+    const foot = bones['Foot' + side] ?? bones['Foot.' + side]; // GLTFLoader 會把名稱裡的點拿掉
+    if (!foot) continue;
+    const p = foot.getWorldPosition(new THREE.Vector3());
+    const shoe = new THREE.Group();
+    const upper = new THREE.Mesh(body, mTop);
+    upper.scale.set(Wd, Ht * 1.6, L); upper.position.y = Ht * 0.2;
+    const s = new THREE.Mesh(base, mSole);
+    s.scale.set(Wd * 1.04, Ht * 0.28, L * 1.04); s.position.y = Ht * 0.14;
+    shoe.add(upper, s);
+    for (const m of [upper, s]) { m.castShadow = true; m.frustumCulled = false; }
+    // 腳跟在小腿正下方，鞋頭往前（模型面向 +Z）
+    shoe.position.set(p.x, ground, p.z + L * 0.18);
+    root.add(shoe); shoe.updateMatrixWorld(true);
+    foot.attach(shoe);
+  }
 }
 
 const clipName = (inst, c) => (Array.isArray(c) ? c.find((n) => inst.clips[n]) ?? c[0] : c);
