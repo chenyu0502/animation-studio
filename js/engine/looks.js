@@ -67,7 +67,7 @@ export const outfitsFor = (gender) => Object.keys(OUTFITS).filter((k) => !OUTFIT
  * 每種服裝的男女差別（Quaternius 男女版衣服一樣，差別用程式加）：
  * skirt 裙子：len 裙長（腰到地面的比例），flare 下擺張開的倍數，pleats 百褶，color 用 look 的哪個顏色，
  *   legs 這些材質換成膚色（褲子藏在裙子下面，露出來的部分當成光腿）。武士袴也用它（寬大的褲裙）。
- * extras 配件 [種類, 顏色]：bowtie 領結、bow 胸前蝴蝶結、tie 領帶、apron 圍裙、cape 披風、tails 燕尾。
+ * extras 配件 [種類, 顏色, '2d']：bowtie 領結、bow 胸前蝴蝶結、tie 領帶、apron 圍裙、cape 披風、tails 燕尾、shirtfront 襯衫前襟（只有 2D）。
  *   顏色是 look 的欄位名（main、second、accent）或色碼。
  */
 export const GENDER_STYLE = {
@@ -89,15 +89,17 @@ export const GENDER_STYLE = {
   soldier: { male: { extras: [['tie', 'second']] }, female: { skirt: { len: 0.52, flare: 1.1, color: 'second' } } },
   dress: { female: { skirt: { len: 0.55, flare: 1.45, color: 'main', legs: ['Pants'] }, extras: [['bow', 'accent']] } },
   skirt: { female: { skirt: { len: 0.36, flare: 1.55, pleats: true, color: 'second', legs: ['Pants'] }, extras: [['bow', 'accent']] } },
-  office: { female: { skirt: { len: 0.55, flare: 1.08, color: 'main' } } }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
-  tuxedo: { male: { extras: [['bowtie', '#1b1b20'], ['tails', 'main']] } }, // 模型的領帶改成和襯衫同色，換戴領結
+  office: { female: { skirt: { len: 0.55, flare: 1.08, color: 'main' }, extras: [['shirtfront', 'second', '2d']] } }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
+  tuxedo: { male: { extras: [['shirtfront', 'second', '2d'], ['bowtie', '#1b1b20'], ['tails', 'main']] } }, // 模型的領帶改成和襯衫同色，換戴領結
   samurai: { male: { skirt: { len: 0.92, flare: 1.35, pleats: true, color: 'second' } } },
-  uniform: {}, // 西裝模型本身的領帶換成點綴色（紅領帶），和西裝領帶差在配色
+  // 西裝模型本身就有領帶（3D 用點綴色換色），2D 另外畫襯衫前襟與領帶（第三欄 '2d'：只有 2D 畫）
+  suit: { male: { extras: [['shirtfront', 'second', '2d'], ['tie', 'accent', '2d']] } },
+  uniform: { male: { extras: [['shirtfront', 'second', '2d'], ['tie', 'accent', '2d']] } },
 };
 const styleOf = (look) => (look ? GENDER_STYLE[look.outfit]?.[look.gender === 'female' ? 'female' : 'male'] ?? null : null);
 export const skirtOf = (look) => styleOf(look)?.skirt ?? null;
-/** 配件：[[種類, 實際顏色]] */
-export const extrasOf = (look) => (styleOf(look)?.extras ?? []).map(([k, c]) => [k, c.startsWith('#') ? c : look[c]]);
+/** 配件：[[種類, 實際顏色, 只有 2D 畫]]；flat 為 false 時（3D）略過只有 2D 畫的 */
+export const extrasOf = (look, flat = true) => (styleOf(look)?.extras ?? []).filter((e) => flat || e[2] !== '2d').map(([k, c, d]) => [k, c.startsWith('#') ? c : look[c], d === '2d']);
 
 /** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
 export const OUTFIT_SLOTS = {

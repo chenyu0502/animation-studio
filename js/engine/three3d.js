@@ -270,7 +270,7 @@ export function makeInstance(a) {
     dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
   }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
-  const sk = skirtOf(L), ex = L ? extrasOf(L) : [];
+  const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };

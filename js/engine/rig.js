@@ -356,8 +356,6 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T([[hip[0] - w0, top], [hip[0] + w0, top], ...hem]), col, { key: key + 'skirt', role: 'outfit' });
     if (hasEx('apron')) pt.fill(T([[hip[0] + w0 * 0.2, top + 2 * S], [hip[0] + w0 + 2 * S, top + 2 * S], [hip[0] + w1 + 2 * S, bot - 8 * S], [hip[0] + w1 * 0.1, bot - 8 * S]]), hasEx('apron'), { key: key + 'apron', role: 'outfit' });
   }
-  // 胸前：領帶、領結、蝴蝶結
-  if (hasEx('tie')) pt.fill(T([along(0.8, 13), along(0.8, 18), along(0.36, 21), along(0.29, 18), along(0.36, 15)]), hasEx('tie'), { key: key + 'tie' });
 
   // 頭
   const hc = [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86];
@@ -375,6 +373,13 @@ function drawPerson(pt, ch, st, drawProp) {
   const hand = tr(handF);
   if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
   pt.fill(T(circlePts(...handF, 12 * S, 14)), SKIN, { key: key + 'hF' });
+  // 襯衫前襟：西裝外套中間露出的一條白襯衫（V 字）
+  if (hasEx('shirtfront')) pt.fill(T([along(0.86, 10), along(0.86, 26), along(0.45, 24), along(0.45, 17)]), hasEx('shirtfront'), { key: key + 'shirt' });
+  // 領帶：結在領口、往下到胸口，比手臂前面一點（側面時手垂在胸前，畫在手臂後面會被擋住）
+  if (hasEx('tie')) {
+    pt.fill(T([along(0.82, 14), along(0.82, 22), along(0.4, 26.5), along(0.32, 22.5), along(0.4, 18)]), hasEx('tie'), { key: key + 'tie' });
+    pt.fill(T([along(0.85, 13), along(0.85, 22), along(0.74, 21), along(0.74, 15)]), shade(hasEx('tie'), -0.15), { key: key + 'tieK' });
+  }
   // 領結、蝴蝶結在脖子下方，畫在手臂之後才不會被垂在胸前的手擋住
   for (const [k, big] of [['bowtie', 1], ['bow', 1.5]]) {
     const c = hasEx(k);
