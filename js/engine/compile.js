@@ -462,7 +462,7 @@ export function groundProps(model, t) {
     if (state === 'push') {
       // 滾雪球：在推的人腳前面，跟著滾動轉
       const st = charState(model, holder, t), r = 20 * CHAR_SCALE * scale;
-      out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing });
+      out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing, pusher: holder });
     } else if (state === 'ground') {
       const hat = p.kind === 'snowman' ? !(model.hatOff?.[p.id] <= t) : undefined;
       out.push({ ...p, wx: x, ground: true, scale, hat });

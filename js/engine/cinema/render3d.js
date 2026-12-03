@@ -2,14 +2,14 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
-import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp } from '../core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg } from '../core.js';
 import { SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, poseYaw, three, want } from '../three3d.js';
-import { buildWorld } from './world.js';
+import { buildWorld, makeSnowman } from './world.js';
 import { makeCat } from './cat3d.js';
 import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { critterLift } from '../critters.js';
@@ -97,7 +97,7 @@ function buildStage(model, key) {
   scene.fog = world.fog;
   scene.background = world.background;
   gl && (gl.renderer.toneMappingExposure = world.exposure);
-  stage = { key, scene, world, actors: new Map(), boards: new Map(), props: new Map(), blobs: new Map(), shots: planShots(model), model, smooth: new Map() };
+  stage = { key, scene, world, actors: new Map(), boards: new Map(), props: new Map(), solids: new Map(), blobs: new Map(), shots: planShots(model), model, smooth: new Map() };
 }
 
 // ---------------------------------------------------------------- 角色
@@ -184,6 +184,51 @@ function blob(id, r) {
   return m;
 }
 
+// ---------------------------------------------------------------- 3D 道具：雪人、帽子、雪球
+/** 舞台上的雪人：和場景原本的雪人同一個模型，放在角色後面一點；高度約和大人一樣 */
+const SNOWMAN_S = 0.72, SNOWMAN_Z = -0.75, HAT_Y = 2.12;
+const solidMats = new Map();
+const solidMat = (c) => {
+  const { THREE } = three();
+  if (!solidMats.has(c)) solidMats.set(c, new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, metalness: 0 }));
+  return solidMats.get(c);
+};
+const shadowAll = (o) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
+/** 雪球的半徑（公尺），和 2D 雪球一樣：20 像素乘上角色比例、滾大的倍數 */
+const snowR = (k = 1) => (20 * CHAR_SCALE * (k ?? 1)) / U;
+function solid(key, make) {
+  let o = stage.solids.get(key);
+  if (!o) { o = shadowAll(make()); stage.scene.add(o); stage.solids.set(key, o); }
+  o.visible = true;
+  return o;
+}
+function snowman3d(key) {
+  return solid(key, () => {
+    const { THREE } = three();
+    const { group, hat } = makeSnowman(THREE, solidMat);
+    group.scale.setScalar(SNOWMAN_S);
+    group.userData.hat = hat;
+    return group;
+  });
+}
+function hat3d(key) {
+  return solid(key, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730'));
+    g.add(m); g.scale.setScalar(SNOWMAN_S);
+    return g;
+  });
+}
+function snowball(key, r) {
+  const o = solid(key, () => {
+    const { THREE } = three();
+    return new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff'));
+  });
+  o.scale.setScalar(r);
+  return o;
+}
+
 // ---------------------------------------------------------------- 道具看板（2D 道具畫成小圖）
 const PROP_BASE = 512, PROP_PX_BASE = 256;
 /** 雪人與滾大的雪球比一般道具大很多：用大一倍的看板才畫得下 */
@@ -243,6 +288,7 @@ export function renderCinema(ctx, model, style, tReal) {
   for (const inst of stage.actors.values()) inst.root.visible = false;
   for (const b of stage.boards.values()) b.sp.visible = false;
   for (const p of stage.props.values()) p.sp.visible = false;
+  for (const o of stage.solids.values()) o.visible = false;
   for (const m of stage.blobs.values()) m.visible = false;
 
   // ---- 角色
@@ -293,21 +339,65 @@ export function renderCinema(ctx, model, style, tReal) {
     }
   }
   // ---- 道具：手上的、地上的、飛行中的
+  // 雪人、雪人帽子、雪球是 3D 物件（和場景一樣的低多邊形），其他道具用 2D 看板
+  const laneOf = (id) => LANE[Math.max(0, s.characters.findIndex((c) => c.id === id)) % LANE.length];
   for (const h of heldDraws) {
+    if (h.hold.kind === 'snowball') {
+      const r = snowR(h.hold.scale) * (h.hold.lift ? 1 : 0.8 * h.k);
+      const o = snowball('hold:' + h.hold.id, r);
+      o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, h.hold.lift ? r * 0.85 : 0, 0.06));
+      continue;
+    }
     const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);
     sp.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, 0, 0.12));
     sp.scale.setScalar((PROP / U) * 0.7 * h.k);
   }
   for (const p of groundProps(model, t)) {
-    const sp = propSprite('ground:' + p.id, p, style, env, 1);
     const X = toX(p.wx);
+    if (p.kind === 'snowman') {
+      const o = snowman3d('ground:' + p.id);
+      o.position.set(X, stage.world.heightAt(X, SNOWMAN_Z), SNOWMAN_Z);
+      o.userData.hat.visible = p.hat !== false;
+      continue;
+    }
+    if (p.kind === 'snowhat') {
+      // 落在地上的帽子：側躺
+      const o = hat3d('ground:' + p.id);
+      o.position.set(X, stage.world.heightAt(X, SNOWMAN_Z) + 0.2 * SNOWMAN_S, SNOWMAN_Z + 0.3);
+      o.rotation.set(0, 0, 1.45);
+      continue;
+    }
+    if (p.kind === 'snowball') {
+      const r = snowR(p.scale), Z = p.pusher ? laneOf(p.pusher) : -0.15;
+      const o = snowball('ground:' + p.id, r);
+      o.position.set(X, stage.world.heightAt(X, Z) + r * 0.9, Z);
+      o.rotation.set(0, 0, -(p.spin ?? 0));
+      continue;
+    }
+    const sp = propSprite('ground:' + p.id, p, style, env, 1);
     sp.position.set(X, stage.world.heightAt(X, -0.15) + 6 / U, -0.15);
     sp.center.set(0.5, 0.5);
     sp.scale.setScalar(PROP / U);
   }
   for (const f of flying(model, t)) {
-    const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
     const X = toX(f.wx);
+    if (f.kind === 'snowhat') {
+      // 被打飛的帽子：從雪人頭上往後上方翻著飛出去，落在地上
+      const h = model.hats.find((h) => 'hat_' + h.prop === f.prop), u = seg(t, h.t0, h.t1);
+      const o = hat3d('ground:' + f.prop);
+      const y0 = HAT_Y * SNOWMAN_S, y1 = 0.2 * SNOWMAN_S;
+      o.position.set(X, stage.world.heightAt(X, SNOWMAN_Z) + lerp(y0, y1, u) + Math.sin(u * Math.PI) * 1.2, SNOWMAN_Z + 0.3 * u);
+      o.rotation.set(u * 2, 0, f.spin * 0.8 + 1.45 * u);
+      continue;
+    }
+    if (f.kind === 'snowball') {
+      const r = snowR(f.scale) * (f.big ? 1 : 0.85);
+      const o = snowball('fly:' + f.prop, r);
+      o.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * (f.hit === 'snowman' ? 1.2 : 0.85), f.hit === 'snowman' ? lerp(0.3, SNOWMAN_Z, seg(t, f.t0, f.t1)) : 0.3);
+      o.rotation.set(f.spin, f.spin * 0.6, 0);
+      continue;
+    }
+    const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
     sp.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85, 0.3);
     sp.material.rotation = f.spin;
     sp.scale.setScalar((PROP / U) * 0.85);
