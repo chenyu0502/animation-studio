@@ -2,6 +2,7 @@
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
+import { skirtOf } from './looks.js';
 import { sizeK } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
@@ -315,7 +316,9 @@ function drawPerson(pt, ch, st, drawProp) {
   const [elF, handF] = limb(shF, p.armF, upper, fore, 1);
   const [elB, handB] = limb(shB, p.armB, upper, fore, 1);
   if (sp) return drawSpritePerson(pt, st, drawProp, sp, { S, f, p, tr, hip, neck, R, hipF, hipB, kneeF, footF, kneeB, footB, shF, shB, elF, handF, elB, handB, set: pt.style.spriteSetOf?.(ch) });
-  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = ch.pants, shoe = ch.look?.shoes ?? '#3a2f38', SKIN = ch.look?.skin ?? SKIN0;
+  const SKIN = ch.look?.skin ?? SKIN0, skirt = skirtOf(ch.look);
+  // 穿裙子：腿換成膚色（套裝窄裙的小腿和外套同色，像褲襪，和 3D 一樣）
+  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = skirt ? (skirt.legs ? SKIN : ch.color) : ch.pants, shoe = ch.look?.shoes ?? '#3a2f38';
   const legW = 15 * S, armW = 13 * S;
 
   // 後方四肢
@@ -337,6 +340,15 @@ function drawPerson(pt, ch, st, drawProp) {
   pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), pants, { key: key + 'lF1' });
   pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), pants, { key: key + 'lF2' });
   pt.fill(T(ellipsePts(footF[0] + 8 * S, footF[1] - 4 * S, 19 * S, 10 * S, 0, 16)), shoe, { key: key + 'sF' });
+  if (skirt) {
+    // 裙子：腰到裙長的梯形，下擺依張開的倍數變寬；百褶裙的下擺畫成鋸齒
+    const top = hip[1] - 10 * S, bot = hip[1] + (thigh + shin) * skirt.len * 1.05, w0 = 21 * S * tw, w1 = w0 * (0.5 + skirt.flare * 0.95);
+    const hem = [];
+    const n = skirt.pleats ? 8 : 1;
+    for (let i = 0; i <= n; i++) { const u = i / n; hem.push([hip[0] + w1 - u * 2 * w1, bot + (skirt.pleats && i % 2 ? -5 * S : 0)]); }
+    const col = skirt.color === 'second' ? ch.pants : outfit;
+    pt.fill(T([[hip[0] - w0, top], [hip[0] + w0, top], ...hem]), col, { key: key + 'skirt', role: 'outfit' });
+  }
   // 頭
   const hc = [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86];
   if (peep) drawPeepHead(pt.ctx, peep, tr([neck[0], neck[1] + 2 * S]), R, (p.lean + p.head + (p.rot || 0)) * f, f * Math.sign(p.sx || 1), Math.abs(p.sx ?? 1) * sqX, sq);

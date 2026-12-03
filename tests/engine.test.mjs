@@ -468,3 +468,18 @@ test('角色建立：外觀整理、套到劇本、演員依名字或順序上�
   assert.equal(n.actions.length, 1);
   assert.equal(n.characters[2].kind, 'dog');
 });
+
+test('角色建立：服裝依性別區分，女生的裙裝', async () => {
+  const { normalizeLook, outfitsFor, outfitName, skirtOf, OUTFITS } = await import('../js/engine/looks.js');
+  const f = outfitsFor('female'), m = outfitsFor('male');
+  for (const k of ['dress', 'skirt', 'office']) { assert.ok(f.includes(k), k); assert.ok(!m.includes(k), k); }
+  assert.ok(m.includes('suit') && !f.includes('suit'));
+  assert.notEqual(outfitName('classy', 'female'), outfitName('classy', 'male'));
+  // 切換性別時，另一性別限定的服裝換成對應款式，配色用那套的原色
+  const L = normalizeLook({ gender: 'female', outfit: 'suit', main: '#123456' });
+  assert.equal(L.outfit, 'office');
+  assert.equal(L.main, OUTFITS.office[3][0]);
+  assert.equal(normalizeLook({ gender: 'male', outfit: 'dress' }).outfit, 'casual');
+  assert.ok(skirtOf(normalizeLook({ gender: 'female', outfit: 'classy' })));
+  assert.equal(skirtOf(normalizeLook({ gender: 'male', outfit: 'classy' })), null);
+});

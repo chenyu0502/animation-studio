@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, hairPlan, lookModel } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -270,6 +270,8 @@ export function makeInstance(a) {
     dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
   }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
+  const sk = skirtOf(L);
+  if (sk) addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }
 
@@ -281,7 +283,43 @@ function lookColors(L) {
   for (const n of main) out[n] = [L.main, cloth];
   for (const n of second) out[n] = [L.second, cloth];
   for (const n of accent) out[n] = [L.accent];
+  for (const n of skirtOf(L)?.legs ?? []) out[n] = [L.skin]; // 穿裙子：褲子藏在裙子下面，露出來的部分當成光腿
   return out;
+}
+
+/**
+ * 女生的裙子：Quaternius 的女版衣服和男版一樣，裙子用程式做一圈上窄下寬的筒（百褶裙的下擺一凸一凹），
+ * 腰圍量褲子（或腰帶）的寬度，接在 Hips 骨頭上跟著骨盆動。腿在裙子裡擺動，下擺張開一點才不容易穿出來。
+ */
+function addSkirt(THREE, root, bones, box, spec, color, fabric) {
+  const hips = bones.Hips;
+  if (!hips) return;
+  root.updateMatrixWorld(true);
+  const H = box.max.y - box.min.y, ground = box.min.y;
+  // 腰：褲子或腰帶的上緣與寬度（綁定姿勢）
+  const waist = new THREE.Box3(), v = new THREE.Vector3(), hp = hips.getWorldPosition(new THREE.Vector3());
+  // 手垂在腰的兩側，袖子不算：只量兩腿範圍內的頂點
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || Array.isArray(o.material) || !['Pants', 'Belt', 'Black', 'Clothes', 'Main'].includes(o.material?.name)) return;
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) { o.getVertexPosition(i, v); o.localToWorld(v); if (v.y > ground + H * 0.25 && v.y < ground + H * 0.36 && Math.abs(v.x - hp.x) < H * 0.145) waist.expandByPoint(v); }
+  });
+  const top = ground + H * 0.35, rx = waist.isEmpty() ? H * 0.13 : (waist.max.x - waist.min.x) / 2 + H * 0.01;
+  const rz = waist.isEmpty() ? H * 0.11 : Math.max(rx * 0.8, (waist.max.z - waist.min.z) / 2);
+  const cz = waist.isEmpty() ? hp.z : (waist.max.z + waist.min.z) / 2;
+  const len = (top - ground) * spec.len, n = spec.pleats ? 24 : 16;
+  const geo = new THREE.CylinderGeometry(1, spec.flare, 1, n, 1, true);
+  if (spec.pleats) { // 百褶：下擺的頂點一凸一凹
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { const k = Math.round(Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2 / n)) % 2 ? 0.9 : 1.04; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    geo.computeVertexNormals();
+  }
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: fabric?.[1] ?? 0.85, metalness: fabric?.[2] ?? 0, flatShading: true, side: THREE.DoubleSide });
+  const skirt = new THREE.Mesh(geo, mat);
+  skirt.scale.set(rx, len, rz);
+  skirt.position.set(hp.x, top - len / 2, cz);
+  skirt.castShadow = true; skirt.frustumCulled = false; skirt.name = 'Skirt';
+  root.add(skirt);
+  hips.attach(skirt);
 }
 
 // 原模型的小腿末端是尖的、沒有腳掌：在兩隻 Foot 骨頭上各接一隻鞋子（鞋身＋鞋底），跟著骨頭動。

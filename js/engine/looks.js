@@ -41,11 +41,36 @@ export const OUTFITS = {
   mage: ['魔法袍', 'wizard', 'witch', ['#2b445e', '#1a2a3c', '#916f38'], 'silk'],
   elf: ['精靈', 'elf', 'elf', ['#375e2c', '#223c2a', '#916f38'], 'linen'],
   soldier: ['軍裝', 'soldier_male', 'soldier_female', ['#49563c', '#353d23', '#2b2b2b'], 'cotton'],
+  // 女生限定：Quaternius 的女版衣服和男版一樣，裙子用程式加（engine/three3d.js 的 addSkirt）
+  dress: ['連身洋裝', 'casual_female', 'casual_female', ['#e07aa0', '#e07aa0', '#f6d0de'], 'cotton'],
+  skirt: ['襯衫百褶裙', 'casual2_female', 'casual2_female', ['#f2f0ea', '#2f3a4a', '#a8432c'], 'cotton'],
+  office: ['套裝窄裙', 'suit_female', 'suit_female', ['#2b2b30', '#f2f0ea', '#8d8d96'], 'wool'],
 };
+/** 只有一種性別能選的服裝；另一種性別選到時換成對應的款式 */
+export const OUTFIT_GENDER = { suit: 'male', dress: 'female', skirt: 'female', office: 'female' };
+const OUTFIT_SWAP = { suit: 'office', office: 'suit', dress: 'casual', skirt: 'street' };
+/** 男女名稱不同的服裝 [男, 女] */
+const OUTFIT_NAMES = { classy: ['紳士禮服', '淑女長裙'], kimono: ['和服', '和服長袍'], mage: ['巫師袍', '女巫裝'], suit: ['西裝領帶', '套裝窄裙'] };
+export const outfitName = (k, gender) => OUTFIT_NAMES[k]?.[gender === 'female' ? 1 : 0] ?? OUTFITS[k][0];
+/** 這個性別可以選的服裝 */
+export const outfitsFor = (gender) => Object.keys(OUTFITS).filter((k) => !OUTFIT_GENDER[k] || OUTFIT_GENDER[k] === gender);
+/**
+ * 女生的裙子：len 裙長（腰到地面的比例），flare 下擺張開的倍數，pleats 百褶，color 用主色或輔色，
+ * legs 腿的材質換成膚色（褲子藏在裙子下面，露出來的部分當成光腿）。
+ */
+export const SKIRTS = {
+  dress: { len: 0.55, flare: 1.45, color: 'main', legs: ['Pants'] },
+  skirt: { len: 0.36, flare: 1.55, pleats: true, color: 'second', legs: ['Pants'] },
+  office: { len: 0.55, flare: 1.08, color: 'main' }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
+  classy: { len: 0.93, flare: 1.6, color: 'second' },
+  kimono: { len: 0.95, flare: 1.12, color: 'main' },
+};
+export const skirtOf = (look) => (look?.gender === 'female' ? SKIRTS[look.outfit] ?? null : null);
 /** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
 export const OUTFIT_SLOTS = {
   casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
-  suit: [['Black'], ['Shirt'], ['Details', 'Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],
+  suit: [['Black'], ['Shirt'], ['Details', 'Belt']], office: [['Black'], ['Shirt'], ['Details', 'Belt']],
+  dress: [['Shirt'], [], ['Belt']], skirt: [['Shirt'], [], ['Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],
   chef: [['Clothes'], ['DarkClothes'], ['Band']], doctor: [['Main'], ['Black'], ['Brown']], worker: [['Vest'], ['Pants'], ['Hat']],
   cowboy: [['Jacket'], ['Pants'], ['Scarf']], pirate: [['Clothes'], ['Brown'], ['Red']], ninja: [['Main'], ['Grey'], ['Details']],
   knight: [['Armor'], ['Armor_Dark'], ['Detail', 'Red']], viking: [['Main'], ['Pants'], ['Light']], kimono: [['Clothes'], [], ['Band']],
@@ -75,7 +100,10 @@ export function normalizeLook(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const gender = pick(r.gender, GENDERS, 'male');
   const age = pick(r.age, AGES, 'adult');
-  const outfit = pick(r.outfit, OUTFITS, 'casual');
+  let outfit = pick(r.outfit, OUTFITS, 'casual');
+  // 選了另一種性別限定的服裝（例如切換性別時）：換成對應款式，配色也用那套的原色
+  const swapped = !!OUTFIT_GENDER[outfit] && OUTFIT_GENDER[outfit] !== gender;
+  if (swapped) outfit = OUTFIT_SWAP[outfit];
   const [m, s, a] = OUTFITS[outfit][3];
   const look = {
     gender, age,
@@ -86,8 +114,8 @@ export function normalizeLook(raw = {}) {
     hairColor: hex(r.hairColor, age === 'elder' ? HAIR_TONES.灰白 : HAIR_TONES.深棕),
     eyes: hex(r.eyes, EYE_TONES.黑),
     outfit,
-    fabric: pick(r.fabric, FABRICS, OUTFITS[outfit][4]),
-    main: hex(r.main, m), second: hex(r.second, s), accent: hex(r.accent, a),
+    fabric: pick(swapped ? null : r.fabric, FABRICS, OUTFITS[outfit][4]),
+    main: hex(swapped ? null : r.main, m), second: hex(swapped ? null : r.second, s), accent: hex(swapped ? null : r.accent, a),
     shoes: hex(r.shoes, '#3a2a22'),
   };
   look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
@@ -142,5 +170,5 @@ export function hairPlan(look, model = lookModel(look)) {
 /** 一句話描述（給 AI 的提示詞與角色卡片） */
 export function describeLook(look) {
   const who = { child: ['男孩', '女孩'], teen: ['少年', '少女'], adult: ['男人', '女人'], elder: ['爺爺', '奶奶'] }[look.age][look.gender === 'female' ? 1 : 0];
-  return `${who}，${HAIR_STYLES[look.hair]}，穿${OUTFITS[look.outfit][0]}`;
+  return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}`;
 }

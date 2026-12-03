@@ -2,7 +2,7 @@
 // 外觀資料與規則在 engine/looks.js；3D 預覽用 three3d.js 的同一套模型與換色，和動畫裡看到的一致。
 import {
   AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
-  describeLook, lookModel, normalizeLook,
+  describeLook, lookModel, normalizeLook, outfitName, outfitsFor,
 } from './engine/looks.js';
 import { load3d, makeInstance, three, want } from './engine/three3d.js';
 import { shapeBody } from './engine/hair3d.js';
@@ -53,7 +53,14 @@ export function initCreator({ store, uid, onChange }) {
   const row = (label, ctl) => el('div', { className: 'cc-row' }, [el('span', { className: 'cc-label', textContent: label }), ctl]);
   const fieldset = (title, rows) => el('fieldset', { className: 'cc-group' }, [el('legend', { textContent: title }), ...rows]);
 
-  const outfitSel = el('select', { id: 'ccOutfit' }, Object.entries(OUTFITS).map(([k, o]) => el('option', { value: k, textContent: o[0] })));
+  // 服裝選單依性別列出（男生有西裝領帶，女生有洋裝、百褶裙、套裝窄裙），名稱也依性別換
+  const outfitSel = el('select', { id: 'ccOutfit' });
+  let outfitFor = '';
+  const fillOutfits = (gender) => {
+    if (outfitFor === gender) return;
+    outfitFor = gender;
+    outfitSel.replaceChildren(...outfitsFor(gender).map((k) => el('option', { value: k, textContent: outfitName(k, gender) })));
+  };
   // 換服裝時，配色與材質改成那套衣服的原色（之後再自己改）
   outfitSel.onchange = () => { const o = OUTFITS[outfitSel.value]; set({ outfit: outfitSel.value, main: o[3][0], second: o[3][1], accent: o[3][2], fabric: o[4] }); };
   const fabricSel = el('select', { id: 'ccFabric' }, Object.entries(FABRICS).map(([k, f]) => el('option', { value: k, textContent: f[0] })));
@@ -93,6 +100,7 @@ export function initCreator({ store, uid, onChange }) {
     for (const b of form.querySelectorAll('.seg-opt')) b.setAttribute('aria-checked', String(L[b.dataset.field] === b.dataset.value));
     for (const b of form.querySelectorAll('.swatch')) b.setAttribute('aria-pressed', String(L[b.dataset.field] === b.dataset.value));
     for (const i of form.querySelectorAll('input[type=color]')) i.value = L[i.dataset.field];
+    fillOutfits(L.gender);
     outfitSel.value = L.outfit; fabricSel.value = L.fabric;
     $('ccSummary').textContent = describeLook(L) + `・${FABRICS[L.fabric][0]}`;
     draw();
@@ -201,10 +209,13 @@ export function initCreator({ store, uid, onChange }) {
   $('ccRandom').onclick = () => {
     const r = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
     const rv = (o) => o[r(o)];
-    const outfit = r(OUTFITS), pal = Math.random() < 0.5 ? rv(PALETTES) : OUTFITS[outfit][3];
+    const gender = r(GENDERS), outs = outfitsFor(gender), outfit = outs[Math.floor(Math.random() * outs.length)];
+    const pal = Math.random() < 0.5 ? rv(PALETTES) : OUTFITS[outfit][3];
+    // 髮型：三分頭只抽給男生、單馬尾只抽給女生（手動選不限）
+    const hairs = Object.keys(HAIR_STYLES).filter((h) => h !== (gender === 'female' ? 'buzz' : 'ponytail'));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
-    S.look = normalizeLook({ gender: r(GENDERS), age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: r(HAIR_STYLES), hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3] });
+    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3] });
     sync();
   };
   function reset() {
