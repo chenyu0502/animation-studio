@@ -1,0 +1,121 @@
+// 角色外觀（角色建立頁與劇本共用）：年齡、身高、體格、膚色、髮型髮色、瞳色、服裝款式、材質、配色。
+// 劇本裡的人物可以帶一個 look 物件；normalizeLook 把它整理成固定欄位，applyLook 再換成引擎原本就認得的
+// color（上衣）、pants（下身）、hair、hairColor、voice，所以 2D 畫風不用改太多也看得到效果。
+// 3D 畫風另外讀 look 的 outfit（換模型）、skin、eyes、fabric、accent、shoes（換材質顏色）與 hk、wk（身高、體格）。
+
+/** 年齡：身高倍數（兒童約大人的八成） */
+export const AGES = { child: ['兒童', 0.78], teen: ['少年', 0.9], adult: ['成人', 1], elder: ['長者', 0.96] };
+export const GENDERS = { male: '男', female: '女' };
+export const HEIGHTS = { short: ['嬌小', 0.92], mid: ['中等', 1], tall: ['高挑', 1.08] };
+/** 體格：寬度倍數 */
+export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: ['壯碩', 1.15] };
+export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
+export const HAIR_STYLES = { short: '短髮', long: '長髮', spiky: '刺蝟頭', bun: '包包頭', pigtails: '雙馬尾', bald: '光頭' };
+export const HAIR_TONES = { 黑: '#2b2730', 深棕: '#3a2a24', 棕: '#7a4a2a', 金: '#d9a441', 紅: '#a8432c', 灰白: '#c9c5c0', 粉: '#e99ab8', 藍: '#4a72c4' };
+export const EYE_TONES = { 黑: '#2b2730', 棕: '#6b4428', 琥珀: '#c98a2a', 綠: '#3f8f5a', 藍: '#3b6fd4', 灰: '#8d96a0', 紫: '#8a5cc7', 紅: '#c83a3a' };
+
+/**
+ * 服裝款式 → [名稱, 男版模型, 女版模型, 預設配色 [主色, 輔色, 點綴], 預設材質]
+ * 模型是 Quaternius 的 3D 人物（vendor/quaternius/people/）；2D 畫風只用配色。
+ */
+export const OUTFITS = {
+  casual: ['休閒 T 恤', 'casual_male', 'casual_female', ['#4b5c76', '#4b4138', '#4b392d'], 'cotton'],
+  street: ['街頭風', 'casual2_male', 'casual2_female', ['#5e5876', '#2e324b', '#4b392d'], 'denim'],
+  outdoor: ['戶外背心', 'casual3_male', 'casual3_female', ['#767572', '#4c4f33', '#4b392d'], 'linen'],
+  suit: ['西裝', 'suit_male', 'suit_female', ['#181818', '#cccccc', '#494949'], 'wool'],
+  classy: ['紳士淑女', 'oldclassy_male', 'oldclassy_female', ['#d0d0d0', '#7d7c5e', '#8e5c39'], 'wool'],
+  chef: ['廚師服', 'chef_male', 'chef_female', ['#c4c4c4', '#9b9b9b', '#84382c'], 'cotton'],
+  doctor: ['醫師袍', 'doctor_male_young', 'doctor_female_young', ['#aeaeae', '#47806e', '#1f3436'], 'cotton'],
+  worker: ['工作服', 'worker_male', 'worker_female', ['#78553b', '#405970', '#a29842'], 'denim'],
+  cowboy: ['牛仔', 'cowboy_male', 'cowboy_female', ['#824925', '#40261c', '#821e1a'], 'leather'],
+  pirate: ['海盜', 'pirate_male', 'pirate_female', ['#242b3d', '#593f2d', '#84382c'], 'leather'],
+  ninja: ['忍者', 'ninja_male', 'ninja_female', ['#1d1d1d', '#4c4c4c', '#461f44'], 'cotton'],
+  knight: ['騎士盔甲', 'knight_golden_male', 'knight_golden_female', ['#8a7b33', '#2a2a2a', '#5b222e'], 'metal'],
+  viking: ['維京', 'viking_male', 'viking_female', ['#46322d', '#30241f', '#c0aa90'], 'leather'],
+  kimono: ['和服', 'kimono_male', 'kimono_female', ['#c4c4c4', '#c4c4c4', '#84382c'], 'silk'],
+  mage: ['魔法袍', 'wizard', 'witch', ['#2b445e', '#1a2a3c', '#916f38'], 'silk'],
+  elf: ['精靈', 'elf', 'elf', ['#375e2c', '#223c2a', '#916f38'], 'linen'],
+  soldier: ['軍裝', 'soldier_male', 'soldier_female', ['#49563c', '#353d23', '#2b2b2b'], 'cotton'],
+};
+/** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
+export const OUTFIT_SLOTS = {
+  casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
+  suit: [['Black'], ['Shirt'], ['Details', 'Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],
+  chef: [['Clothes'], ['DarkClothes'], ['Band']], doctor: [['Main'], ['Black'], ['Brown']], worker: [['Vest'], ['Pants'], ['Hat']],
+  cowboy: [['Jacket'], ['Pants'], ['Scarf']], pirate: [['Clothes'], ['Brown'], ['Red']], ninja: [['Main'], ['Grey'], ['Details']],
+  knight: [['Armor'], ['Armor_Dark'], ['Detail', 'Red']], viking: [['Main'], ['Pants'], ['Light']], kimono: [['Clothes'], [], ['Band']],
+  mage: [['Clothes'], ['Hat'], ['Gold']], elf: [['Clothes'], ['Hat'], ['Gold']], soldier: [['Main'], ['DarkGreen'], ['Black']],
+};
+/** 衣服材質 → 3D 的粗糙度與金屬感 */
+export const FABRICS = {
+  cotton: ['棉質', 0.85, 0], denim: ['丹寧', 0.95, 0], linen: ['亞麻', 0.9, 0], wool: ['羊毛呢', 0.8, 0], knit: ['針織', 1, 0],
+  leather: ['皮革', 0.42, 0.05], silk: ['絲綢', 0.25, 0.08], metal: ['金屬', 0.32, 0.75],
+};
+/** 配色偏好：一鍵套用 [主色, 輔色, 點綴, 鞋子] */
+export const PALETTES = {
+  大地色: ['#a0785a', '#5b4636', '#d9c3a0', '#3a2a22'],
+  海洋藍: ['#3b6fd4', '#273c75', '#9ad0ec', '#f2f0ea'],
+  森林綠: ['#4f7a4a', '#3a3a2a', '#c9a45a', '#5b4636'],
+  莓果粉: ['#e07aa0', '#5a3a5e', '#f6d0de', '#f2f0ea'],
+  黑白極簡: ['#2b2b30', '#f2f0ea', '#8d8d96', '#2b2b30'],
+  復古紅: ['#a8432c', '#2f3a4a', '#e8c070', '#3a2a22'],
+  糖果色: ['#f2c230', '#2fb3a6', '#f08bb0', '#8a5cc7'],
+};
+
+const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : d);
+const pick = (v, table, d) => (Object.hasOwn(table, v) ? v : d);
+const LONG = ['long', 'bun', 'pigtails'];
+
+/** 整理成固定欄位（缺的補預設值）；給角色建立頁、劇本、AI 回來的資料共用 */
+export function normalizeLook(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const gender = pick(r.gender, GENDERS, 'male');
+  const age = pick(r.age, AGES, 'adult');
+  const outfit = pick(r.outfit, OUTFITS, 'casual');
+  const [m, s, a] = OUTFITS[outfit][3];
+  const look = {
+    gender, age,
+    height: pick(r.height, HEIGHTS, 'mid'),
+    build: pick(r.build, BUILDS, 'regular'),
+    skin: hex(r.skin, SKIN_TONES.自然),
+    hair: pick(r.hair, HAIR_STYLES, gender === 'female' ? 'long' : 'short'),
+    hairColor: hex(r.hairColor, age === 'elder' ? HAIR_TONES.灰白 : HAIR_TONES.深棕),
+    eyes: hex(r.eyes, EYE_TONES.黑),
+    outfit,
+    fabric: pick(r.fabric, FABRICS, OUTFITS[outfit][4]),
+    main: hex(r.main, m), second: hex(r.second, s), accent: hex(r.accent, a),
+    shoes: hex(r.shoes, '#3a2a22'),
+  };
+  look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
+  look.wk = BUILDS[look.build][1];
+  return look;
+}
+
+/** 配音：依性別與年齡 */
+export function voiceOf(look) {
+  const f = look.gender === 'female';
+  if (look.age === 'elder') return f ? 'old-woman' : 'old-man';
+  if (look.age === 'adult') return f ? 'woman' : 'man';
+  return f ? 'girl' : 'boy';
+}
+
+/** 外觀套到劇本的人物上（引擎原本的欄位也一併換掉，2D 畫風才看得到） */
+export function applyLook(ch, raw) {
+  const look = normalizeLook(raw);
+  Object.assign(ch, { kind: 'person', look, color: look.main, pants: look.second, hair: look.hair, hairColor: look.hairColor, size: 'normal', voice: voiceOf(look) });
+  delete ch.species; delete ch.critter; delete ch.breed;
+  return ch;
+}
+
+/** 3D 模型：長髮系用女版、短髮系用男版（魔法袍依性別分巫師與女巫） */
+export function lookModel(look) {
+  const o = OUTFITS[look.outfit] ?? OUTFITS.casual;
+  const female = look.outfit === 'mage' ? look.gender === 'female' : LONG.includes(look.hair);
+  return female ? o[2] : o[1];
+}
+
+/** 一句話描述（給 AI 的提示詞與角色卡片） */
+export function describeLook(look) {
+  const who = { child: ['男孩', '女孩'], teen: ['少年', '少女'], adult: ['男人', '女人'], elder: ['爺爺', '奶奶'] }[look.age][look.gender === 'female' ? 1 : 0];
+  return `${who}，${HAIR_STYLES[look.hair]}，穿${OUTFITS[look.outfit][0]}`;
+}

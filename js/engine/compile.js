@@ -1,6 +1,6 @@
 // 把劇本整理成「任何時間點都查得到狀態」的時間軸：角色位置與動作、道具在誰手上或飛在空中、
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
-import { ACTIONS, SIZES } from './script.js';
+import { ACTIONS, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
@@ -21,7 +21,7 @@ const MIN_X = 90, MAX_X = 1830;
  * 站位都用它算，角色才不會疊成一團。
  */
 export function halfWidth(ch) {
-  const s = (SIZES[ch.size] ?? 1) * CHAR_SCALE;
+  const s = sizeK(ch) * CHAR_SCALE;
   if (ch.kind === 'person') return 52 * s;
   if (ch.critter) return Math.max(40, CRITTERS[ch.critter].h * 0.55) * ANIMAL_SCALE * s;
   return (ch.kind === 'cat' ? 98 : 105) * ANIMAL_SCALE * s;

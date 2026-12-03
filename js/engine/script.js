@@ -6,6 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
+import { applyLook } from './looks.js';
 
 /** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
 /** 名稱比對到的長度：完全相同最高，其次是包含的最長別名 */
@@ -54,6 +55,8 @@ export const WEATHERS = { none: '無', snow: '下雪', rain: '下雨', leaves: '
 export const MOODS = { happy: '歡樂', playful: '俏皮', epic: '熱血', calm: '溫馨', tense: '緊張', sad: '感傷' };
 export const KINDS = { person: '人', cat: '貓', dog: '狗' };
 export const SIZES = { small: 0.78, normal: 1, big: 1.18 };
+/** 角色的身高倍數：大小（small／normal／big）乘上角色建立設定的年齡與身高 */
+export const sizeK = (ch) => (SIZES[ch.size] ?? 1) * (ch.look?.hk ?? 1);
 export const HAIRS = ['short', 'long', 'spiky', 'bun', 'pigtails', 'bald'];
 
 /** 動作：名稱 → [說明, 預設秒數, 是否移動位置] */
@@ -236,6 +239,8 @@ export function normalizeScript(raw) {
     // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
     const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species || me.critter ? ['cat', 'dog'].includes(v) : v === me.kind;
     me.voice = VOICES[v] && okVoice ? v : guessVoice(me);
+    // 角色建立的外觀（演員班底）：覆蓋種類、配色、髮型、配音
+    if (c?.look && typeof c.look === 'object') { applyLook(me, c.look); if (c?.castId) me.castId = str(c.castId, 40); }
   });
   if (!chars.length) {
     notes.push('劇本沒有角色，加入一個小朋友');

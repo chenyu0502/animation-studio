@@ -69,7 +69,7 @@ export function defaultFace(pt, x, y, s, f, expr, mouth, o = {}) {
     else if (expr === 'dizzy') { line([[cx - 6 * s, -6 * s], [cx + 6 * s, 6 * s]], 3.5 * s); line([[cx + 6 * s, -6 * s], [cx - 6 * s, 6 * s]], 3.5 * s); }
     else {
       const ry = (expr === 'wow' || expr === 'scared' ? 11 : expr === 'sly' || expr === 'focus' ? 6 : 9) * s;
-      pt.fill(ellipsePts(cx, 0, (expr === 'wow' ? 8 : 6.5) * s, ry, 0, 16), ink, { key: o.key + 'eye' + i, outline: false, flat: true });
+      pt.fill(ellipsePts(cx, 0, (expr === 'wow' ? 8 : 6.5) * s, ry, 0, 16), o.eye ?? ink, { key: o.key + 'eye' + i, outline: false, flat: true });
       pt.fill(circlePts(cx + 2.2 * s * f, -ry * 0.4, 2.4 * s, 8), '#ffffff', { key: o.key + 'hi' + i, outline: false, flat: true });
     }
     // 眉毛

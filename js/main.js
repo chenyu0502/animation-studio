@@ -18,6 +18,7 @@ import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
 import { onModelLoaded } from './engine/three3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
+import { castPrompt, castScript, initCreator } from './creator.js';
 
 const STYLES = [cozy, pixel, sketch, illustrated, anim3d, cinema3d];
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
@@ -308,9 +309,10 @@ $('generate').onclick = async () => {
   msg('genMsg', '', '');
   screenMsg('<span class="spin"></span>正在寫劇本…（約 10～30 秒）');
   try {
-    const res = await state.bridge.writeScript(prompt, { duration: Number($('dur').value), geminiKey: readKey(state.uid) });
+    const members = [...state.castSel].map((id) => state.cast.find((c) => c.id === id)).filter(Boolean);
+    const res = await state.bridge.writeScript(prompt + castPrompt(members), { duration: Number($('dur').value), geminiKey: readKey(state.uid) });
     if (!res.available) { msg('genMsg', res.reason ?? '生成失敗，請再試一次。', 'error'); return; }
-    load(res.script, { prompt });
+    load(castScript(res.script, members), { prompt });
     if (res.note) $('notes').prepend(Object.assign(document.createElement('li'), { textContent: res.note }));
     msg('genMsg', `完成！用的模型：${res.model ?? 'Gemini'}`, 'ok');
     voiceUp(); // 劇本好了接著配音（不等它，畫面先播）
@@ -369,6 +371,34 @@ buildStylePicker();
 load(SAMPLES[0].script, { prompt: SAMPLES[0].prompt, save: false });
 requestAnimationFrame(tick);
 renderWorks(); syncKey();
+
+// ---------------------------------------------------------------- 角色建立與演員班底
+state.cast = []; state.castSel = new Set();
+const creator = initCreator({ store, uid: () => state.uid, onChange: (cast) => { state.cast = cast; renderCastPick(); } });
+function renderCastPick() {
+  for (const id of [...state.castSel]) if (!state.cast.some((c) => c.id === id)) state.castSel.delete(id);
+  $('castPick').hidden = !state.cast.length;
+  $('castChips').replaceChildren(...state.cast.map((c) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: c.name });
+    b.setAttribute('aria-pressed', String(state.castSel.has(c.id)));
+    b.onclick = () => {
+      if (state.castSel.has(c.id)) state.castSel.delete(c.id);
+      else if (state.castSel.size < 5) state.castSel.add(c.id);
+      renderCastPick();
+    };
+    return b;
+  }));
+}
+/** 頁面切換：#cast 是角色建立 */
+function route() {
+  const cast = location.hash === '#cast';
+  $('studioView').hidden = cast; $('castView').hidden = !cast;
+  $('tabStudio').toggleAttribute('aria-current', !cast); $('tabCast').toggleAttribute('aria-current', cast);
+  (cast ? $('tabCast') : $('tabStudio')).setAttribute('aria-current', 'page');
+  if (cast) { state.playing = false; syncPlay(); creator.show(); }
+}
+window.addEventListener('hashchange', route);
+route();
 // 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
 Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
@@ -399,5 +429,5 @@ createPostFx(view).then((fx) => {
 waitForBridge(8000).then((b) => {
   if (!b) return;
   state.bridge = b; state.uid = b.uid ?? 'local';
-  renderWorks(); syncKey();
+  renderWorks(); syncKey(); creator.refresh();
 });

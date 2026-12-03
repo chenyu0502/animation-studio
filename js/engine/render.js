@@ -1,7 +1,7 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
 import { critterLift } from './critters.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
-import { SIZES } from './script.js';
+import { sizeK } from './script.js';
 import { charState, flying, groundProps } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
@@ -21,7 +21,7 @@ export function cameraAt(model, t) {
   let cx = W / 2, cy = H / 2, z = ZOOM[shot.shot] * push;
   if (shot.on && model.byId[shot.on]) {
     const ch = model.byId[shot.on];
-    const S = (SIZES[ch.size] ?? 1) * CHAR_SCALE;
+    const S = sizeK(ch) * CHAR_SCALE;
     const tall = (ch.kind === 'person' ? 270 : 125 * ANIMAL_SCALE) * S;
     /** 某個時間點鏡頭想對準的位置：身體位置，加上跌倒、躺下時頭偏離身體的補位 */
     const aim = (tt) => {
@@ -98,7 +98,7 @@ export function renderFrame(ctx, model, style, tReal) {
   // 角色（影子先畫）
   const anchors = {};
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
-  for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * (SIZES[ch.size] ?? 1), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
+  for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;
   const owns = (ch) => !!style.ownsCharacter?.(ch, cast);

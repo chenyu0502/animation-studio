@@ -13,9 +13,13 @@
     <a class="back" href="/">← Claude Flow</a>
     <h1>動畫製作</h1>
     <span class="tag">第一期</span>
+    <nav class="tabs" aria-label="頁面">
+      <a href="#" class="tab" id="tabStudio" aria-current="page">動畫製作</a>
+      <a href="#cast" class="tab" id="tabCast">角色建立</a>
+    </nav>
   </header>
 
-  <main class="layout">
+  <main class="layout" id="studioView">
     <section class="stage" aria-label="預覽">
       <div class="screen">
         <canvas id="view" width="1920" height="1080" aria-label="動畫預覽"></canvas>
@@ -68,6 +72,10 @@
           </label>
           <button class="btn primary grow" id="generate" type="button">生成動畫</button>
         </div>
+        <div class="cast-pick" id="castPick" hidden>
+          <span class="muted small">讓演員班底上場（最多 5 位）：</span>
+          <div id="castChips" class="chips"></div>
+        </div>
         <p class="alert" id="genMsg" hidden></p>
         <div class="samples">
           <span class="muted small">沒有點子？試試範例：</span>
@@ -114,6 +122,48 @@
         <ul class="works" id="works"></ul>
       </div>
       <p class="muted small">素材來源：動態表情 <a href="https://googlefonts.github.io/noto-emoji-animation/" target="_blank" rel="noopener">Noto Emoji Animation</a>（Google，CC BY 4.0）；其他美術、音效與 3D 模型的出處見專案 README。</p>
+    </aside>
+  </main>
+
+  <main class="layout creator" id="castView" hidden>
+    <section class="stage" aria-label="角色預覽">
+      <div class="card cc-stage">
+        <div class="cc-preview">
+          <canvas id="ccPreview" aria-label="3D 角色預覽（可以拖曳旋轉）"></canvas>
+          <canvas id="ccPreview2d" width="1920" height="1080" aria-label="2D 角色預覽" hidden></canvas>
+          <div class="cc-loading" id="ccLoading">正在載入 3D 模型…</div>
+        </div>
+        <div class="row cc-bar">
+          <div class="seg" id="ccView" role="radiogroup" aria-label="預覽方式">
+            <button type="button" class="seg-opt" data-value="3d" role="radio" aria-checked="true">3D</button>
+            <button type="button" class="seg-opt" data-value="2d" role="radio" aria-checked="false">2D</button>
+          </div>
+          <div class="chips" id="ccClips">
+            <button type="button" class="chip" data-clip="Idle" aria-pressed="true">待機</button>
+            <button type="button" class="chip" data-clip="Walk">走路</button>
+            <button type="button" class="chip" data-clip="Run">跑步</button>
+            <button type="button" class="chip" data-clip="Victory">歡呼</button>
+            <button type="button" class="chip" data-clip="Jump">跳躍</button>
+          </div>
+        </div>
+        <p class="muted small" id="ccSummary"></p>
+        <p class="muted small">3D 預覽可以拖曳旋轉。2D 畫風會套用膚色、髮型、髮色、瞳色、配色、鞋色與身高體型；服裝款式與材質只在 3D 畫風看得出來。</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>演員班底</h2><span class="muted small" id="ccCount"></span></div>
+        <ul class="works cc-list" id="ccList"></ul>
+        <p class="muted small">存在這台電腦的瀏覽器。生成動畫時，在故事欄下方選要上場的演員。</p>
+      </div>
+    </section>
+    <aside class="panel">
+      <div class="card">
+        <div class="card-head"><h2>建立角色</h2>
+          <div class="btns"><button class="btn ghost small" id="ccRandom" type="button">隨機</button><button class="btn ghost small" id="ccNew" type="button">新角色</button></div></div>
+        <label class="field">角色名字 <input id="ccName" maxlength="12" placeholder="例如：小明、阿嬤、船長"></label>
+        <div id="ccForm"></div>
+        <div class="row"><button class="btn primary grow" id="ccSave" type="button">儲存角色</button></div>
+        <p class="alert" id="ccMsg" hidden></p>
+      </div>
     </aside>
   </main>
 

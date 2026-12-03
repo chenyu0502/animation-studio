@@ -439,3 +439,31 @@ test('3D 電影風：19 種換頭動物與 26 種全身動物都有對應的 3D 
   assert.equal(beastOf(ch('綿羊')), 'sheep');
   assert.equal(beastOf(ch('山羊')), 'goat');
 });
+
+test('角色建立：外觀整理、套到劇本、演員依名字或順序上場', async () => {
+  const { normalizeLook, OUTFITS, OUTFIT_SLOTS, lookModel } = await import('../js/engine/looks.js');
+  const { castScript } = await import('../js/creator.js');
+  const L = normalizeLook({ gender: 'female', age: 'child', height: 'tall', build: 'sturdy', hair: 'pigtails', eyes: '#3F8F5A', outfit: 'nope', main: 'red' });
+  assert.equal(L.outfit, 'casual');
+  assert.equal(L.eyes, '#3f8f5a');
+  assert.equal(L.main, OUTFITS.casual[3][0]); // 不合法的顏色改回預設
+  assert.equal(L.hk, +(0.78 * 1.08).toFixed(3));
+  assert.equal(lookModel(L), 'casual_female');
+  assert.equal(lookModel({ ...L, hair: 'short' }), 'casual_male');
+  for (const k of Object.keys(OUTFITS)) assert.ok(OUTFIT_SLOTS[k], k);
+  // 劇本帶 look：種類、配色、配音都跟著外觀
+  const { script } = normalizeScript({ characters: [{ id: 'a', name: '小美', kind: 'cat', look: L }, { id: 'b', name: '路人' }], actions: [] });
+  const a = script.characters[0];
+  assert.equal(a.kind, 'person'); assert.equal(a.voice, 'girl'); assert.equal(a.hair, 'pigtails'); assert.equal(a.look.skin, L.skin);
+  assert.equal(script.characters[1].look, undefined);
+  compile(script);
+  // 演員：名字對得上就套用；對不上的依序頂替人物，動作裡用舊名字的也一起換
+  const cast = [{ id: 'c1', name: '阿勇', look: normalizeLook({}) }, { id: 'c2', name: '小美', look: L }];
+  const raw = { characters: [{ id: 'x', name: '小美' }, { id: 'y', name: '男孩', kind: 'person' }, { id: 'z', name: '狗狗', kind: 'dog' }], actions: [{ t: 1, who: '男孩', do: 'talk', text: '我是男孩' }] };
+  castScript(raw, cast);
+  assert.deepEqual(raw.characters.map((c) => c.name), ['小美', '阿勇', '狗狗']);
+  assert.equal(raw.actions[0].who, '阿勇'); assert.equal(raw.actions[0].text, '我是阿勇');
+  const n = normalizeScript(raw).script;
+  assert.equal(n.actions.length, 1);
+  assert.equal(n.characters[2].kind, 'dog');
+});

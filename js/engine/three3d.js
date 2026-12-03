@@ -3,7 +3,8 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
-import { SIZES } from './script.js';
+import { sizeK } from './script.js';
+import { FABRICS, OUTFIT_SLOTS, lookModel } from './looks.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 
@@ -31,6 +32,7 @@ const CASUAL = { m: ['casual_male', 'casual2_male', 'casual3_male'], f: ['casual
 const ELDER = { m: ['oldclassy_male', 'doctor_male_old'], f: ['oldclassy_female', 'doctor_female_old'] };
 
 function personChoices(ch) {
+  if (ch.look) return [lookModel(ch.look)]; // 角色建立的演員：照設定的服裝與髮型
   const f = FEMALE.includes(ch.voice), old = OLD.includes(ch.voice);
   const role = ROLES.find(([re]) => re.test(ch.name ?? ''));
   if (role) {
@@ -69,7 +71,7 @@ function animalChoices(ch, standIn) {
 const casting = new Map();
 /** standIn：3D 電影風用。貓沒有現成模型，標成 cat，由 engine/cinema/cat3d.js 用程式組一隻 3D 貓 */
 export function assign(cast, standIn = false) {
-  const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}`).join('|');
+  const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look ? JSON.stringify(c.look) : ''}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const out = new Map(), used = new Map();
   let n = 0;
@@ -79,7 +81,7 @@ export function assign(cast, standIn = false) {
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
     if (pick === 'cat') { out.set(ch.id, { cat: true, animal: true, model: 'cat', fur: ch.color ?? '#f0a040', order: out.size + 1 }); continue; }
-    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0 });
+    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: ch.look ?? null, lookKey: ch.look ? JSON.stringify(ch.look) : '' });
   }
   casting.set(sig, out);
   return out;
@@ -221,7 +223,7 @@ function setup(w, h) {
 }
 
 function instance(ch, a) {
-  const key = ch.id + '|' + a.file;
+  const key = ch.id + '|' + a.file + (a.lookKey ?? '');
   if (pool.has(key)) return pool.get(key);
   const inst = makeInstance(a);
   scene.add(inst.root);
@@ -242,29 +244,44 @@ export function makeInstance(a) {
   for (const [name, clip] of Object.entries(M.clips)) { const ac = mixer.clipAction(clip); ac.play(); ac.enabled = false; actions[name] = ac; }
   const bones = {};
   // 原檔的皮膚是深灰色（預留給貼圖），換成膚色；每個人依出場順序略有深淺。哥布林、殭屍本來就是綠色，不換
-  const skin = new THREE.Color(SKINS[(a.order ?? 0) % SKINS.length]);
+  const L = a.look, skin = new THREE.Color(L?.skin ?? SKINS[(a.order ?? 0) % SKINS.length]);
+  const recolor = L ? lookColors(L) : null;
   root.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
+    // 光頭：藏起頭髮
+    if (L?.hair === 'bald' && mats.some((mt) => mt?.name === 'Hair')) { o.visible = false; return; }
     const fixed = mats.map((mt) => {
+      if (recolor?.[mt?.name]) { const c = mt.clone(); const [col, cloth] = recolor[mt.name]; c.color.set(col); if (cloth) { c.roughness = cloth[1]; c.metalness = cloth[2]; } return c; }
       if (mt?.name !== 'Skin' || mt.color.r > 0.03 || mt.color.g > 0.03) return mt;
       const c = mt.clone(); c.color.copy(skin); return c;
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
-  if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0);
+  if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   return { root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
+}
+
+/** 角色建立的外觀 → 材質名稱：[顏色, 衣服材質]（模型的皮膚、頭髮、眼睛、主色、輔色、點綴） */
+function lookColors(L) {
+  const out = { Skin: [L.skin], Hair: [L.hairColor], Face: [L.eyes] };
+  const cloth = FABRICS[L.fabric];
+  const [main, second, accent] = OUTFIT_SLOTS[L.outfit] ?? [[], [], []];
+  for (const n of main) out[n] = [L.main, cloth];
+  for (const n of second) out[n] = [L.second, cloth];
+  for (const n of accent) out[n] = [L.accent];
+  return out;
 }
 
 // 原模型的小腿末端是尖的、沒有腳掌：在兩隻 Foot 骨頭上各接一隻鞋子（鞋身＋鞋底），跟著骨頭動。
 // 依出場順序換鞋色；穿長袍、盔甲的模型也一樣接（從衣服下襬露出鞋尖）。
 const SHOES = [['#3a2a22', '#e9e2d6'], ['#2b2b30', '#d8d8d8'], ['#f2f0ea', '#b9b4ab'], ['#8a3b2e', '#efe6d8'], ['#2f4a6b', '#f2f0ea']];
-function addFeet(THREE, root, bones, box, order) {
+function addFeet(THREE, root, bones, box, order, shoeColor) {
   root.updateMatrixWorld(true);
   const H = box.max.y - box.min.y, ground = box.min.y;
-  const [top, sole] = SHOES[order % SHOES.length];
+  const [top, sole] = shoeColor ? [shoeColor, '#ece6dc'] : SHOES[order % SHOES.length];
   const mTop = new THREE.MeshStandardMaterial({ color: top, roughness: 0.75, flatShading: true });
   const mSole = new THREE.MeshStandardMaterial({ color: sole, roughness: 0.9, flatShading: true });
   const L = H * 0.13, Wd = H * 0.075, Ht = H * 0.05;
@@ -352,7 +369,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
   const roles = assign(cast ?? states.map((s) => s.ch));
   const list = states.map((s) => ({ ...s, a: roles.get(s.ch.id) })).filter((s) => s.a && lib.models[s.a.file]);
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => (a.animal ? ANIMALS[a.model].h : 200) * (SIZES[ch.size] ?? 1) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => (a.animal ? ANIMALS[a.model].h : 200) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多
@@ -376,14 +393,14 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
   for (const s of list) {
     const { ch, st, a } = s;
     const inst = instance(ch, a);
-    const S = (SIZES[ch.size] ?? 1) * CHAR_SCALE;
+    const S = sizeK(ch) * CHAR_SCALE;
     const height = heightOf(s);
     const k = height * inst.unit;
     applyPose(inst, st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
-    inst.root.scale.setScalar(k);
+    inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
     inst.root.position.set(st.x, -(GROUND - (ch.swimY ?? 0) * S), 0);
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);

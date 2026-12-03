@@ -2,14 +2,14 @@
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
-import { SIZES } from './script.js';
+import { sizeK } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
 import { CRITTERS, critterArt } from './critters.js';
 import { PEEP } from './peeps.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
-const SKIN = '#ffd9bf';
+const SKIN0 = '#ffd9bf';
 
 // ======================================================================
 //  姿勢
@@ -209,7 +209,7 @@ function drawCritter(pt, ch, st, drawProp) {
   // 畫風可以換一套動物圖，沒有時用平面版
   const img = pt.style?.critterArt?.(ch.critter, f * flip) ?? critterArt(ch.critter, f * flip);
   if (!C || !img) return null;
-  const S = (SIZES[ch.size] ?? 1) * ANIMAL_SCALE * CHAR_SCALE;
+  const S = sizeK(ch) * ANIMAL_SCALE * CHAR_SCALE;
   const H0 = C.h * S, W0 = H0 * img.width / img.height;
   // 走路（amp 0.4）也要看得出跳動，所以幅度不要和跑步差太多
   const ph = p.ph ?? 0, a0 = Math.min(1, (p.amp ?? 0) / 0.85), amp = a0 > 0.01 ? 0.6 + 0.4 * a0 : 0, s = Math.sin;
@@ -273,7 +273,7 @@ function drawCritter(pt, ch, st, drawProp) {
 }
 
 function drawPerson(pt, ch, st, drawProp) {
-  const S = (SIZES[ch.size] ?? 1) * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id;
+  const S = sizeK(ch) * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id;
   // 插畫角色風：畫風提供素材時，用 Kenney 零件畫（腿比程式畫的人短，照素材的比例）
   const sp = pt.style.spriteFor?.(ch) ?? null;
   // 素材 1px = 1.3 個骨架單位（KS），骨架長度改成 Kenney 站立姿勢量出來的比例
@@ -291,7 +291,7 @@ function drawPerson(pt, ch, st, drawProp) {
   // 擠壓伸展：以腳底為基準垂直縮放，水平反向補償，體積看起來不變
   const sq = p.sq ?? 1, sqX = 1 / Math.sqrt(sq);
   const tr = ([x, y]) => {
-    let lx = (x - X) * f * p.sx * sqX, ly = GROUND - (GROUND - y) * sq;
+    let lx = (x - X) * f * p.sx * sqX * (ch.look?.wk ?? 1), ly = GROUND - (GROUND - y) * sq;
     if (p.rot) {
       const c = Math.cos(p.rot * f), s = Math.sin(p.rot * f), dx = lx, dy = ly - pivot[1];
       lx = dx * c - dy * s; ly = pivot[1] + dx * s + dy * c;
@@ -315,7 +315,7 @@ function drawPerson(pt, ch, st, drawProp) {
   const [elF, handF] = limb(shF, p.armF, upper, fore, 1);
   const [elB, handB] = limb(shB, p.armB, upper, fore, 1);
   if (sp) return drawSpritePerson(pt, st, drawProp, sp, { S, f, p, tr, hip, neck, R, hipF, hipB, kneeF, footF, kneeB, footB, shF, shB, elF, handF, elB, handB, set: pt.style.spriteSetOf?.(ch) });
-  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = ch.pants, shoe = '#3a2f38';
+  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = ch.pants, shoe = ch.look?.shoes ?? '#3a2f38', SKIN = ch.look?.skin ?? SKIN0;
   const legW = 15 * S, armW = 13 * S;
 
   // 後方四肢
@@ -342,7 +342,7 @@ function drawPerson(pt, ch, st, drawProp) {
     drawHair(pt, ch, T, hc, R, p, 'back');
     pt.fill(T(circlePts(hc[0], hc[1], R, 40)), SKIN, { key: key + 'head', role: 'skin' });
     const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]);
-    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f });
+    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f, eye: ch.look?.eyes });
     drawHair(pt, ch, T, hc, R, p, 'front');
   }
   // 前方手臂與手上的東西
@@ -447,7 +447,7 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
 }
 
 function drawAnimal(pt, ch, st, drawProp) {
-  const S = (SIZES[ch.size] ?? 1) * ANIMAL_SCALE * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id, X = st.x;
+  const S = sizeK(ch) * ANIMAL_SCALE * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id, X = st.x;
   const isCat = ch.kind === 'cat';
   const legH = (isCat ? 40 : 46) * S, bodyRx = (isCat ? 66 : 72) * S, bodyRy = (isCat ? 34 : 38) * S;
   const lie = p.lie, sit = p.sit;
@@ -531,4 +531,4 @@ function drawAnimal(pt, ch, st, drawProp) {
   return { head, hand: mouth, top: head[1] - HR * 1.3, scale: S, mouth };
 }
 
-export { SKIN };
+export { SKIN0 as SKIN };

@@ -3,7 +3,7 @@
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp } from '../core.js';
-import { SIZES } from '../script.js';
+import { SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration } from '../things.js';
@@ -101,7 +101,7 @@ function buildStage(model, key) {
 }
 
 // ---------------------------------------------------------------- 角色
-const sizeOf = (ch) => SIZES[ch.size] ?? 1;
+const sizeOf = (ch) => sizeK(ch);
 /** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
 const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
 /** 3D 模型的身高（公尺） */
@@ -112,7 +112,7 @@ const CAT_H = 0.62;
 const heightM = (ch, a) => a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
 
 function actor3d(ch, a) {
-  const k = ch.id + '|' + a.file;
+  const k = ch.id + '|' + a.file + (a.lookKey ?? '');
   let inst = stage.actors.get(k);
   if (!inst) {
     inst = makeInstance(a);
@@ -254,7 +254,7 @@ export function renderCinema(ctx, model, style, tReal) {
       const hm = heightM(ch, a);
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
-      inst.root.scale.setScalar(hm * inst.unit);
+      inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y, Z);
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);
