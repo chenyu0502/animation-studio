@@ -67,7 +67,7 @@ function animalChoices(ch, standIn) {
 
 /** 整個卡司一起分配模型：同一個候選清單裡依出場順序輪流，避免兩個人長得一樣。結果依卡司記住 */
 const casting = new Map();
-/** standIn：3D 電影風用。沒有貓的模型，用縮小、換毛色的狐狸代替（全 3D 的世界裡，2D 的貓太突兀） */
+/** standIn：3D 電影風用。貓沒有現成模型，標成 cat，由 engine/cinema/cat3d.js 用程式組一隻 3D 貓 */
 export function assign(cast, standIn = false) {
   const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
@@ -78,7 +78,7 @@ export function assign(cast, standIn = false) {
     if (!list.length) continue;
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
-    if (pick === 'cat') { out.set(ch.id, { file: 'animals/fox', animal: true, model: 'fox', scale: 0.72, fur: ch.color ?? '#f0a040', order: 0 }); continue; }
+    if (pick === 'cat') { out.set(ch.id, { cat: true, animal: true, model: 'cat', fur: ch.color ?? '#f0a040', order: out.size + 1 }); continue; }
     out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0 });
   }
   casting.set(sig, out);
@@ -243,15 +243,12 @@ export function makeInstance(a) {
   const bones = {};
   // 原檔的皮膚是深灰色（預留給貼圖），換成膚色；每個人依出場順序略有深淺。哥布林、殭屍本來就是綠色，不換
   const skin = new THREE.Color(SKINS[(a.order ?? 0) % SKINS.length]);
-  // 代替貓的狐狸：毛色換成劇本寫的顏色（貼圖顏色是線性空間，稍微調暗才不會太亮）
-  const fur = a.fur ? new THREE.Color(a.fur).multiplyScalar(0.8) : null;
   root.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.frustumCulled = false;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const fixed = mats.map((mt) => {
-      if (fur && mt?.name === 'Main') { const c = mt.clone(); c.color.copy(fur); return c; }
       if (mt?.name !== 'Skin' || mt.color.r > 0.03 || mt.color.g > 0.03) return mt;
       const c = mt.clone(); c.color.copy(skin); return c;
     });

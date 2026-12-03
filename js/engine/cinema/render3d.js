@@ -10,6 +10,7 @@ import { drawEffect, drawProp, fxDuration } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, poseYaw, three, want } from '../three3d.js';
 import { buildWorld } from './world.js';
+import { makeCat } from './cat3d.js';
 import { planShots, shotCamera } from './director.js';
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
@@ -40,7 +41,7 @@ export const cinemaReady = () => !!P && !!three();
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepareCinema(cast) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...assign(cast, true).values()].map((a) => want(a.file)));
+  await Promise.all([...assign(cast, true).values()].filter((a) => a.file).map((a) => want(a.file)));
   return true;
 }
 
@@ -101,7 +102,9 @@ const sizeOf = (ch) => SIZES[ch.size] ?? 1;
 /** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
 const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
 /** 3D 模型的身高（公尺） */
-const heightM = (ch, a) => (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
+/** 程式做的貓：腳到耳朵尖的高度（公尺） */
+const CAT_H = 0.62;
+const heightM = (ch, a) => a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
 
 function actor3d(ch, a) {
   const k = ch.id + '|' + a.file;
@@ -109,6 +112,17 @@ function actor3d(ch, a) {
   if (!inst) {
     inst = makeInstance(a);
     inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    stage.scene.add(inst.root);
+    stage.actors.set(k, inst);
+  }
+  return inst;
+}
+
+function catActor(ch, a) {
+  const k = ch.id + '|cat';
+  let inst = stage.actors.get(k);
+  if (!inst) {
+    inst = makeCat(three().THREE, a.fur, a.order ?? 1);
     stage.scene.add(inst.root);
     stage.actors.set(k, inst);
   }
@@ -215,10 +229,10 @@ export function renderCinema(ctx, model, style, tReal) {
     const X = toX(st.x), Z = LANE[i % LANE.length];
     const S = sizeOf(ch) * CHAR_SCALE;
     const Y = stage.world.heightAt(X, Z) + ((ch.swimY ?? 0) * S) / U;
-    if (a && modelLoaded(a.file)) {
-      const inst = actor3d(ch, a);
+    if (a && (a.cat || modelLoaded(a.file))) {
+      const inst = a.cat ? catActor(ch, a) : actor3d(ch, a);
       const hm = heightM(ch, a);
-      applyPose(inst, st, t, heightPx(ch, a));
+      if (a.cat) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit);
       inst.root.position.set(X, Y, Z);
@@ -229,7 +243,7 @@ export function renderCinema(ctx, model, style, tReal) {
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
       const hand = B.FistR ? B.FistR.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing };
-      if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing });
+      if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
     } else {
       // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
       if (a) want(a.file);
@@ -254,7 +268,7 @@ export function renderCinema(ctx, model, style, tReal) {
   for (const h of heldDraws) {
     const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);
     sp.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, 0, 0.12));
-    sp.scale.setScalar((PROP / U) * 0.7);
+    sp.scale.setScalar((PROP / U) * 0.7 * h.k);
   }
   for (const p of groundProps(model, t)) {
     const sp = propSprite('ground:' + p.id, p, style, env, 1);

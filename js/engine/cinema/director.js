@@ -108,21 +108,21 @@ export function shotCamera(shot, t, who, all) {
     }
     case 'medium': {
       // 中景：膝蓋以上，從角色面向的那一側拍
-      const f = A.facing, d = 2.4 + A.h * 1.6;
+      const f = A.facing, d = 3.0 + A.h * 1.8;
       const look = add(A.p, V(0, A.h * 0.62, 0));
       return { pos: lerp3(add(look, V(f * d * 0.35 + side * 0.2, 0.15, d * 0.92)), add(look, V(f * d * 0.3 + side * 0.2, 0.1, d * 0.82)), e), look, fov: 32, aperture: 0.0016 };
     }
     case 'close': {
       // 特寫：臉，從臉朝的方向斜前方拍，背景大幅模糊
-      const f = A.facing, d = 1.3 + A.h * 0.75;
+      const f = A.facing, d = 2.1 + A.h * 1.15;
       const look = add(A.p, V(0, A.h * 0.86, 0));
-      return { pos: lerp3(add(look, V(f * d * 0.32, 0.08, d * 0.95)), add(look, V(f * d * 0.28, 0.05, d * 0.85)), e), look, fov: 28, aperture: 0.004 };
+      return { pos: lerp3(add(look, V(f * d * 0.32, 0.08, d * 0.95)), add(look, V(f * d * 0.28, 0.05, d * 0.85)), e), look, fov: 30, aperture: 0.003 };
     }
     case 'ots': {
       // 過肩：從聽的人肩膀後面拍說話的人
       if (!Bc) return shotCamera({ ...shot, type: 'close' }, t, who, all);
       const dir = Math.sign(Bc.p[0] - A.p[0]) || -A.facing;
-      const shoulder = add(Bc.p, V(dir * 0.75, Bc.h * 0.92, 1.9));
+      const shoulder = add(Bc.p, V(dir * 1.1, Bc.h * 0.95, 2.8));
       const look = add(A.p, V(0, A.h * 0.82, 0));
       return { pos: lerp3(shoulder, add(shoulder, V(-dir * 0.15, -0.03, -0.12)), e), look, fov: 30, aperture: 0.0035 };
     }
