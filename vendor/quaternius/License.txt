@@ -1,0 +1,11 @@
+3D 動畫風的人物與動物模型
+
+1. Ultimate Animated Character Pack（people/）
+2. Ultimate Animated Animals（animals/）
+
+作者：Quaternius（https://quaternius.com）
+授權：CC0 1.0 Universal（公眾領域，可商用，不需標示作者）
+https://creativecommons.org/publicdomain/zero/1.0/
+
+處理方式：原始 glTF 用 gltf-transform 轉成 glb。人物檔去掉動畫（共用 people/anims.glb），
+動物檔只留用到的動畫片段並重新取樣；網格頂點量化（KHR_mesh_quantization）以縮小檔案。

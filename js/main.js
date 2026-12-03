@@ -17,6 +17,7 @@ import sketch from './styles/sketch.js';
 import illustrated from './styles/illustrated.js';
 import clay3d from './styles/clay3d.js';
 import anim3d from './styles/anim3d.js';
+import { onModelLoaded } from './engine/three3d.js';
 
 const STYLES = [cozy, papercut, pixel, sketch, illustrated, clay3d, anim3d];
 const $ = (id) => document.getElementById(id);
@@ -264,7 +265,7 @@ $('mp4').onclick = async () => {
   const wasPlaying = state.playing;
   state.playing = false; syncPlay(); stopAudio();
   state.exporting = true; setBusy(true);
-  if (state.style === anim3d) await anim3d.ready(); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
+  if (state.style === anim3d) await anim3d.ready(state.model.script.characters); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
   const t0 = performance.now();
@@ -366,7 +367,8 @@ renderWorks(); syncKey();
 Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
 // 3D 黏土風的圖（約 2 MB）等插畫角色風載入後再抓，不拖慢第一次畫面
 illustrated.ready().then(() => clay3d.ready()).then(() => { renderThumbs(); draw(state.frame, true); });
-/** 3D 動畫風的模型約 2.7 MB：選到這個畫風才下載，下載完重畫畫面與縮圖 */
+/** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
+onModelLoaded(() => { if (state.style === anim3d) draw(state.frame, true); });
 function load3dStyle() { return anim3d.ready().then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (state.style === anim3d) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）

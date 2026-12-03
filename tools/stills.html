@@ -19,6 +19,7 @@
   await illustrated.ready(); await clay3d.ready(); await sketch.ready(); await anim3d.ready();
   await (await import('../js/engine/kenney.js')).loadAnimalHeads();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
+  await Promise.all(models.map((m) => anim3d.ready(m.script.characters)));
   window.notes = SAMPLES.map((s) => normalizeScript(s.script).notes);
   window.still = (i, style, t) => {
     const ctx = document.getElementById('c').getContext('2d');

@@ -98,12 +98,13 @@ export function renderFrame(ctx, model, style, tReal) {
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
   for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * (SIZES[ch.size] ?? 1), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
-  const owns = (ch) => !!style.ownsCharacter?.(ch);
+  const cast = s.characters;
+  const owns = (ch) => !!style.ownsCharacter?.(ch, cast);
   for (const { ch, st } of states) {
     if (owns(ch)) continue;
     anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f));
   }
-  if (style.drawPeople) Object.assign(anchors, style.drawPeople(c, states.filter(({ ch }) => owns(ch)), t, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f)));
+  if (style.drawPeople) Object.assign(anchors, style.drawPeople(c, states.filter(({ ch }) => owns(ch)), t, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f), cast));
   // 飛行中的道具
   for (const f of flying(model, t)) drawProp(pt, f, f.wx, f.wy, 1, f.facing, f.spin);
   // 特效

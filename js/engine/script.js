@@ -186,7 +186,7 @@ export function normalizeScript(raw) {
     if (species || critter) kind = 'dog';
     if (!kind) {
       const k = str(c?.kind).toLowerCase();
-      kind = /cat|kitten|貓|lion|tiger|fox/.test(k) ? 'cat' : /dog|puppy|狗|wolf|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
+      kind = /cat|kitten|貓|lion|tiger|fox|狐/.test(k) ? 'cat' : /dog|puppy|狗|犬|wolf|狼|husky|哈士奇|shiba|柯基|corgi|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
       if (k && !/person|boy|girl|kid|child|man|woman|人|男|女|孩/.test(k)) notes.push(`「${str(c?.kind)}」用${KINDS[kind]}代替`);
     }
     const id = str(c?.id, 20) || `c${i + 1}`;
@@ -210,6 +210,8 @@ export function normalizeScript(raw) {
       if (!SIZES[str(c?.size).toLowerCase()]) me.size = SPECIES[species].size;
     }
     if (critter) me.critter = critter;
+    // 動物保留劇本寫的原文（哈士奇、狐狸、驢子…），3D 動畫風用來挑更接近的模型
+    if (me.kind !== 'person') { const b = str(c?.species || c?.kind, 20).toLowerCase(); if (b && b !== me.kind) me.breed = b; }
     // 海底場景：會游的動物（魚、章魚、鯊魚…）浮在水中，不貼著沙地
     if (critter && scene === 'sea' && CRITTERS[critter].move === 'swim') me.swimY = 110;
     const v = str(c?.voice).toLowerCase();
