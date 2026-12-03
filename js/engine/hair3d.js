@@ -40,13 +40,25 @@ function measureHead(THREE, root, head) {
   return { c, r: size.clone().multiplyScalar(0.5), face, sides, yaw, eyeZ: Math.max(eL.z, eR.z) };
 }
 
+/** 藏起模型原本的頭髮：單一材質的網格直接隱藏；多材質的網格把 Hair 那一份換成不畫的材質 */
+function hideHair(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (Array.isArray(o.material)) o.material = o.material.map((m) => { if (m?.name !== 'Hair') return m; const c = m.clone(); c.visible = false; return c; });
+    else if (o.material?.name === 'Hair') o.visible = false;
+  });
+}
+
 const HAIR_TOP = ['short', 'bob', 'spiky', 'long', 'bun', 'pigtails'];
 
 /**
  * @param look normalizeLook 的結果
- * @param hat 服裝有帽子或頭盔：髮蓋縮小藏在帽子裡，刺蝟頭的尖刺改從帽緣下面冒出來，包包頭移到後頸
+ * @param hat 'full'：整個包住頭的頭盔，不做頭髮與臉部細節，原本的頭髮也藏起來。
+ *   true：服裝有帽子或頭盔：髮蓋縮小藏在帽子裡，刺蝟頭的尖刺改從帽緣下面冒出來，包包頭移到後頸
  */
 export function dressHead(THREE, root, bones, look, hat = false) {
+  // 整個包住頭的頭盔：只藏頭髮（騎士模型沒有臉部材質，要在量頭之前處理）
+  if (hat === 'full') { hideHair(root); return; }
   const head = bones.Head;
   if (!head) return;
   const H = measureHead(THREE, root, head);
@@ -75,7 +87,7 @@ export function dressHead(THREE, root, bones, look, hat = false) {
   }
 
   // 模型原本的頭髮一律藏起來（帽子、頭盔是別的材質，會留著）
-  root.traverse((o) => { if (o.isMesh && o.material?.name === 'Hair') o.visible = false; });
+  hideHair(root);
   if (!HAIR_TOP.includes(look.hair)) { head.attach(parts); return; } // 光頭：只留臉部細節
   const hair = mat(look.hairColor);
   const hairDark = mat(new THREE.Color(look.hairColor).multiplyScalar(0.8));

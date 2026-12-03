@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, HEADWEAR, OUTFIT_SLOTS, lookModel } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, lookModel } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -261,7 +261,7 @@ export function makeInstance(a) {
     });
     o.material = Array.isArray(o.material) ? fixed : fixed[0];
   });
-  if (L) dressHead(THREE, root, bones, L, HEADWEAR.has(L.outfit));
+  if (L) dressHead(THREE, root, bones, L, FULL_HELMET.has(L.outfit) ? 'full' : HEADWEAR.has(L.outfit));
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }

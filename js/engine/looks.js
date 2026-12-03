@@ -13,6 +13,8 @@ export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac
 export const HAIR_STYLES = { short: '短髮', bob: '鮑伯頭', spiky: '刺蝟頭', long: '長髮', bun: '包包頭', pigtails: '雙馬尾', bald: '光頭' };
 /** 有帽子或頭盔的服裝：3D 的髮型照樣換，但髮蓋縮小藏在帽子裡（engine/hair3d.js） */
 export const HEADWEAR = new Set(['pirate', 'elf', 'worker', 'cowboy', 'mage', 'classy', 'knight', 'soldier']);
+/** 整個包住頭的頭盔（騎士）：不做頭髮，也不加臉部細節，免得穿出頭盔 */
+export const FULL_HELMET = new Set(['knight']);
 export const HAIR_TONES = { 黑: '#2b2730', 深棕: '#3a2a24', 棕: '#7a4a2a', 金: '#d9a441', 紅: '#a8432c', 灰白: '#c9c5c0', 粉: '#e99ab8', 藍: '#4a72c4' };
 export const EYE_TONES = { 黑: '#2b2730', 棕: '#6b4428', 琥珀: '#c98a2a', 綠: '#3f8f5a', 藍: '#3b6fd4', 灰: '#8d96a0', 紫: '#8a5cc7', 紅: '#c83a3a' };
 
