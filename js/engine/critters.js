@@ -29,7 +29,7 @@ export const CRITTERS = {
   't-rex': { name: '暴龍', alias: ['暴龍', '恐龍', '霸王龍', 'dinosaur', 'trex', 'dino', '迅猛龍', '伶盜龍', '速龍', 'raptor', '三角龍', 'triceratops', '劍龍', 'stegosaurus', '副櫛龍', '鴨嘴龍', 'parasaurolophus', '雷龍', '迷惑龍', '腕龍', '梁龍', '長頸龍', 'brontosaurus', 'apatosaurus', 'brachiosaurus'], move: 'walk', faces: -1, h: 230 },
   rooster: { name: '公雞', alias: ['公雞'], move: 'hop', faces: -1, h: 140 },
   'baby-chick': { name: '小雞', alias: ['小雞', 'chick'], move: 'hop', faces: -1, h: 75 },
-  'tropical-fish': { name: '魚', alias: ['魚', '小魚', '熱帶魚', '金魚', 'goldfish'], move: 'swim', faces: -1, h: 100, lift: 60 },
+  'tropical-fish': { name: '魚', alias: ['魚', '小魚', '熱帶魚', '金魚', 'goldfish', '錦鯉', '鯉', 'koi', '小丑魚', 'clownfish', 'tuna', 'fish', '倒吊', '藍吊', '黃金吊', '鯛', '石斑', '鮟鱇', '蘇眉', '鯰', '琵琶鼠'], move: 'swim', faces: -1, h: 100, lift: 60 },
   blowfish: { name: '河豚', alias: ['河豚', 'pufferfish'], move: 'swim', faces: -1, h: 105, lift: 60 },
 };
 

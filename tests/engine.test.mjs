@@ -673,19 +673,26 @@ test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑�
   }
 });
 
-test('恐龍：3D 畫風依名稱挑 Quaternius 恐龍模型，每個動作的片段在六種恐龍都有', async () => {
+test('3D 全身動物：依名稱挑 Quaternius 模型（恐龍、魚…），每個動作用到的片段在模型裡都有', async () => {
   const fs = await import('node:fs');
-  const { assign, DINOS, DINO_CLIPS } = await import('../js/engine/three3d.js');
-  const names = { 恐龍: 'trex', 暴龍: 'trex', 迅猛龍: 'velociraptor', 三角龍: 'triceratops', 劍龍: 'stegosaurus', 鴨嘴龍: 'parasaurolophus', 腕龍: 'apatosaurus' };
+  const { assign } = await import('../js/engine/three3d.js');
+  const { CREATURES, clipKey } = await import('../js/engine/creatures3d.js');
+  const names = { 恐龍: 'dinosaurs/trex', 暴龍: 'dinosaurs/trex', 迅猛龍: 'dinosaurs/velociraptor', 三角龍: 'dinosaurs/triceratops', 劍龍: 'dinosaurs/stegosaurus',
+    鴨嘴龍: 'dinosaurs/parasaurolophus', 腕龍: 'dinosaurs/apatosaurus', 小丑魚: 'fish/clownfish', 斑馬小丑魚: 'fish/zebraclownfish', 金魚: 'fish/goldfish',
+    錦鯉: 'fish/koi', 鯊魚: 'fish/shark', 河豚: 'fish/puffer', 鮪魚: 'fish/tuna', 翻車魚: 'fish/sunfish', 食人魚: 'fish/piranha' };
   for (const [k, want] of Object.entries(names)) { // 劇本一次最多幾個角色，一隻一隻試
     const { script } = normalizeScript({ characters: [{ id: 'd', species: k }], actions: [{ t: 0, who: 'd', do: 'idle' }] });
-    assert.equal(script.characters[0].critter, 't-rex', k);
-    assert.equal(assign(script.characters, true).get('d').file, 'dinosaurs/' + want, k);
+    assert.ok(script.characters[0].critter, k);
+    assert.equal(assign(script.characters, true).get('d')?.file, want, k);
   }
-  for (const k of Object.keys(DINOS)) {
-    const buf = fs.readFileSync(new URL(`../vendor/quaternius/dinosaurs/${k}.glb`, import.meta.url));
+  // 只寫「魚」：幾種常見的魚輪流
+  const { script } = normalizeScript({ characters: [{ id: 'a', species: '魚' }, { id: 'b', species: '魚' }], actions: [{ t: 0, who: 'a', do: 'idle' }] });
+  const r = assign(script.characters, true);
+  assert.notEqual(r.get('a').file, r.get('b').file);
+  for (const [k, c] of Object.entries(CREATURES)) {
+    const buf = fs.readFileSync(new URL(`../vendor/quaternius/${c.dir}/${k}.glb`, import.meta.url));
     const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
-    const clips = new Set(json.animations.map((a) => a.name.replace(/^[A-Za-z]+_(?=(Attack|Death|Idle|Jump|Run|Walk)$)/, '')));
-    for (const [act, C] of Object.entries(DINO_CLIPS)) assert.ok(clips.has(C.clip), `${k} ${act} ${C.clip}`);
+    const clips = new Set(json.animations.map((a) => clipKey(a.name)));
+    for (const [act, C] of Object.entries(c.table)) assert.ok(clips.has(C.clip), `${k} ${act} ${C.clip}`);
   }
 });

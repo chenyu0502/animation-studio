@@ -6,6 +6,7 @@ import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
+import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 
@@ -51,22 +52,12 @@ export const ANIMALS = {
   deer: { h: 230, stride: 0.55 }, stag: { h: 280, stride: 0.55 }, horse: { h: 245, stride: 0.5 }, horse_white: { h: 245, stride: 0.5 },
   donkey: { h: 220, stride: 0.5 }, alpaca: { h: 250, stride: 0.5 }, cow: { h: 220, stride: 0.45 }, bull: { h: 230, stride: 0.45 },
 };
-// 恐龍：Quaternius「Animated Dinosaur Pack」（vendor/quaternius/dinosaurs/，CC0）。劇本寫的名稱（breed）挑對應的恐龍，
-// 只寫「恐龍」就是暴龍。h 是模型最高點（人＝200）；stride 是走路一個循環前進的距離（身高的倍數），量腳在一個循環裡前後擺動的範圍 × 1.7，跑步是兩倍
-export const DINOS = {
-  trex: { h: 270, stride: 0.98, re: /暴龍|霸王龍|t-?rex|tyranno/ },
-  velociraptor: { h: 150, stride: 0.79, re: /迅猛龍|伶盜龍|速龍|raptor/ },
-  triceratops: { h: 190, stride: 0.53, re: /三角龍|tricera/ },
-  stegosaurus: { h: 210, stride: 0.91, re: /劍龍|stego/ },
-  parasaurolophus: { h: 250, stride: 0.83, re: /副櫛龍|鴨嘴龍|parasaur|hadrosaur/ },
-  apatosaurus: { h: 340, stride: 1.3, re: /雷龍|迷惑龍|腕龍|梁龍|長頸龍|蜥腳|apato|bronto|brachio|diplodocus|sauropod/ },
-};
-Object.assign(ANIMALS, DINOS);
-const dinoOf = (b) => Object.keys(DINOS).find((k) => DINOS[k].re.test(b)) ?? 'trex';
+// 全身動物、怪物的 3D 模型（恐龍、魚…）在 creatures3d.js；身高、步伐一起放進 ANIMALS
+for (const [k, c] of Object.entries(CREATURES)) ANIMALS[k] = { h: c.h, stride: c.stride ?? 1 };
 function animalChoices(ch, standIn) {
   const b = `${ch.breed ?? ''} ${ch.name ?? ''}`.toLowerCase();
   const light = /白|white/.test(b) || ['#f4f4f4', '#f2f2f2', '#ffffff'].includes(String(ch.color).toLowerCase());
-  if (ch.critter) return ch.critter === 't-rex' ? [dinoOf(b)] : [];
+  if (ch.critter) return creatureChoices(ch);
   if (ch.species) {
     if (ch.species === 'cow') return /公牛|bull|ox/.test(b) ? ['bull'] : ['cow'];
     if (ch.species === 'buffalo') return ['bull'];
@@ -94,7 +85,7 @@ export function assign(cast, standIn = false) {
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
     if (pick === 'cat') { out.set(ch.id, { cat: true, animal: true, model: 'cat', fur: ch.color ?? '#f0a040', order: out.size + 1 }); continue; }
-    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : DINOS[pick] ? 'dinosaurs/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: ch.look ?? null, lookKey: ch.look ? JSON.stringify(ch.look) : '' });
+    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : CREATURES[pick] ? CREATURES[pick].dir + '/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: ch.look ?? null, lookKey: ch.look ? JSON.stringify(ch.look) : '' });
   }
   casting.set(sig, out);
   return out;
@@ -162,36 +153,12 @@ const ANIMAL_CLIPS = {
   fall: { clip: 'Death', hold: true },
   spin: { clip: 'Idle', loop: true, spin: true },
 };
-// 恐龍只有待機、走、跑、跳、攻擊、倒下六段，其他動作用最接近的
-export const DINO_CLIPS = {
-  idle: { clip: 'Idle', loop: true },
-  walk: { clip: 'Walk', loop: true, stride: 1 },
-  sneak: { clip: 'Walk', loop: true, stride: 0.8 },
-  run: { clip: 'Run', loop: true, stride: 2 },
-  chase: { clip: 'Run', loop: true, stride: 2 },
-  flee: { clip: 'Run', loop: true, stride: 2 },
-  jump: { clip: 'Jump', fit: true },
-  cheer: { clip: 'Jump', loop: true },
-  laugh: { clip: 'Idle', loop: true, nod: true },
-  dance: { clip: 'Idle', loop: true, dance: true },
-  talk: { clip: 'Idle', loop: true, nod: true },
-  eat: { clip: 'Attack', loop: true },
-  angry: { clip: 'Attack', loop: true },
-  surprised: { clip: 'Jump', still: 0.15 },
-  throw: { clip: 'Attack', fit: true },
-  kick: { clip: 'Attack', fit: true },
-  cry: { clip: 'Idle', loop: true },
-  think: { clip: 'Idle', loop: true, tilt: true },
-  look: { clip: 'Idle', loop: true },
-  sleep: { clip: 'Death', hold: true },
-  fall: { clip: 'Death', hold: true },
-  spin: { clip: 'Idle', loop: true, spin: true },
-};
 const SKINS = ['#f3c6a5', '#e8b48e', '#f7d4b8', '#d9a07a']; // 膚色（sRGB）
 const BLEND = 0.2;
 const YAW = 1.05; // 側面偏 30 度朝向鏡頭（3/4 側面），看得到臉
 
 let T = null, loading = null, onModel = null;
+const isCreature = (file) => CREATURES[file.slice(file.indexOf('/') + 1)]?.dir === file.slice(0, file.indexOf('/'));
 const lib = { models: {}, clips: {}, pending: {} };
 const pool = new Map(); // 角色 id|模型 → { root, mixer, actions, bones, unit }
 let renderer = null, scene = null, camera = null;
@@ -228,10 +195,10 @@ export function want(file, look) {
   if (!T) return Promise.resolve(false);
   return (lib.pending[file] ??= T.loader.loadAsync(BASE + file + '.glb').then((g) => {
     const clips = {};
-    // 恐龍的動畫名稱前面有物種名（TRex_Walk…，雷龍的死亡還寫成 Stegosaurus_Death），去掉前綴統一成 Walk、Run…
-    for (const a of g.animations) clips[a.name.replace(/^[A-Za-z]+_(?=(Attack|Death|Idle|Jump|Run|Walk)$)/, '')] = a;
-    // 恐龍從 FBX 轉檔時材質帶了 0.4 的金屬感，場景沒有環境反射，金屬會變得很暗；改回和其他動物一樣的非金屬
-    if (file.startsWith('dinosaurs/')) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.metalness = 0; m.roughness = 0.7; } });
+    // 全身動物、怪物（creatures3d.js）：動畫名稱去掉物種前綴；FBX 轉檔帶了 0.4 的金屬感，場景沒有環境反射會變得很暗，改回非金屬
+    const fbx = isCreature(file);
+    for (const a of g.animations) clips[fbx ? clipKey(a.name) : a.name] = a;
+    if (fbx) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.metalness = 0; m.roughness = 0.7; } });
     lib.models[file] = { scene: g.scene, clips: file.startsWith('people/') ? lib.clips : clips };
     onModel?.();
     return true;
@@ -292,9 +259,11 @@ export function makeInstance(a) {
     for (const o of rm) o.parent.remove(o);
   }
   // 量身高：模型原本的單位換成畫面上的高度
-  // 恐龍是 FBX 轉來的，網格本身的座標放大又轉向，要先算好骨頭矩陣，量到的才是蒙皮後的真正大小
-  if (a.file.startsWith('dinosaurs/')) { root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; } }); }
+  // 全身動物、怪物是 FBX 轉來的，網格本身的座標放大又轉向，要先算好骨頭矩陣，量到的才是蒙皮後的真正大小
+  if (isCreature(a.file)) { root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; } }); }
   const box = new THREE.Box3().setFromObject(root);
+  // 會游的模型（魚）原點在身體中間：整隻往上移到最低點對齊原點，離地高度（critters.js 的 lift）才是從肚子算起
+  if (CREATURES[a.model]?.swim) { for (const c of root.children) c.position.y -= box.min.y; box.translate(new THREE.Vector3(0, -box.min.y, 0)); }
   const unit = 1 / Math.max(0.01, box.max.y - box.min.y);
   const mixer = new THREE.AnimationMixer(root);
   const actions = {};
@@ -338,7 +307,7 @@ export function makeInstance(a) {
   for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
-  return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: DINOS[a.model] ? DINO_CLIPS : a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
+  return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: CREATURES[a.model]?.table ?? (a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS), animal: a.animal, spec: ANIMALS[a.model] };
 }
 
 /** 角色建立的外觀 → 材質名稱：[顏色, 衣服材質]（模型的皮膚、頭髮、眼睛、主色、輔色、點綴） */
