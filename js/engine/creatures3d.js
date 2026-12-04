@@ -34,6 +34,9 @@ const SETS = {
   snake: table({ glide: true, idle: 'Idle', walk: 'Walk', jump: 'Jump', attack: 'Attack' }),
   spider: table({ idle: 'Idle', walk: 'Walk', jump: 'Jump', attack: 'Attack', death: 'Death' }),
   wasp: table({ fly: 'Flying', attack: 'Attack', death: 'Death' }),
+  flier: table({ fly: 'Flying', attack: 'Attack', death: 'Death', hit: 'Hit' }),
+  skeleton: table({ idle: 'Idle', run: 'Running', jump: 'Spawn', attack: 'Attack', death: 'Death' }), // 「跳」用從地下爬出來那段
+  slime: table({ glide: true, idle: 'Idle', walk: 'Walk', attack: 'Attack', death: 'Death' }),
   fish: table({ swim: true, idle: 'Swimming_Normal', walk: 'Swimming_Normal', run: 'Swimming_Fast', fast: 'Swimming_Impulse', attack: 'Attack', death: 'Death' }),
 };
 
@@ -87,6 +90,11 @@ export const CREATURES = {
   snake: { dir: 'enemies', critter: 'snake', h: 90, main: true, clips: 'snake' },
   spider: { dir: 'enemies', critter: 'spider', h: 45, stride: 1.35, main: true, clips: 'spider' },
   wasp: { dir: 'enemies', critter: 'honeybee', h: 60, main: true, clips: 'wasp', yaw: -Math.PI / 2 },
+  // 怪物（Animated Monster Pack，monsters/）
+  bat: { dir: 'monsters', critter: 'bat', h: 70, main: true, clips: 'flier' },
+  dragon: { dir: 'monsters', critter: 'dragon', h: 150, main: true, clips: 'flier' },
+  skeleton: { dir: 'monsters', critter: 'skeleton', h: 180, stride: 1, main: true, clips: 'skeleton' },
+  slime: { dir: 'monsters', critter: 'slime', h: 70, main: true, clips: 'slime' },
   frog: { dir: 'enemies', species: 'frog', h: 70, stride: 1.5, main: true, clips: 'frog' },
 };
 for (const c of Object.values(CREATURES)) { c.table = SETS[c.clips]; c.swim = c.clips === 'fish'; }

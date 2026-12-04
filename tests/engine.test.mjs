@@ -681,7 +681,7 @@ test('3D 全身動物：依名稱挑 Quaternius 模型（恐龍、魚…），�
   const { CREATURES, clipKey } = await import('../js/engine/creatures3d.js');
   const names = { 恐龍: 'dinosaurs/trex', 暴龍: 'dinosaurs/trex', 迅猛龍: 'dinosaurs/velociraptor', 三角龍: 'dinosaurs/triceratops', 劍龍: 'dinosaurs/stegosaurus',
     鴨嘴龍: 'dinosaurs/parasaurolophus', 腕龍: 'dinosaurs/apatosaurus', 老鼠: 'enemies/rat', 蛇: 'enemies/snake', 眼鏡蛇: 'enemies/snake_angry',
-    蜘蛛: 'enemies/spider', 黃蜂: 'enemies/wasp', 蜜蜂: 'enemies/wasp', 青蛙: 'enemies/frog', 小丑魚: 'fish/clownfish', 斑馬小丑魚: 'fish/zebraclownfish', 金魚: 'fish/goldfish',
+    蜘蛛: 'enemies/spider', 黃蜂: 'enemies/wasp', 蜜蜂: 'enemies/wasp', 青蛙: 'enemies/frog', 蝙蝠: 'monsters/bat', 噴火龍: 'monsters/dragon', 骷髏: 'monsters/skeleton', 史萊姆: 'monsters/slime', 小丑魚: 'fish/clownfish', 斑馬小丑魚: 'fish/zebraclownfish', 金魚: 'fish/goldfish',
     錦鯉: 'fish/koi', 鯊魚: 'fish/shark', 河豚: 'fish/puffer', 鮪魚: 'fish/tuna', 翻車魚: 'fish/sunfish', 食人魚: 'fish/piranha' };
   for (const [k, want] of Object.entries(names)) { // 劇本一次最多幾個角色，一隻一隻試
     const { script } = normalizeScript({ characters: [{ id: 'd', species: k }], actions: [{ t: 0, who: 'd', do: 'idle' }] });

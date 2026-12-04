@@ -30,6 +30,11 @@ export const CRITTERS = {
   snake: { name: '蛇', alias: ['蛇', '小蛇'], move: 'slide', faces: 1, h: 120 },
   't-rex': { name: '暴龍', alias: ['暴龍', '恐龍', '霸王龍', 'dinosaur', 'trex', 'dino', '迅猛龍', '伶盜龍', '速龍', 'raptor', '三角龍', 'triceratops', '劍龍', 'stegosaurus', '副櫛龍', '鴨嘴龍', 'parasaurolophus'], move: 'walk', faces: -1, h: 230 },
   sauropod: { name: '雷龍', alias: ['雷龍', '迷惑龍', '腕龍', '梁龍', '長頸龍', '蜥腳龍', 'brontosaurus', 'apatosaurus', 'brachiosaurus', 'diplodocus', 'sauropod'], move: 'walk', faces: -1, h: 300 },
+  // 怪物（2D 用 Fluent 的蝙蝠、龍、骷髏頭、水滴；3D 畫風用 Quaternius「Animated Monster Pack」的模型）
+  bat: { name: '蝙蝠', alias: ['蝙蝠', '吸血蝙蝠', 'bat', 'vampire bat'], move: 'fly', faces: 0, h: 90, lift: 170 },
+  dragon: { name: '龍', alias: ['龍', '小龍', '飛龍', '火龍', '噴火龍', '巨龍', 'dragon'], move: 'fly', faces: -1, h: 170, lift: 110 },
+  skeleton: { name: '骷髏', alias: ['骷髏', '骷髏頭', '骷髏人', '骸骨', 'skeleton', 'skull'], move: 'hop', faces: 0, h: 110 },
+  slime: { name: '史萊姆', alias: ['史萊姆', '黏液怪', '果凍怪', '黏黏怪', 'slime', 'blob'], move: 'slide', faces: 0, h: 80 },
   rooster: { name: '公雞', alias: ['公雞'], move: 'hop', faces: -1, h: 140 },
   'baby-chick': { name: '小雞', alias: ['小雞', 'chick'], move: 'hop', faces: -1, h: 75 },
   'tropical-fish': { name: '魚', alias: ['魚', '小魚', '熱帶魚', '金魚', 'goldfish', '錦鯉', '鯉', 'koi', '小丑魚', 'clownfish', 'tuna', 'fish', '倒吊', '藍吊', '黃金吊', '鯛', '石斑', '鮟鱇', '蘇眉', '鯰', '琵琶鼠'], move: 'swim', faces: -1, h: 100, lift: 60 },
