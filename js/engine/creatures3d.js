@@ -4,13 +4,14 @@
 //
 // 每個模型：dir 資料夾、critter 對應的全身動物代號、h 模型最高點（人＝200）、stride 走路一個循環前進的距離（身高的倍數，
 // 量腳在一個循環裡前後擺動的範圍 × 1.7；跑步是它的兩倍），re 劇本寫的名稱（breed、名字）比對到就用這個模型，
-// main：沒寫明種類時輪流用的模型，clips 動畫片段（下面 SETS 的一組）。
+// main：沒寫明種類時輪流用的模型，clips 動畫片段（下面 SETS 的一組），yaw：模型朝向和其他不同時先轉正（大多數朝 +z）。
+// 青蛙一跳的距離約是身高的 1.5 倍（跳躍片段腳往後蹬的範圍很大，不能直接套 × 1.7）。
 
-/** 一組動畫片段名稱 → 劇本每個動作用哪一段（沒有的動作用最接近的）。swim／fly：沒有腳，移動時不算步伐 */
+/** 一組動畫片段名稱 → 劇本每個動作用哪一段（沒有的動作用最接近的）。swim／fly／glide（蛇）：不用腳走，移動時不算步伐 */
 function table(c) {
   const idle = c.idle ?? c.fly ?? c.walk;
   const walk = c.walk ?? c.run ?? idle, run = c.run ?? walk;
-  const legs = !c.swim && !c.fly;
+  const legs = !c.swim && !c.fly && !c.glide;
   const move = (clip, k) => (legs && clip !== idle ? { clip, loop: true, stride: k } : { clip, loop: true });
   const runK = c.run && c.walk ? 2 : 1;
   const L = (clip, extra) => ({ clip, loop: true, ...extra });
@@ -28,6 +29,11 @@ function table(c) {
 }
 const SETS = {
   dino: table({ idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', attack: 'Attack', death: 'Death' }),
+  rat: table({ idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', attack: 'Attack', death: 'Death' }),
+  frog: table({ idle: 'Idle', walk: 'Jump', jump: 'Jump', attack: 'Attack', death: 'Death' }), // 青蛙用跳的前進
+  snake: table({ glide: true, idle: 'Idle', walk: 'Walk', jump: 'Jump', attack: 'Attack' }),
+  spider: table({ idle: 'Idle', walk: 'Walk', jump: 'Jump', attack: 'Attack', death: 'Death' }),
+  wasp: table({ fly: 'Flying', attack: 'Attack', death: 'Death' }),
   fish: table({ swim: true, idle: 'Swimming_Normal', walk: 'Swimming_Normal', run: 'Swimming_Fast', fast: 'Swimming_Impulse', attack: 'Attack', death: 'Death' }),
 };
 
@@ -38,7 +44,7 @@ export const CREATURES = {
   triceratops: { dir: 'dinosaurs', critter: 't-rex', h: 190, stride: 0.53, clips: 'dino', re: /三角龍|tricera/ },
   stegosaurus: { dir: 'dinosaurs', critter: 't-rex', h: 210, stride: 0.91, clips: 'dino', re: /劍龍|stego/ },
   parasaurolophus: { dir: 'dinosaurs', critter: 't-rex', h: 250, stride: 0.83, clips: 'dino', re: /副櫛龍|鴨嘴龍|parasaur|hadrosaur/ },
-  apatosaurus: { dir: 'dinosaurs', critter: 't-rex', h: 340, stride: 1.3, clips: 'dino', re: /雷龍|迷惑龍|腕龍|梁龍|長頸龍|蜥腳|apato|bronto|brachio|diplodocus|sauropod/ },
+  apatosaurus: { dir: 'dinosaurs', critter: 'sauropod', h: 340, stride: 1.3, main: true, clips: 'dino', re: /雷龍|迷惑龍|腕龍|梁龍|長頸龍|蜥腳|apato|bronto|brachio|diplodocus|sauropod/ },
   // 魚（Animated Cute Fish Pack）：只寫「魚」時小丑魚、藍倒吊、黃金吊、金魚輪流（名稱較長的放前面先比，「斑馬小丑魚」不會被當成小丑魚）
   zebraclownfish: { dir: 'fish', critter: 'tropical-fish', h: 80, clips: 'fish', re: /斑馬|zebra/ },
   clownfish: { dir: 'fish', critter: 'tropical-fish', h: 80, main: true, clips: 'fish', re: /小丑魚|尼莫|nemo|clown/ },
@@ -75,12 +81,19 @@ export const CREATURES = {
   goblinshark: { dir: 'fish', critter: 'shark', h: 150, clips: 'fish', re: /哥布林|尖吻鮫|欧氏|goblin/ },
   shark: { dir: 'fish', critter: 'shark', h: 150, main: true, clips: 'fish', re: /鯊/ },
   puffer: { dir: 'fish', critter: 'blowfish', h: 95, main: true, clips: 'fish', re: /河豚|puffer|blowfish/ },
+  // 小動物（Easy Enemy Pack，enemies/）：老鼠、蛇、蜘蛛、蜜蜂（黃蜂模型）對應全身動物，青蛙對應 19 種動物的青蛙（species）
+  rat: { dir: 'enemies', critter: 'mouse', h: 60, stride: 0.75, main: true, clips: 'rat' },
+  snake_angry: { dir: 'enemies', critter: 'snake', h: 90, clips: 'snake', re: /毒蛇|眼鏡蛇|響尾蛇|蝮蛇|生氣|兇|cobra|viper|rattle|angry/ },
+  snake: { dir: 'enemies', critter: 'snake', h: 90, main: true, clips: 'snake' },
+  spider: { dir: 'enemies', critter: 'spider', h: 45, stride: 1.35, main: true, clips: 'spider' },
+  wasp: { dir: 'enemies', critter: 'honeybee', h: 60, main: true, clips: 'wasp', yaw: -Math.PI / 2 },
+  frog: { dir: 'enemies', species: 'frog', h: 70, stride: 1.5, main: true, clips: 'frog' },
 };
 for (const c of Object.values(CREATURES)) { c.table = SETS[c.clips]; c.swim = c.clips === 'fish'; }
 
-/** 劇本的全身動物 → 3D 模型候選清單：名稱比對到的那一種；沒寫明種類就是 main 的幾種輪流。沒有 3D 模型的動物回傳空陣列 */
+/** 劇本的全身動物（或有模型的 19 種動物，例如青蛙）→ 3D 模型候選清單：名稱比對到的那一種；沒寫明種類就是 main 的幾種輪流。沒有 3D 模型的動物回傳空陣列 */
 export function creatureChoices(ch) {
-  const list = Object.keys(CREATURES).filter((k) => CREATURES[k].critter === ch.critter);
+  const list = Object.keys(CREATURES).filter((k) => (ch.critter ? CREATURES[k].critter === ch.critter : ch.species && CREATURES[k].species === ch.species));
   if (!list.length) return [];
   const b = `${ch.breed ?? ''} ${ch.name ?? ''}`.toLowerCase();
   const hit = list.find((k) => CREATURES[k].re?.test(b));

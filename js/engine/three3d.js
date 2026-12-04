@@ -59,6 +59,8 @@ function animalChoices(ch, standIn) {
   const light = /白|white/.test(b) || ['#f4f4f4', '#f2f2f2', '#ffffff'].includes(String(ch.color).toLowerCase());
   if (ch.critter) return creatureChoices(ch);
   if (ch.species) {
+    const cr = creatureChoices(ch);
+    if (cr.length) return cr;
     if (ch.species === 'cow') return /公牛|bull|ox/.test(b) ? ['bull'] : ['cow'];
     if (ch.species === 'buffalo') return ['bull'];
     if (ch.species === 'horse') return /驢|donkey/.test(b) ? ['donkey'] : light ? ['horse_white', 'horse'] : ['horse', 'horse_white'];
@@ -263,6 +265,9 @@ export function makeInstance(a) {
   // 量身高：模型原本的單位換成畫面上的高度
   // 全身動物、怪物是 FBX 轉來的，網格本身的座標放大又轉向，要先算好骨頭矩陣，量到的才是蒙皮後的真正大小
   if (isCreature(a.file)) { root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; } }); }
+  // 模型朝向不同的（黃蜂朝 +x，其他朝 +z）：整隻先轉正
+  const turn = CREATURES[a.model]?.yaw;
+  if (turn) { const r = new THREE.Matrix4().makeRotationY(turn); for (const c of root.children) c.applyMatrix4(r); root.updateMatrixWorld(true); root.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; } }); }
   const box = new THREE.Box3().setFromObject(root);
   // 會游的模型（魚）原點在身體中間：整隻往上移到最低點對齊原點，離地高度（critters.js 的 lift）才是從肚子算起
   if (CREATURES[a.model]?.swim) { for (const c of root.children) c.position.y -= box.min.y; box.translate(new THREE.Vector3(0, -box.min.y, 0)); }

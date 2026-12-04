@@ -413,10 +413,12 @@ test('3D 電影風：自動分鏡從 0 秒排到片尾、鏡頭不重疊，攝�
   }
 });
 
-test('3D 電影風：19 種換頭動物與 26 種全身動物都有對應的 3D 動物；「蝸牛」不會被當成牛', async () => {
+test('3D 電影風：19 種換頭動物與全身動物都有對應的 3D 動物（Quaternius 模型或程式組的）；「蝸牛」不會被當成牛', async () => {
   const { BEASTS, beastOf } = await import('../js/engine/cinema/beasts3d.js');
   const { CRITTERS } = await import('../js/engine/critters.js');
-  for (const c of Object.keys(CRITTERS)) assert.ok(BEASTS[c], `少了 ${c}`);
+  const { CREATURES } = await import('../js/engine/creatures3d.js');
+  const modelled = new Set(Object.values(CREATURES).map((c) => c.critter));
+  for (const c of Object.keys(CRITTERS)) assert.ok(BEASTS[c] || modelled.has(c), `少了 ${c}`);
   const QUATERNIUS = new Set(['cow', 'horse', 'moose', 'buffalo']); // 這些用現成模型
   for (const sp of Object.keys(SPECIES)) if (!QUATERNIUS.has(sp)) assert.ok(beastOf({ species: sp }), `少了 ${sp}`);
   const ch = (k) => normalizeScript({ characters: [{ id: 'a', name: k, kind: k }], actions: [] }).script.characters[0];
@@ -678,11 +680,12 @@ test('3D 全身動物：依名稱挑 Quaternius 模型（恐龍、魚…），�
   const { assign } = await import('../js/engine/three3d.js');
   const { CREATURES, clipKey } = await import('../js/engine/creatures3d.js');
   const names = { 恐龍: 'dinosaurs/trex', 暴龍: 'dinosaurs/trex', 迅猛龍: 'dinosaurs/velociraptor', 三角龍: 'dinosaurs/triceratops', 劍龍: 'dinosaurs/stegosaurus',
-    鴨嘴龍: 'dinosaurs/parasaurolophus', 腕龍: 'dinosaurs/apatosaurus', 小丑魚: 'fish/clownfish', 斑馬小丑魚: 'fish/zebraclownfish', 金魚: 'fish/goldfish',
+    鴨嘴龍: 'dinosaurs/parasaurolophus', 腕龍: 'dinosaurs/apatosaurus', 老鼠: 'enemies/rat', 蛇: 'enemies/snake', 眼鏡蛇: 'enemies/snake_angry',
+    蜘蛛: 'enemies/spider', 黃蜂: 'enemies/wasp', 蜜蜂: 'enemies/wasp', 青蛙: 'enemies/frog', 小丑魚: 'fish/clownfish', 斑馬小丑魚: 'fish/zebraclownfish', 金魚: 'fish/goldfish',
     錦鯉: 'fish/koi', 鯊魚: 'fish/shark', 河豚: 'fish/puffer', 鮪魚: 'fish/tuna', 翻車魚: 'fish/sunfish', 食人魚: 'fish/piranha' };
   for (const [k, want] of Object.entries(names)) { // 劇本一次最多幾個角色，一隻一隻試
     const { script } = normalizeScript({ characters: [{ id: 'd', species: k }], actions: [{ t: 0, who: 'd', do: 'idle' }] });
-    assert.ok(script.characters[0].critter, k);
+    assert.ok(script.characters[0].critter || script.characters[0].species, k);
     assert.equal(assign(script.characters, true).get('d')?.file, want, k);
   }
   // 只寫「魚」：幾種常見的魚輪流
