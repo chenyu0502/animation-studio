@@ -14,7 +14,7 @@ import { EXTRA_PROPS } from '../fluent.js';
 import { buildWorld, makeSnowman } from './world.js';
 import { makeCat } from './cat3d.js';
 import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
-import { critterLift } from '../critters.js';
+import { CRITTERS, critterLift } from '../critters.js';
 import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
 import { REAL_CLIPS, realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
@@ -24,7 +24,9 @@ const U = (200 * CHAR_SCALE) / 1.55;
 const PERSON_H = 1.55;
 const toX = (x) => (x - W / 2) / U;
 /** 每個角色在深度上錯開一點，站在一起時不會穿在一起 */
-const LANE = [0, -0.28, 0.22, -0.5, 0.4];
+const LANE = [0, -0.28, 0.22, -0.5, 0.4, -0.14, 0.32, -0.4];
+/** 角色的前後位置：雷龍這種特別高大的動物站最後面，才不會擋住其他角色 */
+const laneZ = (ch, i) => ((CRITTERS[ch?.critter]?.h ?? 0) >= 280 ? -0.8 : LANE[i % LANE.length]);
 
 let P = null, loading = null;
 /** 載入 three.js、後製模組與角色共用動畫 */
@@ -390,7 +392,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const v = new THREE.Vector3();
   const heldDraws = [];
   for (const { ch, i, st, a } of states) {
-    const X = toX(st.x), Z = LANE[i % LANE.length];
+    const X = toX(st.x), Z = laneZ(ch, i);
     const S = sizeOf(ch) * CHAR_SCALE;
     const Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
@@ -439,7 +441,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   }
   // ---- 道具：手上的、地上的、飛行中的
   // 雪人、雪人帽子、雪球是 3D 物件（和場景一樣的低多邊形），其他道具用 2D 看板
-  const laneOf = (id) => LANE[Math.max(0, s.characters.findIndex((c) => c.id === id)) % LANE.length];
+  const laneOf = (id) => { const i = Math.max(0, s.characters.findIndex((c) => c.id === id)); return laneZ(s.characters[i], i); };
   for (const h of heldDraws) {
     if (h.hold.kind === 'snowball') {
       const r = snowR(h.hold.scale) * (h.hold.lift ? 1 : 0.8 * h.k);
@@ -606,7 +608,7 @@ function smoothActor(model, id, t, shot, states) {
     const st = charState(model, id, clamp(t + d, shot.t0, shot.t1 - 1e-3));
     sx += toX(st.x) * w; sw += w; f += st.facing * w;
   }
-  const X = sx / sw, Z = LANE[row.i % LANE.length];
+  const X = sx / sw, Z = laneZ(ch, row.i);
   // 飛在空中、游在水中的動物：鏡頭對準牠實際的高度
   const up = (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * sizeOf(ch) * CHAR_SCALE) / U;
   return { p: [X, stage.world.heightAt(X, Z) + up, Z], h, facing: f >= 0 ? 1 : -1 };
