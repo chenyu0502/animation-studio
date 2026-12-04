@@ -16,3 +16,13 @@ https://creativecommons.org/publicdomain/zero/1.0/
    檔案取自 OpenGameArt 鏡像 https://opengameart.org/content/lowpoly-house-interior-pack（June 2020 版，CC0）。
    處理方式：OBJ＋MTL 用 obj2gltf 轉成 glb（材質是純色，沒有貼圖），再用 gltf-transform 合併重複頂點、量化。
    單位沿用原檔（Blender 公尺，例如單人床約 2×1.35×3.9、門約 1.7×4.2）。
+
+4. Ultimate Modular Men Pack（modular/men_*.glb，11 位）與 Ultimate Modular Women Pack（modular/women_*.glb，10 位）
+   來源：https://quaternius.com/packs/ultimatemodularcharacters.html、
+   https://quaternius.com/packs/ultimatemodularwomen.html（頁面都標示 CC0），取「Individual Characters/glTF」。
+   男：adventurer、beach、casual_2、casual_hoodie、farmer、king、punk、spacesuit、suit、swat、worker
+   女：adventurer、casual、formal、medieval、punk、scifi、soldier、suit、witch、worker
+   每個角色分成 Head、Body、Legs、Feet 四個網格，男女同一套 62 根骨頭的骨架（含手指）。
+   處理方式：用 gltf-transform 去掉角色檔裡的動畫、合併重複資料、量化；24 個動畫依性別各存一份共用檔
+   （modular/anims_men.glb、modular/anims_women.glb，只有骨架與動畫）：Idle、Idle_Neutral、Walk、Run、
+   Run_Back／Left／Right、Wave、Interact、Roll、Death、HitRecieve、Punch、Kick、Sword、Gun 系列。
