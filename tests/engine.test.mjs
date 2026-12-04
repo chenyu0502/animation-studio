@@ -1,7 +1,7 @@
 // node --test tests/：劇本檢查與時間軸（不需要瀏覽器）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeScript } from '../js/engine/script.js';
+import { normalizeScript, isBigProp } from '../js/engine/script.js';
 import { compile, charState, flying, groundProps, halfWidth, minGap, reach, touchGap } from '../js/engine/compile.js';
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
@@ -710,4 +710,13 @@ test('食物道具：新食物的中文、英文都認得，3D 模型檔都在�
     assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${P.m}.glb`, import.meta.url)), P.m);
     if (EXTRA_PROPS[k]) assert.ok(fs.existsSync(new URL(`../vendor/fluent/${EXTRA_PROPS[k][0]}.svg`, import.meta.url)), k);
   }
+});
+
+test('交通道具：計程車、救護車、校車、電車、紅綠燈、停車標誌、三角錐是大型道具，3D 用交通模型', async () => {
+  const { props3dFiles } = await import('../js/engine/cinema/props3d.js');
+  const { script } = normalizeScript({ characters: [{ id: 'a', kind: 'boy' }],
+    props: ['計程車', '救護車', '校車', '火車', '紅綠燈', '停車標誌', '三角錐', '公車'].map((k, i) => ({ id: 'p' + i, kind: k })), actions: [{ t: 0, who: 'a', do: 'idle' }] });
+  assert.deepEqual(script.props.map((p) => p.kind), ['taxi', 'ambulance', 'schoolbus', 'tram', 'trafficlight', 'stopsign', 'cone', 'bus']);
+  assert.ok(script.props.every((p) => isBigProp(p.kind)));
+  assert.equal(props3dFiles(script.props).length, 8);
 });

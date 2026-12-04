@@ -1,6 +1,7 @@
 // 3D 電影風、3D 寫實風的立體道具：Quaternius 模型（vendor/quaternius/，CC0）。沒有對應模型的道具照舊用 2D 看板。
 // 每個道具：m 模型檔、k 大小倍數（模型最長邊對齊 2D 圖的高度，扁平的東西看起來較小時放大一點）、
 // tilt 往鏡頭傾斜（扁平的披薩、鬆餅平放看不到，立起來一點），yaw 繞垂直軸轉（側面比較好認的轉個角度）。
+// 大型道具（交通工具、號誌）改用 hM：模型高度（公尺，人約 1.55），z：放在角色後面的深度（車很長，放在舞台上會擋住人）。
 export const PROPS3D = {
   // 食物（Ultimate Food Pack，food/）
   apple: { m: 'food/apple' }, greenapple: { m: 'food/apple_green' }, banana: { m: 'food/banana', yaw: 0.4 }, carrot: { m: 'food/carrot', k: 1.1 },
@@ -11,6 +12,12 @@ export const PROPS3D = {
   chicken: { m: 'food/chickenleg', yaw: 0.3 }, bacon: { m: 'food/bacon_cooked', tilt: 1.2, k: 1.1 }, egg: { m: 'food/egg_whole_white', k: 0.8 },
   soup: { m: 'food/cookingpot_soup', tilt: 0.3 }, orange: { m: 'food/orange' }, tomato: { m: 'food/tomato' }, eggplant: { m: 'food/eggplant', yaw: 0.3 },
   broccoli: { m: 'food/broccoli' }, pepper: { m: 'food/pepper_green' }, lettuce: { m: 'food/lettuce_whole' }, avocado: { m: 'food/avocado' }, coconut: { m: 'food/coconut' },
+  // 交通工具與號誌（Public Transport Pack，transport/）：側面朝鏡頭
+  bus: { m: 'transport/bus', hM: 2.3, z: -2.2 }, schoolbus: { m: 'transport/schoolbus', hM: 2.3, z: -2.2 },
+  taxi: { m: 'transport/taxi', hM: 1.25, yaw: Math.PI / 2, z: -1.6 }, ambulance: { m: 'transport/ambulance', hM: 2.0, yaw: Math.PI / 2, z: -2.0 },
+  tram: { m: 'transport/train', hM: 2.5, yaw: Math.PI / 2, z: -2.6 }, bicycle: { m: 'transport/squareframebicycle', hM: 0.95, yaw: Math.PI / 2, z: -0.9 },
+  trafficlight: { m: 'transport/trafficlight', hM: 2.6, z: -1.2 }, stopsign: { m: 'transport/trafficsign1', hM: 2.1, yaw: Math.PI / 2, z: -1.2 },
+  cone: { m: 'transport/trafficcone', hM: 0.6, z: -0.6 },
 };
 /** 劇本用到、有 3D 模型的道具檔案（匯出前先載入） */
 export const props3dFiles = (props = []) => [...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))];

@@ -32,7 +32,11 @@ export const EXTRA_PROPS = {
   camera: ['camera', '相機', ['照相機'], 50, 1, 4], gem: ['gem-stone', '寶石', ['diamond', '鑽石'], 46, 1, 4], trophy: ['trophy', '獎盃', ['cup'], 64, 1, 4],
   popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],
   skateboard: ['skateboard', '滑板', [], 70, 1, 4],
-  car: ['automobile', '汽車', ['車', '車子', 'automobile', 'taxi', '計程車'], 470, 1, 4, true], bus: ['bus', '公車', ['巴士', '校車', 'school bus'], 620, 1, 4, true],
+  car: ['automobile', '汽車', ['車', '車子', 'automobile'], 470, 1, 4, true], bus: ['bus', '公車', ['巴士', '公共汽車'], 620, 1, 4, true],
+  taxi: ['taxi', '計程車', ['taxi', '的士', '小黃'], 470, 1, 4, true], ambulance: ['ambulance', '救護車', [], 520, 1, 4, true],
+  schoolbus: ['bus', '校車', ['school bus', '娃娃車'], 620, 1, 4, true], tram: ['tram', '電車', ['路面電車', '輕軌', '火車', 'train', '列車'], 600, 1, 4, true],
+  trafficlight: ['vertical-traffic-light', '紅綠燈', ['traffic light', '交通號誌', '號誌燈'], 240, 1, 4, true],
+  stopsign: ['stop-sign', '停車標誌', ['stop sign', '停止標誌', '路標', '交通標誌'], 170, 1, 4, true], cone: ['construction', '三角錐', ['交通錐', '路障', 'cone', 'traffic cone'], 150, 1, 4, true],
   bicycle: ['bicycle', '腳踏車', ['自行車', '單車', 'bike'], 330, 1, 4, true], scooter: ['kick-scooter', '滑板車', ['scooter'], 320, 1, 4, true],
   xmastree: ['christmas-tree', '聖誕樹', ['christmas tree'], 640, 1, 4, true], campfire: ['fire', '營火', ['火', 'fire', 'bonfire', '篝火'], 220, 1, 4, true],
 };

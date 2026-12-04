@@ -284,12 +284,12 @@ function snowball(key, r) {
   return o;
 }
 
-// ---------------------------------------------------------------- 立體道具（props3d.js：食物…）
+// ---------------------------------------------------------------- 立體道具（props3d.js：食物、交通工具…）
 /** 2D 道具圖的高度（和 things.js 的 ART_BOX 一樣，基本道具沒在擴充表裡的用這幾個值） */
 const BASE_H = { fish: 64, apple: 46, icecream: 70 };
 const artH = (kind) => EXTRA_PROPS[kind]?.[3] ?? BASE_H[kind] ?? 50;
 /**
- * 有 3D 模型的道具：模型最長邊對齊 2D 圖的高度（mult 和看板一樣：手上 0.7、飛行中 0.85），吃掉的部分縮小。
+ * 有 3D 模型的道具：模型最長邊對齊 2D 圖的高度（mult 和看板一樣：手上 0.7、飛行中 0.85），吃掉的部分縮小；大型道具照 hM 的公尺高度。
  * 模型還沒載入時回傳 null，照舊畫看板（載入完成後重畫）。回傳的物件原點在模型底部中央
  */
 function prop3d(key, p, mult) {
@@ -302,12 +302,12 @@ function prop3d(key, p, mult) {
     const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     src.position.set(-c.x, -box.min.y, -c.z);
     const inner = new THREE.Group(); inner.add(src);
-    inner.scale.setScalar(1 / Math.max(size.x, size.y, size.z)); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
+    inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
     const g = new THREE.Group(); g.add(inner);
     g.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 幾何是模型共用的，換場景時不要釋放
     return g;
   });
-  o.scale.setScalar((artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));
+  o.scale.setScalar(P.hM ?? (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));
   o.rotation.set(0, 0, 0);
   return o;
 }
@@ -487,7 +487,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       continue;
     }
     const o3 = prop3d('ground:' + p.id, p, 1);
-    if (o3) { o3.position.set(X, stage.world.heightAt(X, -0.15), -0.15); continue; }
+    if (o3) { const Z = PROPS3D[p.kind].z ?? -0.15; o3.position.set(X, stage.world.heightAt(X, Z), Z); continue; }
     const sp = propSprite('ground:' + p.id, p, style, env, 1);
     sp.position.set(X, stage.world.heightAt(X, -0.15) + 6 / U, -0.15);
     sp.center.set(0.5, 0.5);
