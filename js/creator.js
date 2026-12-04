@@ -1,7 +1,7 @@
 // 角色建立：像 RPG 開場建角色一樣設定外觀，存成「演員班底」，之後生成動畫時可以指定讓他們上場。
 // 外觀資料與規則在 engine/looks.js；3D 預覽用 three3d.js 的同一套模型與換色，和動畫裡看到的一致。
 import {
-  AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
+  ACCESSORIES, AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
   describeLook, lookModel, normalizeLook, outfitName, outfitsFor,
 } from './engine/looks.js';
 import { load3d, makeInstance, three, want } from './engine/three3d.js';
@@ -65,6 +65,8 @@ export function initCreator({ store, uid, onChange }) {
   outfitSel.onchange = () => { const o = OUTFITS[outfitSel.value]; set({ outfit: outfitSel.value, main: o[3][0], second: o[3][1], accent: o[3][2], fabric: o[4] }); };
   const fabricSel = el('select', { id: 'ccFabric' }, Object.entries(FABRICS).map(([k, f]) => el('option', { value: k, textContent: f[0] })));
   fabricSel.onchange = () => set({ fabric: fabricSel.value });
+  const accSel = el('select', { id: 'ccAccessory' }, Object.entries(ACCESSORIES).map(([k, a]) => el('option', { value: k, textContent: a[0] })));
+  accSel.onchange = () => set({ accessory: accSel.value });
   const paletteBox = el('div', { className: 'chips' }, Object.entries(PALETTES).map(([name, p]) => {
     const b = el('button', { type: 'button', className: 'chip palette' }, [
       el('span', { className: 'dots' }, p.map((c) => { const d = el('i'); d.style.background = c; return d; })), name]);
@@ -86,6 +88,7 @@ export function initCreator({ store, uid, onChange }) {
     fieldset('穿搭風格', [
       row('服裝', outfitSel),
       row('材質', fabricSel),
+      row('配件', accSel),
       row('配色偏好', paletteBox),
       row('細部配色', el('div', { className: 'color-picks' }, [colorPick('main', '主色'), colorPick('second', '輔色'), colorPick('accent', '點綴'), colorPick('shoes', '鞋子')])),
     ]),
@@ -101,7 +104,7 @@ export function initCreator({ store, uid, onChange }) {
     for (const b of form.querySelectorAll('.swatch')) b.setAttribute('aria-pressed', String(L[b.dataset.field] === b.dataset.value));
     for (const i of form.querySelectorAll('input[type=color]')) i.value = L[i.dataset.field];
     fillOutfits(L.gender);
-    outfitSel.value = L.outfit; fabricSel.value = L.fabric;
+    outfitSel.value = L.outfit; fabricSel.value = L.fabric; accSel.value = L.accessory;
     $('ccSummary').textContent = describeLook(L) + `・${FABRICS[L.fabric][0]}`;
     draw();
   }
@@ -215,7 +218,7 @@ export function initCreator({ store, uid, onChange }) {
     const hairs = Object.keys(HAIR_STYLES).filter((h) => h !== (gender === 'female' ? 'buzz' : 'ponytail'));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
-    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3] });
+    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessory: Math.random() < 0.5 ? 'none' : r(ACCESSORIES) });
     sync();
   };
   function reset() {

@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, accessoryOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -274,6 +274,9 @@ export function makeInstance(a) {
   }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
+  // 身上的配件（圍巾、項鍊、背包）和服裝配件一起做
+  const acc = accessoryOf(L);
+  if (acc?.where === 'body') ex.push([acc.kind, acc.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
@@ -378,6 +381,29 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
       const cape = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.5, 1, 10, 1, true, Math.PI - 1.2, 2.4), mat(color, { side: THREE.DoubleSide }));
       cape.scale.set(H * 0.16, y0 - y1, H * 0.1); cape.position.set(0, (y0 + y1) / 2, zb + H * 0.07);
       put(cape, torso);
+    } else if (kind === 'scarf') { // 圍巾：脖子一圈，前面垂下一段
+      const y = g + H * 0.625, zf = at(front, y, H * 0.08), zb = at(back, y, -H * 0.06), cz = (zf + zb) / 2, rz = Math.max(H * 0.05, (zf - zb) / 2 + H * 0.012);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.32, 8, 18), m);
+      ring.scale.set(rz * 1.15, rz, H * 0.055); ring.rotation.x = Math.PI / 2; ring.position.set(0, y, cz);
+      put(ring, neck);
+      const y1 = g + H * 0.47, z1 = at(front, y1, H * 0.1) + H * 0.02;
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m);
+      tail.scale.set(H * 0.045, y - y1, H * 0.018); tail.position.set(H * 0.03, (y + y1) / 2, (zf + z1) / 2 + H * 0.012); tail.rotation.x = Math.atan2(zf - z1, y - y1);
+      put(tail, torso);
+    } else if (kind === 'necklace') { // 項鍊：細鍊子斜掛在胸前，下面一顆墜子
+      const y = g + H * 0.6, zf = at(front, y, H * 0.08), zb = at(back, y, -H * 0.06), cz = (zf + zb) / 2, rz = (zf - zb) / 2 + H * 0.006;
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 28), mat(color, { metalness: 0.7, roughness: 0.3 }));
+      chain.scale.set(rz * 1.1, rz, 1); chain.rotation.x = Math.PI / 2 - 0.5; chain.position.set(0, y - H * 0.01, cz);
+      put(chain, torso);
+      const yp = g + H * 0.565, gem = new THREE.Mesh(new THREE.OctahedronGeometry(H * 0.012), mat('#c94b6b', { metalness: 0.3, roughness: 0.2 }));
+      gem.position.set(0, yp, at(front, yp, H * 0.09) + H * 0.01); put(gem, torso);
+    } else if (kind === 'backpack') { // 背包：背上一個箱子＋前面的口袋
+      const y0 = g + H * 0.42, y1 = g + H * 0.61, zb = at(back, g + H * 0.52, -H * 0.08), d = H * 0.075;
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), m);
+      bag.scale.set(H * 0.15, y1 - y0, d); bag.position.set(0, (y0 + y1) / 2, zb - d / 2 + H * 0.004);
+      put(bag, torso);
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(new THREE.Color(color).multiplyScalar(0.8)));
+      pocket.scale.set(H * 0.1, (y1 - y0) * 0.4, d * 0.4); pocket.position.set(0, y0 + (y1 - y0) * 0.28, zb - d - d * 0.15); put(pocket, torso);
     } else if (kind === 'tails') { // 燕尾：腰後兩片往下到膝蓋
       const y0 = g + H * 0.36, y1 = g + H * 0.16, zb = at(back, g + H * 0.32, -H * 0.1);
       for (const sx of [1, -1]) {

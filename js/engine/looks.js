@@ -113,6 +113,24 @@ export const OUTFIT_SLOTS = {
   mage: [['Clothes'], ['Hat'], ['Gold']], elf: [['Clothes'], ['Hat'], ['Gold']], soldier: [['Main'], ['DarkGreen'], ['Black']],
 };
 /** 衣服材質 → 3D 的粗糙度與金屬感 */
+/** 配件：名稱、畫在哪裡（head 頭上、body 身上）、顏色（accent＝點綴色，其他是固定色） */
+export const ACCESSORIES = {
+  none: ['無', null, null],
+  glasses: ['眼鏡', 'head', '#2b2730'],
+  sunglasses: ['墨鏡', 'head', '#18181c'],
+  headphones: ['耳機', 'head', 'accent'],
+  scarf: ['圍巾', 'body', 'accent'],
+  necklace: ['項鍊', 'body', '#e3b341'],
+  backpack: ['背包', 'body', 'accent'],
+};
+/** 配件的顏色；戴帽子、頭盔的服裝不戴耳機（會穿過帽子） */
+export function accessoryOf(look) {
+  const a = ACCESSORIES[look?.accessory];
+  if (!a || !a[1]) return null;
+  if (look.accessory === 'headphones' && HEADWEAR.has(look.outfit)) return null;
+  return { kind: look.accessory, where: a[1], color: a[2] === 'accent' ? look.accent : a[2] };
+}
+
 export const FABRICS = {
   cotton: ['棉質', 0.85, 0], denim: ['丹寧', 0.95, 0], linen: ['亞麻', 0.9, 0], wool: ['羊毛呢', 0.8, 0], knit: ['針織', 1, 0],
   leather: ['皮革', 0.42, 0.05], silk: ['絲綢', 0.25, 0.08], metal: ['金屬', 0.32, 0.75],
@@ -153,6 +171,7 @@ export function normalizeLook(raw = {}) {
     fabric: pick(swapped ? null : r.fabric, FABRICS, OUTFITS[outfit][4]),
     main: hex(swapped ? null : r.main, m), second: hex(swapped ? null : r.second, s), accent: hex(swapped ? null : r.accent, a),
     shoes: hex(r.shoes, '#3a2a22'),
+    accessory: pick(r.accessory, ACCESSORIES, 'none'),
   };
   look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
   look.wk = BUILDS[look.build][1];
@@ -210,5 +229,6 @@ export function hairPlan(look, model = lookModel(look)) {
 /** 一句話描述（給 AI 的提示詞與角色卡片） */
 export function describeLook(look) {
   const who = { child: ['男孩', '女孩'], teen: ['少年', '少女'], adult: ['男人', '女人'], elder: ['爺爺', '奶奶'] }[look.age][look.gender === 'female' ? 1 : 0];
-  return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}`;
+  const acc = look.accessory && look.accessory !== 'none' ? `，${look.accessory === 'backpack' ? '揹' : '戴'}${ACCESSORIES[look.accessory][0]}` : '';
+  return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}${acc}`;
 }

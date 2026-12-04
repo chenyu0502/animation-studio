@@ -562,3 +562,22 @@ test('雲端儲存：雲端有資料時覆蓋這台電腦、沒有時把這台�
   assert.equal(statuses.at(-1).reason, '雲端儲存尚未開放');
   assert.equal(await createCloud({ read, write, onPulled() {}, onStatus() {} }).start({ uid: 'u1' }), false);
 });
+
+test('角色建立：配件（眼鏡、墨鏡、耳機、圍巾、項鍊、背包）', async () => {
+  const { normalizeLook, accessoryOf, describeLook, ACCESSORIES } = await import('../js/engine/looks.js');
+  assert.equal(normalizeLook({}).accessory, 'none');
+  assert.equal(normalizeLook({ accessory: 'crown' }).accessory, 'none');
+  assert.equal(accessoryOf(normalizeLook({})), null);
+  const bag = normalizeLook({ accessory: 'backpack', accent: '#d88a2c' });
+  assert.deepEqual(accessoryOf(bag), { kind: 'backpack', where: 'body', color: '#d88a2c' });
+  assert.match(describeLook(bag), /揹背包/);
+  assert.equal(accessoryOf(normalizeLook({ accessory: 'glasses' })).where, 'head');
+  // 戴帽子的服裝不戴耳機
+  assert.equal(accessoryOf(normalizeLook({ accessory: 'headphones', outfit: 'cowboy' })), null);
+  assert.equal(Object.keys(ACCESSORIES).length, 7);
+  // 2D 每種配件都畫得出來
+  for (const accessory of Object.keys(ACCESSORIES)) {
+    const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessory } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
+    sweep(compile(script));
+  }
+});
