@@ -15,7 +15,7 @@ import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { critterLift } from '../critters.js';
 import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
-import { realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
+import { REAL_CLIPS, realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
 const U = (200 * CHAR_SCALE) / 1.55;
@@ -146,6 +146,35 @@ function actor3d(ch, a) {
   }
   return inst;
 }
+
+/** 寫實人物坐下時的椅子：先算坐好時骨盆在模型裡的位置（只算一次），椅面放在骨盆下方 */
+function seatOf(inst) {
+  if (inst.seat) return inst.seat;
+  const C = REAL_CLIPS.sit, ac = inst.actions[C.clip];
+  if (!ac) return null;
+  for (const x of Object.values(inst.actions)) x.enabled = false;
+  ac.enabled = true; ac.setEffectiveWeight(1); ac.time = ac.getClip().duration - 1e-3;
+  inst.mixer.update(0);
+  inst.root.position.set(0, 0, 0); inst.root.rotation.set(0, 0, 0); inst.root.scale.setScalar(1);
+  inst.root.updateMatrixWorld(true);
+  return (inst.seat = inst.root.worldToLocal(inst.bones.Body.getWorldPosition(new (three().THREE.Vector3)())));
+}
+function chair3d(id, inst, seat, groundY) {
+  const src = interior.get('chair_1');
+  if (!src) return;
+  const { THREE } = three();
+  const o = solid('chair:' + id, () => src.clone());
+  const p = inst.root.localToWorld(seat.clone());
+  // 椅面高度 = 骨盆高度減一點；chair_1 的椅面約在整張椅子高度的 CHAIR_SEAT
+  const h = (p.y - groundY) * 0.86 / CHAIR_SEAT;
+  if (!o.userData.h) o.userData.h = new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3()).y;
+  o.scale.setScalar(h / o.userData.h);
+  // 椅子往後放一點，椅背在人的背後
+  const back = new THREE.Vector3(0, 0, -0.06 * h).applyEuler(inst.root.rotation);
+  o.position.set(p.x + back.x, groundY, p.z + back.z);
+  o.rotation.set(0, inst.root.rotation.y + CHAIR_YAW, 0);
+}
+const CHAIR_SEAT = 0.5, CHAIR_YAW = 0;
 
 function beastActor(ch, a, i) {
   const k = ch.id + '|' + a.beast;
@@ -341,16 +370,20 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const a = r;
       const inst = a.cat ? catActor(ch, a) : a.beast ? beastActor(ch, a, i) : actor3d(ch, a);
       const hm = heightM(ch, a);
+      const seat = a.real && REAL_CLIPS[st.act]?.seat ? seatOf(inst) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);
+      if (seat) chair3d(ch.id, inst, seat, Y);
       const B = inst.bones;
       const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
-      const fist = B.FistR ?? B.WristR;
+      // 寫實人物有些動作用左手（吃東西送到嘴邊）：明顯比較高的那隻手才是拿東西的手
+      let fist = B.FistR ?? B.WristR;
+      if (a.real && B.WristL && B.WristL.getWorldPosition(v).y > B.WristR.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = B.WristL;
       const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing };
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });

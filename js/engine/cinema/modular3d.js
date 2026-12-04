@@ -61,49 +61,52 @@ export function realAssign(cast) {
 }
 
 // ---------------------------------------------------------------- 動作 → 動畫片段（欄位意義同 three3d.js 的 PEOPLE_CLIPS）
-// 這套動畫沒有跳、歡呼、坐、撿東西：跳用跑步的騰空姿勢加上程式補的離地高度（hop），坐、蹲用翻滾起身前的蹲姿，
-// 撿東西、遞東西用「互動」伸手的姿勢，睡覺、跌倒用倒地。手上沒有槍時「持槍指向」就是伸手指人。
+// stride：每個循環前進的距離（2D 身高的倍數；寫實人物 1.72 公尺、2D 身高對應 1.55 公尺，所以是量到的「步距／身高」× 1.11）
+// 兩套動畫合在一起用：模型附的 24 段（揮手、指人、受擊…），加上「Universal Animation Library」1、2 代免費版轉到這副骨架的 24 段
+// （anims_*_ual.glb，tools/ual-retarget.html 轉的：走、跑、蹲著走、跳、坐、跳舞、說話、吃東西、雙手抱胸、搖頭、丟東西、撿東西、躺下…）。
+// 同名的片段（Interact、Roll）用模型附的。手上沒有槍時「持槍指向」就是伸手指人。
 export const REAL_CLIPS = {
-  idle: { clip: 'Idle_Neutral', loop: true },
-  walk: { clip: 'Walk', loop: true, stride: 0.75 },
-  sneak: { clip: 'Walk', loop: true, stride: 0.55 },
-  run: { clip: 'Run', loop: true, stride: 1.4 },
-  chase: { clip: 'Run', loop: true, stride: 1.4 },
-  flee: { clip: 'Run', loop: true, stride: 1.4 },
-  jump: { clip: 'Run', still: 0.3, hop: true },
+  idle: { clip: 'Idle_Loop', loop: true },
+  walk: { clip: 'Walk_Loop', loop: true, stride: 0.93 },
+  sneak: { clip: 'Crouch_Fwd_Loop', loop: true, stride: 1.04 },
+  run: { clip: 'Jog_Fwd_Loop', loop: true, stride: 1.64 },
+  chase: { clip: 'Sprint_Loop', loop: true, stride: 1.52 },
+  flee: { clip: 'Sprint_Loop', loop: true, stride: 1.52 },
+  jump: { clip: 'Jump', fit: true, hop: true },
   wave: { clip: 'Wave', loop: true },
   cheer: { clip: 'Wave', loop: true, hop: true },
-  dance: { clip: 'Wave', loop: true, dance: true },
-  talk: { clip: 'Idle_Neutral', loop: true, nod: true },
-  laugh: { clip: 'Idle_Neutral', loop: true, nod: true },
+  dance: { clip: 'Dance_Loop', loop: true },
+  talk: { clip: 'Idle_Talking_Loop', loop: true },
+  laugh: { clip: 'Idle_Talking_Loop', loop: true, nod: true },
   cry: { clip: 'HitRecieve_2', still: 0.3, droop: true },
-  angry: { clip: 'Punch_Right', loop: true },
-  surprised: { clip: 'HitRecieve', hold: true },
-  think: { clip: 'Idle_Neutral', loop: true, tilt: true },
+  angry: { clip: 'Idle_No_Loop', loop: true },
+  surprised: { clip: 'Hit_Chest', hold: true },
+  think: { clip: 'Idle_FoldArms_Loop', loop: true, tilt: true },
   point: { clip: 'Idle_Gun_Pointing', loop: true },
-  sit: { clip: 'Roll', still: 0.85 },
-  sleep: { clip: 'Death', hold: true },
-  fall: { clip: 'Death', hold: true },
-  spin: { clip: 'Idle_Neutral', loop: true, spin: true },
-  throw: { clip: 'Punch_Right', fit: true },
-  pickup: { clip: 'Roll', still: 0.85 },
+  sit: { clip: 'Sitting_Enter', hold: true, seat: true },
+  sleep: { clip: 'LayToIdle', still: 0.02 },
+  fall: { clip: 'Death01', hold: true },
+  spin: { clip: 'Idle_Loop', loop: true, spin: true },
+  throw: { clip: 'OverhandThrow', fit: true },
+  pickup: { clip: 'PickUp_Table', fit: true },
   give: { clip: 'Interact', still: 0.4 },
-  eat: { clip: 'Interact', still: 0.4, nod: true },
+  eat: { clip: 'Consume', loop: true },
   hug: { clip: 'Interact', still: 0.4 },
-  look: { clip: 'Idle', loop: true },
-  duck: { clip: 'Roll', still: 0.85 },
-  roll: { clip: 'Roll', loop: true },
+  look: { clip: 'Idle_Loop', loop: true },
+  duck: { clip: 'Crouch_Idle_Loop', loop: true },
+  roll: { clip: 'Walk_Carry_Loop', loop: true, stride: 0.92 },
   lift: { clip: 'Wave', still: 0.5 },
   kick: { clip: 'Kick_Right', fit: true },
 };
 
-/** 程式補的動作：跳躍、歡呼離地的高度（身高的倍數）、哭的時候低頭 */
+/** 程式補的動作：跳躍、歡呼離地的高度（身高的倍數）、哭的時候低頭。seat：這個動作要放椅子 */
 export function realExtra(inst, st) {
   const C = REAL_CLIPS[st.act] ?? REAL_CLIPS.idle, tau = st.tau ?? 0, dur = Math.max(0.3, st.dur ?? 1);
   if (C.droop && inst.bones.Head) inst.bones.Head.rotation.x += 0.45 * EZ.io(clamp(tau / 0.4));
   if (!C.hop) return 0;
   if (C.loop) return Math.abs(Math.sin(tau * Math.PI * 2.2)) * 0.12;
-  return Math.sin(Math.PI * clamp(tau / dur)) * 0.35;
+  // 跳躍片段是原地跳（起跳蹲、空中、落地），離地高度只加在中間騰空的那段
+  return Math.sin(Math.PI * clamp((tau / dur - 0.16) / 0.36)) * 0.3;
 }
 
 // ---------------------------------------------------------------- 載入
@@ -114,9 +117,9 @@ const loadGlb = (name) => (lib.pending[name] ??= three().loader.loadAsync(BASE +
 export function realWant(a) {
   if (realLoaded(a)) return Promise.resolve(true);
   if (!three()) return Promise.resolve(false);
-  return Promise.all([loadGlb(a.model), loadGlb(a.anims)]).then(([m, an]) => {
+  return Promise.all([loadGlb(a.model), loadGlb(a.anims), loadGlb(a.anims + '_ual')]).then(([m, an, ual]) => {
     lib.models[a.model] = m.scene;
-    lib.anims[a.anims] ??= Object.fromEntries(an.animations.map((c) => [c.name, c]));
+    lib.anims[a.anims] ??= Object.fromEntries([...ual.animations, ...an.animations].map((c) => [c.name, c]));
     onLoad?.();
     return true;
   }).catch((e) => { console.warn('3D 寫實人物載入失敗', a.model, e); return false; });
@@ -148,5 +151,6 @@ export function realInstance(a) {
     o.castShadow = true; o.receiveShadow = true;
     if (skin && o.material?.name === 'Skin') { o.material = o.material.clone(); o.material.color.copy(skin); }
   });
-  return { look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true };
+  // spec.stride：小孩縮小了，步伐跟著縮（clipTime 依身高算步數）
+  return { look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true, spec: { stride: a.kid ? 0.74 : 1 } };
 }

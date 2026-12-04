@@ -658,10 +658,17 @@ test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑�
     assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${a.file}.glb`, import.meta.url)), a.file);
     assert.ok(a.file.startsWith('modular/')); // 不混用 Q 版模型
   }
-  // 每個劇本動作都有對應的片段，而且是這套動畫有的名稱
-  const CLIPS = ['Death', 'HitRecieve', 'HitRecieve_2', 'Idle', 'Idle_Gun_Pointing', 'Idle_Neutral', 'Interact', 'Kick_Right', 'Punch_Right', 'Roll', 'Run', 'Walk', 'Wave'];
-  for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman'].includes(k))) {
-    assert.ok(REAL_CLIPS[act], act);
-    assert.ok(CLIPS.includes(REAL_CLIPS[act].clip), act);
+  // 每個劇本動作都有對應的片段，而且男女版的動畫檔（模型附的 + Universal Animation Library 轉的）都有這個名稱
+  const clipsOf = (f) => {
+    const buf = fs.readFileSync(new URL(`../vendor/quaternius/modular/${f}.glb`, import.meta.url));
+    const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+    return json.animations.map((a) => a.name);
+  };
+  for (const g of ['men', 'women']) {
+    const names = new Set([...clipsOf(`anims_${g}`), ...clipsOf(`anims_${g}_ual`)]);
+    for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman'].includes(k))) {
+      assert.ok(REAL_CLIPS[act], act);
+      assert.ok(names.has(REAL_CLIPS[act].clip), `${g} ${act} ${REAL_CLIPS[act].clip}`);
+    }
   }
 });

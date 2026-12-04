@@ -26,3 +26,14 @@ https://creativecommons.org/publicdomain/zero/1.0/
    處理方式：用 gltf-transform 去掉角色檔裡的動畫、合併重複資料、量化；24 個動畫依性別各存一份共用檔
    （modular/anims_men.glb、modular/anims_women.glb，只有骨架與動畫）：Idle、Idle_Neutral、Walk、Run、
    Run_Back／Left／Right、Wave、Interact、Roll、Death、HitRecieve、Punch、Kick、Sword、Gun 系列。
+
+5. Universal Animation Library 與 Universal Animation Library 2（免費的 Standard 版，作者 Quaternius，CC0 1.0）
+   來源：https://quaternius.com/packs/universalanimationlibrary.html（頁面標示 CC0），
+   檔案取自作者在 OpenGameArt 上傳的版本 https://opengameart.org/content/universal-animation-library
+   與 https://opengameart.org/content/universal-animation-library-2（zip 內 License.txt 都是 CC0 1.0）。
+   處理方式：用 tools/ual-retarget.html 把其中 24 段動畫轉到 Modular Men／Women 的骨架，
+   再用 tools/animpack.mjs 去掉多餘關鍵格、旋轉改成 16 位元整數，存成 modular/anims_men_ual.glb、modular/anims_women_ual.glb：
+   Idle_Loop、Idle_Talking_Loop、Dance_Loop、Death01、Hit_Chest、Jog_Fwd_Loop、Sprint_Loop、Walk_Loop、Crouch_Idle_Loop、
+   Crouch_Fwd_Loop、Roll、Interact、PickUp_Table、Sitting_Enter、Sitting_Idle_Loop、Sitting_Talking_Loop、
+   Jump（Jump_Start 前 0.6 秒＋Jump_Loop 前 0.25 秒＋Jump_Land 前 0.8 秒接成一段）（以上 1 代），
+   Consume、Idle_FoldArms_Loop、Idle_No_Loop、Yes、LayToIdle、OverhandThrow、Walk_Carry_Loop、Hit_Knockback（以上 2 代）。

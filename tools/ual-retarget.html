@@ -1,0 +1,129 @@
+<!doctype html>
+<!--
+  Quaternius「Universal Animation Library」1、2 代免費版（CC0，OpenGameArt）→ Modular Men／Women 骨架的動畫 glb。
+  用法：把兩個 zip 裡的 AnimationLibrary_Godot_Standard.glb、UAL2_Standard.glb 改名成 tools/ual/ual1.glb、ual2.glb（不進版控），
+  在專案根目錄開本機伺服器，用瀏覽器開 tools/ual-retarget.html?t=men_suit&clips=Walk_Loop,Jump_Start@0-0.6%2BJump_Loop@0-0.25%2BJump_Land@0-0.8:Jump
+  （t＝目標骨架的模型；clips 用逗號分隔，「A+B」接成一段，「名稱@起-迄」取一段秒數，「:新名稱」改名），
+  轉完 window.__glb 是 base64 的 glb，再用 tools/animpack.mjs 壓縮成 vendor/quaternius/modular/anims_*_ual.glb。
+  做法：兩邊都用 T 字型當基準（來源是 A_TPose 片段、目標是綁定姿勢），每根骨頭的世界旋轉＝來源目前的世界旋轉 × 來源基準的反轉 × 目標基準；
+  骨盆位置依骨盆高度比例縮放；目標的腳是獨立的 IK 骨頭，位置用小腿末端算，腳才接得上。
+-->
+<body><script type="module">
+import * as THREE from '../vendor/three/three.module.min.js';
+import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
+import { GLTFExporter } from '../vendor/three/addons/exporters/GLTFExporter.js';
+const q = new URLSearchParams(location.search);
+const L = new GLTFLoader();
+const FPS = 30;
+const SIDES = ['L', 'R'];
+// 目標骨頭 ← 來源骨頭（兩套命名：UAL1 是 Rigify 的 DEF-*，UAL2 是 UE 命名）
+function mapFor(ue) {
+  const m = {};
+  const S = (l, r) => SIDES.map((s, i) => [s, i ? r : l]);
+  if (!ue) {
+    Object.assign(m, { Body: 'DEF-hips', Abdomen: 'DEF-spine001', Torso: 'DEF-spine002', Chest: 'DEF-spine003', Neck: 'DEF-neck', Head: 'DEF-head' });
+    for (const [s] of S()) {
+      Object.assign(m, { ['Shoulder' + s]: `DEF-shoulder${s}`, ['UpperArm' + s]: `DEF-upper_arm${s}`, ['LowerArm' + s]: `DEF-forearm${s}`, ['Wrist' + s]: `DEF-hand${s}`,
+        ['UpperLeg' + s]: `DEF-thigh${s}`, ['LowerLeg' + s]: `DEF-shin${s}`, ['Foot' + s]: `DEF-foot${s}` });
+      for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (let k = 1; k <= 3; k++) m[`${f}${k}${s}`] = `DEF-f_${f.toLowerCase()}0${k}${s}`;
+      for (let k = 1; k <= 3; k++) m[`Thumb${k}${s}`] = `DEF-thumb0${k}${s}`;
+    }
+  } else {
+    Object.assign(m, { Body: 'pelvis', Abdomen: 'spine_01', Torso: 'spine_02', Chest: 'spine_03', Neck: 'neck_01', Head: 'Head' });
+    for (const s of SIDES) {
+      const l = s.toLowerCase();
+      Object.assign(m, { ['Shoulder' + s]: `clavicle_${l}`, ['UpperArm' + s]: `upperarm_${l}`, ['LowerArm' + s]: `lowerarm_${l}`, ['Wrist' + s]: `hand_${l}`,
+        ['UpperLeg' + s]: `thigh_${l}`, ['LowerLeg' + s]: `calf_${l}`, ['Foot' + s]: `foot_${l}` });
+      for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) for (let k = 1; k <= 3; k++) m[`${f}${k}${s}`] = `${f.toLowerCase()}_0${k}_${l}`;
+      for (let k = 1; k <= 3; k++) m[`Thumb${k}${s}`] = `thumb_0${k}_${l}`;
+    }
+  }
+  return m;
+}
+const out = [];
+const tgtFile = q.get('t'), want = q.get('clips').split(',');
+const tgt = await L.loadAsync(`../vendor/quaternius/modular/${tgtFile}.glb`);
+const T = {}; let skel = null, arm = null;
+tgt.scene.traverse((o) => { if (o.isBone) T[o.name] = o; if (o.isSkinnedMesh && !skel) skel = o.skeleton; });
+arm = T.Root.parent;
+// 原本節點上的局部位置（動畫用的單位）與 pose() 之後的單位比例
+const nodeLen = T.Abdomen.position.length();
+skel.pose(); tgt.scene.updateMatrixWorld(true);
+const sPos = nodeLen / T.Abdomen.position.length();
+const order = []; T.Root.traverse((b) => b.isBone && order.push(b));
+const tRefLocal = new Map(order.map((b) => [b, { q: b.quaternion.clone(), p: b.position.clone() }]));
+const tRefWorldQ = new Map(order.map((b) => [b, b.getWorldQuaternion(new THREE.Quaternion())]));
+const tBodyRef = T.Body.getWorldPosition(new THREE.Vector3());
+const tGround = Math.min(T.FootL.getWorldPosition(new THREE.Vector3()).y, T.FootR.getWorldPosition(new THREE.Vector3()).y);
+const footInShin = {};
+for (const s of SIDES) footInShin[s] = T['LowerLeg' + s].worldToLocal(T['Foot' + s].getWorldPosition(new THREE.Vector3()));
+
+for (const srcFile of ['ual1', 'ual2']) {
+  const src = await L.loadAsync(`./ual/${srcFile}.glb`);
+  const M = mapFor(srcFile === 'ual2');
+  const S = {}; src.scene.traverse((o) => { if (o.isBone) S[o.name] = o; });
+  const mixer = new THREE.AnimationMixer(src.scene);
+  const setClip = (name, time) => { mixer.stopAllAction(); const c = src.animations.find((a) => a.name === name); const ac = mixer.clipAction(c); ac.play(); ac.time = time; mixer.update(0); src.scene.updateMatrixWorld(true); return c; };
+  setClip('A_TPose', 0);
+  const sRefWorldQ = {}; for (const [t, s] of Object.entries(M)) sRefWorldQ[t] = S[s].getWorldQuaternion(new THREE.Quaternion());
+  const sHipRef = S[M.Body].getWorldPosition(new THREE.Vector3());
+  const sGround = Math.min(S[M.FootL].getWorldPosition(new THREE.Vector3()).y, S[M.FootR].getWorldPosition(new THREE.Vector3()).y);
+  const k = (tBodyRef.y - tGround) / (sHipRef.y - sGround);
+  for (const entry of want) {
+    const [name, rename] = entry.split(':');
+    // 「A+B+C」：幾段接成一段（例如起跳＋空中＋落地）
+    // 「名稱@起-迄」只取一段（秒）
+    const segs = name.split('+').map((nm) => { const [n0, r] = nm.split('@'); const c = src.animations.find((a) => a.name === n0); if (!c) return null; const [a0, b0] = r ? r.split('-').map(Number) : [0, c.duration]; return { c, a0, b0: Math.min(b0, c.duration) }; });
+    if (segs.some((c) => !c)) continue;
+    const frames = [];
+    let t0 = 0;
+    for (const { c, a0, b0 } of segs) { const len = b0 - a0, m = Math.max(2, Math.round(len * FPS) + 1); for (let j = 0; j < m; j++) if (!(frames.length && j === 0)) frames.push([c.name, a0 + Math.min(len, j / FPS), t0 + Math.min(len, j / FPS)]); t0 += len; }
+    const clip = { duration: t0 };
+    const n = frames.length;
+    const times = new Float32Array(n);
+    const qv = new Map(order.map((b) => [b, new Float32Array(n * 4)]));
+    const pv = { Body: new Float32Array(n * 3), FootL: new Float32Array(n * 3), FootR: new Float32Array(n * 3) };
+    const tmpQ = new THREE.Quaternion(), pq = new THREE.Quaternion(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const [cn, ct, tt] = frames[i]; times[i] = tt;
+      setClip(cn, ct);
+      for (const b of order) {
+        b.position.copy(tRefLocal.get(b).p); b.quaternion.copy(tRefLocal.get(b).q);
+        const sn = M[b.name];
+        if (sn) {
+          // 世界旋轉 = 來源目前的世界旋轉 × 來源基準的反轉 × 目標基準
+          tmpQ.copy(S[sn].getWorldQuaternion(new THREE.Quaternion())).multiply(sRefWorldQ[b.name].clone().invert()).multiply(tRefWorldQ.get(b));
+          b.parent.getWorldQuaternion(pq);
+          b.quaternion.copy(pq.invert().multiply(tmpQ));
+        }
+        if (b === T.Body) {
+          const sp = S[M.Body].getWorldPosition(new THREE.Vector3()).sub(sHipRef).multiplyScalar(k);
+          b.parent.updateWorldMatrix(true, false);
+          b.position.copy(b.parent.worldToLocal(tBodyRef.clone().add(sp)));
+        }
+        if (b === T.FootL || b === T.FootR) {
+          const s = b === T.FootL ? 'L' : 'R';
+          T['LowerLeg' + s].updateWorldMatrix(true, false);
+          const w = T['LowerLeg' + s].localToWorld(footInShin[s].clone());
+          b.parent.updateWorldMatrix(true, false);
+          b.position.copy(b.parent.worldToLocal(w));
+        }
+        b.updateWorldMatrix(false, false);
+        b.quaternion.toArray(qv.get(b), i * 4);
+      }
+      for (const key of Object.keys(pv)) T[key].position.clone().multiplyScalar(sPos).toArray(pv[key], i * 3);
+    }
+    const tracks = [];
+    for (const b of order) tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, qv.get(b)));
+    for (const key of Object.keys(pv)) tracks.push(new THREE.VectorKeyframeTrack(key + '.position', times, pv[key]));
+    out.push(new THREE.AnimationClip(rename || name, clip.duration, tracks));
+  }
+}
+// 匯出：只有骨架（沒有網格）＋ 動畫，和 anims_men.glb 一樣
+for (const b of order) { b.position.copy(tRefLocal.get(b).p).multiplyScalar(sPos); b.quaternion.copy(tRefLocal.get(b).q); }
+const rig = new THREE.Group(); rig.name = 'CharacterArmature'; rig.add(T.Root);
+const glb = await new GLTFExporter().parseAsync(rig, { binary: true, animations: out });
+const bytes = new Uint8Array(glb); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+window.__glb = btoa(s);
+document.title = 'done ' + out.map((c) => c.name).join(',');
+</script>
