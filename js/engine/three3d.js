@@ -389,13 +389,20 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
       const tail = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m);
       tail.scale.set(H * 0.045, y - y1, H * 0.018); tail.position.set(H * 0.03, (y + y1) / 2, (zf + z1) / 2 + H * 0.012); tail.rotation.x = Math.atan2(zf - z1, y - y1);
       put(tail, torso);
-    } else if (kind === 'necklace') { // 項鍊：細鍊子斜掛在胸前，下面一顆墜子
-      const y = g + H * 0.6, zf = at(front, y, H * 0.08), zb = at(back, y, -H * 0.06), cz = (zf + zb) / 2, rz = (zf - zb) / 2 + H * 0.006;
-      const chain = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 28), mat(color, { metalness: 0.7, roughness: 0.3 }));
-      chain.scale.set(rz * 1.1, rz, 1); chain.rotation.x = Math.PI / 2 - 0.5; chain.position.set(0, y - H * 0.01, cz);
+    } else if (kind === 'necklace') { // 項鍊：細鍊子掛在後頸，往前垂到胸口（前面最低），下面一顆墜子
+      const yTop = g + H * 0.6, drop = H * 0.06, zf0 = at(front, yTop, H * 0.08), zb = at(back, yTop, -H * 0.06);
+      const cz = (zf0 + zb) / 2, rz = (zf0 - zb) / 2 + H * 0.008, rx = rz * 1.08, pts = [];
+      const zf1 = Math.max(at(front, yTop - drop, zf0), at(front, yTop - drop * 0.5, zf0));
+      for (let i = 0; i < 32; i++) {
+        const t = (i / 32) * Math.PI * 2, c = Math.cos(t), w = Math.pow(Math.max(0, c), 1.6), y = yTop - drop * w;
+        const zFront = zf0 + (zf1 - zf0) * (w) + H * 0.007; // 前面照胸口的斜度平滑往下，不逐段量（會鋸齒）
+        pts.push(new THREE.Vector3(Math.sin(t) * rx * (1 - 0.35 * w), y, c > 0 ? cz + c * (zFront - cz) : cz + c * rz));
+      }
+      const chain = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 64, H * 0.0035, 5, true), mat(color, { metalness: 0.7, roughness: 0.3 }));
       put(chain, torso);
-      const yp = g + H * 0.565, gem = new THREE.Mesh(new THREE.OctahedronGeometry(H * 0.012), mat('#c94b6b', { metalness: 0.3, roughness: 0.2 }));
-      gem.position.set(0, yp, at(front, yp, H * 0.09) + H * 0.01); put(gem, torso);
+      // 墜子吊在鍊子最低點（正前方）下面
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(H * 0.012), mat('#c94b6b', { metalness: 0.3, roughness: 0.2 }));
+      gem.position.set(0, yTop - drop - H * 0.013, zf1 + H * 0.01); put(gem, torso);
     } else if (kind === 'backpack') { // 背包：背上一個箱子＋前面的口袋
       const y0 = g + H * 0.42, y1 = g + H * 0.61, zb = at(back, g + H * 0.52, -H * 0.08), d = H * 0.075;
       const bag = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), m);

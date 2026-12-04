@@ -198,15 +198,17 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
   const c = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]), ff = f * sx, gap = 22 * s, rot = (p.rot || 0) * f;
   const at = (dx, dy) => [c[0] + dx * Math.cos(rot) - dy * Math.sin(rot), c[1] + dx * Math.sin(rot) + dy * Math.cos(rot)];
   const ex = [-gap, gap].map((d) => d + 6 * s * ff);
-  const ring = (cx) => { const P = []; for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI * 2; P.push(at(cx + Math.cos(a) * 13 * s, Math.sin(a) * 11 * s)); } return P; };
+  // 鏡框比眼睛（最大到睜大眼 8×11、睫毛到 13）大一圈，不壓到眼睛；兩邊同一高度
+  const lx = 16 * s, lyR = 14 * s;
+  const ring = (cx) => { const P = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2; P.push(at(cx + Math.cos(a) * lx, -1 * s + Math.sin(a) * lyR)); } return P; };
   for (const [i, cx] of ex.entries()) {
     if (acc.kind === 'sunglasses') pt.fill(ring(cx), '#18181c', { key: key + 'sg' + i, outline: false, flat: true });
     pt.line(ring(cx), acc.color, 3 * s, { key: key + 'gl' + i, noJitter: true });
   }
-  pt.line([at(ex[0] + 13 * s, -2 * s), at(ex[1] - 13 * s, -2 * s)], acc.color, 3 * s, { key: key + 'glB', noJitter: true });
-  // 鏡腳：往後腦方向
-  const back = ff > 0 ? ex[0] - 13 * s : ex[1] + 13 * s;
-  pt.line([at(back, -2 * s), at(back - ff * 24 * s, -6 * s)], acc.color, 3 * s, { key: key + 'glT', noJitter: true });
+  pt.line([at(ex[0] + lx, -4 * s), at(ex[1] - lx, -4 * s)], acc.color, 3 * s, { key: key + 'glB', noJitter: true });
+  // 鏡腳：後腦那一側水平往耳朵（和鏡框同高，不往下斜）
+  const back = ff > 0 ? ex[0] - lx : ex[1] + lx;
+  pt.line([at(back, -4 * s), at(back - ff * 14 * s, -4 * s)], acc.color, 3 * s, { key: key + 'glT', noJitter: true });
 }
 
 /** 動物（貓、狗）的姿勢 */
@@ -583,6 +585,20 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
     if (ch.hair === 'bob') pt.fill(T(rot(ellipsePts(hc[0] - R * 0.12, hc[1] + R * 0.12, R * 1.14, R * 1.06, 0, 28))), c, { key: k + 'bob', role: 'hair' });
     // 雙髮髻：頭頂兩側各一顆
     if (ch.hair === 'pigtails') for (const sx of [-1, 1]) pt.fill(T(rot(circlePts(hc[0] + sx * R * 0.72 - R * 0.1, hc[1] - R * 0.86, R * 0.34, 18))), c, { key: k + 'pt' + sx, role: 'hair' });
+    // 捲髮：頭頂到後腦一圈蓬蓬的小捲（一顆顆圓）
+    if (ch.hair === 'curly') for (let i = 0; i <= 10; i++) {
+      const t = Math.PI * 0.78 + (i / 10) * Math.PI * 1.32, rr = R * (1.02 + (i % 2) * 0.06);
+      pt.fill(T(rot(circlePts(hc[0] + Math.cos(t) * rr - R * 0.06, hc[1] + Math.sin(t) * rr, R * 0.3, 14))), c, { key: k + 'cl' + i, role: 'hair' });
+    }
+    // 波浪捲：披肩長髮，外緣一路起伏，髮尾往外蓬
+    if (ch.hair === 'wavy') {
+      const P = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = (i / 40) * Math.PI * 2, wv = 1 + 0.07 * Math.sin(t * 9) + 0.08 * Math.max(0, Math.sin(t));
+        P.push([hc[0] - R * 0.18 + Math.cos(t) * R * 1.22 * wv, hc[1] + R * 0.5 + Math.sin(t) * R * 1.45 * wv]);
+      }
+      pt.fill(T(rot(P)), c, { key: k + 'wv', role: 'hair' });
+    }
     // 單馬尾：後腦綁起，往下垂到肩膀
     if (ch.hair === 'ponytail') {
       pt.fill(T(rot(ellipsePts(hc[0] - R * 1.12, hc[1] + R * 0.35, R * 0.3, R * 0.85, -0.3, 20))), c, { key: k + 'pony', role: 'hair' });
@@ -597,13 +613,20 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
     const spikes = [];
     for (let i = 0; i <= 8; i++) { const t = Math.PI * 1.05 + (i / 8) * Math.PI * 0.9, rr = R * (i % 2 ? 1.08 : 1.38); spikes.push([hc[0] + Math.cos(t) * rr, hc[1] + Math.sin(t) * rr]); }
     pt.fill(T(rot([...spikes, [hc[0] + R * 0.9, hc[1] - R * 0.05], [hc[0] - R * 0.95, hc[1] + R * 0.1]])), c, { key: k + 'sp', role: 'hair' });
+  } else if (ch.hair === 'curly') {
+    // 捲髮前層：頭頂一片，前緣是一排小捲當瀏海
+    pt.fill(T(rot([...cap, [hc[0] + R * 0.95, hc[1] - R * 0.2], [hc[0] - R * 0.95, hc[1] + R * 0.05]])), c, { key: k + 'cap', role: 'hair' });
+    for (let i = 0; i < 6; i++) {
+      const t = Math.PI * 1.08 + (i / 5) * Math.PI * 0.84;
+      pt.fill(T(rot(circlePts(hc[0] + Math.cos(t) * R * 0.98, hc[1] + Math.sin(t) * R * 0.98 + R * 0.06, R * 0.22, 12))), c, { key: k + 'cf' + i, role: 'hair' });
+    }
   } else if (ch.hair === 'buzz') {
     // 三分頭：貼著頭皮的一層，髮際線高、沒有瀏海
     const buzz = [];
     for (let i = 0; i <= 20; i++) { const t = Math.PI * 0.92 + (i / 20) * Math.PI * 1.0; buzz.push([hc[0] + Math.cos(t) * R * 1.02, hc[1] + Math.sin(t) * R * 1.02]); }
     pt.fill(T(rot([...buzz, [hc[0] + R * 0.75, hc[1] - R * 0.5], [hc[0] - R * 0.2, hc[1] - R * 0.55], [hc[0] - R * 0.7, hc[1] + R * 0.05]])), c, { key: k + 'buzz', role: 'hair' });
   } else {
-    const fringe = [[hc[0] + R * 1.02, hc[1] - R * 0.05], [hc[0] + R * 0.6, hc[1] - R * 0.32], [hc[0] + R * 0.15, hc[1] - R * 0.18], [hc[0] - R * 0.3, hc[1] - R * 0.36], [hc[0] - R * 0.98, hc[1] + (ch.hair === 'long' ? R * 0.5 : ch.hair === 'bob' ? R * 0.75 : R * 0.15)]];
+    const fringe = [[hc[0] + R * 1.02, hc[1] - R * 0.05], [hc[0] + R * 0.6, hc[1] - R * 0.32], [hc[0] + R * 0.15, hc[1] - R * 0.18], [hc[0] - R * 0.3, hc[1] - R * 0.36], [hc[0] - R * 0.98, hc[1] + (ch.hair === 'long' || ch.hair === 'wavy' ? R * 0.5 : ch.hair === 'bob' ? R * 0.75 : R * 0.15)]];
     pt.fill(T(rot([...cap, ...fringe])), c, { key: k + 'cap', role: 'hair' });
   }
 }

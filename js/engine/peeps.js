@@ -13,6 +13,8 @@ const HEADS = {
   ponytail: ['long-bangs', 'medium-bangs'],
   bun: ['bun', 'bun-2'],
   pigtails: ['buns', 'bantu-knots'],
+  curly: ['twists', 'twists-2'],
+  wavy: ['long-curly'],
   bald: ['no-hair-1', 'no-hair-2', 'no-hair-3'],
   'old-man': ['no-hair-2', 'no-hair-3'],
   'old-woman': ['medium-bangs-2'], // 素材的頭髮和輪廓線同一種黑色不能換色，奶奶用淺色捲髮那款

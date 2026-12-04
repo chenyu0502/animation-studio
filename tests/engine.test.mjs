@@ -591,3 +591,21 @@ test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機�
   assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'beanie', 'scarf', 'necklace', 'backpack', 'watch', 'handbag']);
   sweep(compile(script));
 });
+
+test('角色建立：捲髮、波浪捲（3D 做法、AI 劇本認得、2D 畫得出來）', async () => {
+  const { normalizeLook, hairPlan, describeLook, HAIR_STYLES } = await import('../js/engine/looks.js');
+  assert.equal(HAIR_STYLES.curly, '捲髮');
+  assert.equal(HAIR_STYLES.wavy, '波浪捲');
+  // 捲髮：藏起原本的頭髮，鋪一層貼頭短髮再加小捲；波浪捲：借長髮再做成波浪，模型本身是長髮就直接用
+  assert.deepEqual(hairPlan(normalizeLook({ gender: 'male', hair: 'curly' })), { own: false, donor: null, extra: 'curls' });
+  assert.deepEqual(hairPlan(normalizeLook({ gender: 'female', hair: 'wavy' }), 'casual_female'), { own: false, donor: 'casual3_female', extra: 'waves' });
+  assert.deepEqual(hairPlan(normalizeLook({ gender: 'female', hair: 'wavy' }), 'casual3_female'), { own: true, donor: null, extra: 'waves' });
+  assert.match(describeLook(normalizeLook({ gender: 'female', hair: 'wavy' })), /波浪捲/);
+  const { script } = normalizeScript({ duration: 5, characters: [
+    { id: 'a', name: '阿捲', hair: 'curly', accessories: ['glasses'] },
+    { id: 'b', name: '小波', hair: 'wavy', look: { gender: 'female', hair: 'wavy', accessories: ['glasses', 'necklace'] } },
+  ], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
+  assert.deepEqual(script.characters.map((c) => c.hair), ['curly', 'wavy']);
+  assert.equal(script.characters[1].voice, 'woman');
+  sweep(compile(script));
+});

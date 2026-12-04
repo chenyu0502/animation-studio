@@ -172,6 +172,20 @@ function lengthenHair(THREE, root, H, k = 3) {
 }
 
 /**
+ * 波浪捲：眼睛以下的髮絲照高度往外、往內起伏（離頭的中軸線推出去或收回來），越往下越蓬（世界座標）。
+ */
+function waveHair(THREE, root, H) {
+  const R = Math.max(H.r.x, H.r.z), top = H.c.y + H.r.y * 0.1;
+  for (const m of hairMeshes(root)) hairVerts(THREE, m, (v) => {
+    const d = (top - v.y) / H.r.y;
+    if (d <= 0) return;
+    const dx = v.x - H.c.x, dz = v.z - H.c.z, len = Math.hypot(dx, dz) || 1;
+    const push = R * (0.13 * Math.sin(d * 4.2) * Math.min(1, d * 1.5) + 0.1 * Math.min(d, 1.6));
+    v.x += (dx / len) * push; v.z += (dz / len) * push;
+  });
+}
+
+/**
  * 三分頭：從皮膚網格取出頭頂、後腦與兩側（髮際線以上、臉以外）的三角形，往外推一點，
  * 做成一層貼著頭皮的極短髮，顏色是髮色混一點膚色（看得到頭皮）。跟皮膚綁同一副骨架。
  */
@@ -251,7 +265,9 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
   if (donor) borrowHair(THREE, root, donor, look.hairColor);
   if (hat) trimUnderHat(THREE, root, H);
   if (look.hair === 'long') lengthenHair(THREE, root, H);
-  if (plan.extra === 'buzz' && sk && center) buzzCut(THREE, H, sk, center, look);
+  if (plan.extra === 'waves') { lengthenHair(THREE, root, H, 1.6); waveHair(THREE, root, H); }
+  // 三分頭的貼頭短髮；捲髮也先鋪一層，上面再加一顆顆小捲
+  if ((plan.extra === 'buzz' || plan.extra === 'curls') && sk && center) buzzCut(THREE, H, sk, center, look);
   const hair = mat(look.hairColor), tie = mat(new THREE.Color(look.hairColor).multiplyScalar(0.7));
   const S = () => new THREE.SphereGeometry(1, 12, 9);
   const knot = (p, k, ring) => { // 髮髻：一顆圓球，根部一圈髮圈
@@ -289,7 +305,21 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
       }
       g.setIndex(tri);
     }
-    hatR = Math.min(hatR, 1.25);
+    hatR = Math.min(Math.max(hatR, 1.1), 1.25); // 至少比頭皮（三分頭、捲髮的貼頭短髮）大一圈
+  }
+  // ---- 捲髮：頭頂、兩側、後腦一顆顆低多邊形的小捲（球面上平均分布的點）；戴帽子時帽子裡的不做
+  if (plan.extra === 'curls') {
+    const curlMat = [mat(look.hairColor, { roughness: 0.95 }), mat(new THREE.Color(look.hairColor).multiplyScalar(0.82), { roughness: 0.95 })];
+    const geo = new THREE.IcosahedronGeometry(1, 1), cut = capHat ? hatBase : hat ? eyeTop + 0.3 : Infinity, N = 90;
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (2 * (i + 0.5)) / N, rr = Math.sqrt(1 - y * y), t = i * 2.399963;
+      const x = Math.cos(t) * rr, z = Math.sin(t) * rr;
+      // 臉的前面只留額頭以上；兩側到耳朵上方；後腦到頸背
+      const ok = z > 0.35 ? y > eyeTop + 0.28 : z > -0.2 ? y > -0.15 : y > -0.7;
+      if (!ok || y * 1.08 > cut) continue;
+      const k = 0.24 + ((i * 37) % 7) * 0.012;
+      add(geo, curlMat[i % 2], [x * 1.08, y * 1.08 + 0.04, z * 1.08 - 0.03], [k, k, k], [i, i * 2, 0]);
+    }
   }
   // ---- 頭上的配件：眼鏡、墨鏡、耳機、帽子（looks.js 的 accessoriesOf，可以同時戴好幾個）
   for (const acc of accs) {
@@ -297,13 +327,31 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     const frame = mat(acc.color, { roughness: 0.4, metalness: 0.2 });
     const eyeY = (eyeTop + eyeBot) / 2, z = front + 0.1, lr = Math.max(0.2, (eyeTop - eyeBot) * 0.9);
     if (acc.kind === 'glasses' || acc.kind === 'sunglasses') {
-      for (const sx of [1, -1]) {
-        if (acc.kind === 'sunglasses') add(new THREE.CylinderGeometry(1, 1, 1, 16), mat('#141418', { roughness: 0.15, metalness: 0.5 }), [sx * eyeX, eyeY, z], [lr * 1.1, 0.04, lr * 0.95], [Math.PI / 2, 0, 0]);
-        add(new THREE.TorusGeometry(1, 0.13, 6, 18), frame, [sx * eyeX, eyeY, z + 0.01], [lr * 1.12, lr * 0.98, lr]);
+      // 依兩眼各自的位置做鏡框：上緣在眉毛下方、下緣在眼睛下方一點（不壓到眼睛），寬度不超過兩眼距離的一半
+      // （臉窄的鏡片就小）；兩邊各自對準自己的眼睛，鏡框順著兩眼連線的角度（不會一邊高一邊低），鏡片微微順著臉的弧度轉。
+      // 眼睛的網格上半截常被量成眉毛的一部分，所以上緣以眉毛頂端往下算
+      parts.updateMatrixWorld(true);
+      const ly = (wy) => (wy - H.c.y) / Ry;
+      const eyes = H.sides.map((sd) => {
+        const l = parts.worldToLocal(sd.eye.getCenter(new THREE.Vector3()));
+        const top = ly(sd.brow.max.y) - 0.13, bot = ly(sd.eye.min.y) - 0.08;
+        return { x: l.x, z: l.z, y: (top + bot) / 2, h: (top - bot) / 2 };
+      }).sort((a, b) => a.x - b.x);
+      const span = eyes[1].x - eyes[0].x, mid = (eyes[0].x + eyes[1].x) / 2, midY = (eyes[0].y + eyes[1].y) / 2;
+      const roll = Math.atan2(eyes[1].y - eyes[0].y, span);
+      const rx = Math.min(Math.max(0.2, Math.max(eyes[0].h, eyes[1].h) * 1.05), span * 0.46);
+      const ry = Math.min(Math.max(0.16, eyes[0].h, eyes[1].h), rx * 1.1);
+      const gz = Math.max(eyes[0].z, eyes[1].z) + 0.1, tube = 0.045 / rx;
+      for (const e of eyes) {
+        const sx = Math.sign(e.x - mid) || 1, turn = sx * 0.16;
+        if (acc.kind === 'sunglasses') add(new THREE.CylinderGeometry(1, 1, 1, 18), mat('#141418', { roughness: 0.15, metalness: 0.5 }), [e.x, e.y, gz - 0.01], [rx * 0.97, 0.03, ry * 0.97], [Math.PI / 2, turn, roll, 'YZX']);
+        add(new THREE.TorusGeometry(1, tube, 6, 22), frame, [e.x, e.y, gz], [rx, ry, rx], [0, turn, roll, 'YXZ']);
         // 鏡腳：從鏡框外側往後到耳朵
-        add(new THREE.BoxGeometry(1, 1, 1), frame, [sx * (eyeX + lr * 1.1 + 0.06), eyeY + 0.02, (z - 0.85) / 2], [0.05, 0.06, z + 0.85], [0, sx * 0.08, 0]);
+        const x0 = e.x + sx * rx * 1.02, z0 = gz - Math.abs(Math.sin(turn)) * rx, x1 = sx * Math.max(1.08, Math.abs(x0) + 0.04), z1 = -0.02;
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        add(new THREE.BoxGeometry(1, 1, 1), frame, [(x0 + x1) / 2, e.y + sx * rx * Math.sin(roll) + 0.02, (z0 + z1) / 2], [0.06, 0.07, len], [0, Math.atan2(x1 - x0, z1 - z0), 0]);
       }
-      add(new THREE.BoxGeometry(1, 1, 1), frame, [0, eyeY + 0.03, z + 0.02], [Math.max(0.05, eyeX * 2 - lr * 2.2), 0.06, 0.05]); // 鼻樑
+      add(new THREE.BoxGeometry(1, 1, 1), frame, [mid, midY + ry * 0.25, gz + 0.01], [Math.max(0.05, span - rx * 1.9), 0.06, 0.05], [0, 0, roll]); // 鼻樑
     } else if (acc.kind === 'headphones') {
       const band = mat('#2b2730', { roughness: 0.5 });
       // 頭帶：繞過頭頂的半圈，左右接耳罩
