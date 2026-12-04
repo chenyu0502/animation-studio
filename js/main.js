@@ -16,14 +16,16 @@ import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
 import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
+import real3d from './styles/real3d.js';
 import { onModelLoaded } from './engine/three3d.js';
+import { onRealLoaded } from './engine/cinema/modular3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
 import { createCloud } from './cloud.js';
 
-const STYLES = [cozy, pixel, sketch, anim3d, cinema3d];
+const STYLES = [cozy, pixel, sketch, anim3d, cinema3d, real3d];
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
-const is3d = (s) => s === anim3d || s === cinema3d;
+const is3d = (s) => s === anim3d || s === cinema3d || s === real3d;
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const local = {
@@ -418,6 +420,7 @@ Promise.all([loadFluent(), sketch.ready()]).then(() => { renderThumbs(); draw(st
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
 onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => { if (is3d(state.style)) draw(state.frame, true); });
+onRealLoaded(() => { if (state.style === real3d) draw(state.frame, true); });
 function load3dStyle() { return state.style.ready(state.model?.script.characters).then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）

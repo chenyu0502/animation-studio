@@ -15,6 +15,7 @@ import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { critterLift } from '../critters.js';
 import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
+import { realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
 const U = (200 * CHAR_SCALE) / 1.55;
@@ -59,9 +60,9 @@ async function loadInterior() {
   }).catch((e) => console.warn('家具載入失敗', n, e))));
 }
 /** 匯出前：等劇本用到的模型都載入 */
-export async function prepareCinema(cast) {
+export async function prepareCinema(cast, real = false) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...assign(cast, true).values()].filter((a) => a.file).map((a) => want(a.file, a.look)));
+  await Promise.all([...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor));
   return true;
 }
 
@@ -118,6 +119,12 @@ function buildStage(model, key) {
 }
 
 // ---------------------------------------------------------------- 角色
+/** 3D 寫實風（real）的人物用寫實模型（modular3d.js），3D 電影風用 Q 版模型；動物兩邊一樣 */
+const rolesOf = (cast, real) => (real ? realAssign(cast) : assign(cast, true));
+const wantActor = (a) => (a.real ? realWant(a) : want(a.file, a.look));
+const actorLoaded = (a) => (a.real ? realLoaded(a) : modelLoaded(a.file, a.look));
+/** 寫實人物的身高（公尺）；小孩縮小 */
+const REAL_H = 1.72, KID_K = 0.74;
 const sizeOf = (ch) => sizeK(ch);
 /** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
 const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
@@ -126,13 +133,13 @@ const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 20
 const beastH = (ch, id) => BEASTS[id].h * sizeOf(ch) / (SIZES[SPECIES[ch.species]?.size] ?? 1);
 /** 程式做的貓：腳到耳朵尖的高度（公尺） */
 const CAT_H = 0.62;
-const heightM = (ch, a) => a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
+const heightM = (ch, a) => a.real ? REAL_H * (a.kid ? KID_K : 1) * sizeOf(ch) : a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
 
 function actor3d(ch, a) {
   const k = ch.id + '|' + a.file + (a.lookKey ?? '');
   let inst = stage.actors.get(k);
   if (!inst) {
-    inst = makeInstance(a);
+    inst = a.real ? realInstance(a) : makeInstance(a);
     inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     stage.scene.add(inst.root);
     stage.actors.set(k, inst);
@@ -251,6 +258,17 @@ const PROP_BASE = 512, PROP_PX_BASE = 256;
 /** 雪人與滾大的雪球比一般道具大很多：用大一倍的看板才畫得下 */
 const bigBoard = (p) => p.kind === 'snowman' || (p.scale ?? 1) > 1.6;
 let PROP = PROP_BASE, PROP_PX = PROP_PX_BASE;
+/** 氣球線：從手到氣球圖上線的下端 */
+function balloonString(id, from, to) {
+  const { THREE } = three();
+  let o = stage.solids.get('str:' + id);
+  if (!o) {
+    o = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0x5a5a5a }));
+    stage.scene.add(o); stage.solids.set('str:' + id, o);
+  }
+  o.geometry.setFromPoints([from, to]);
+  o.visible = true;
+}
 function propSprite(key, p, style, env, facing) {
   const big = bigBoard(p);
   PROP = big ? PROP_BASE * 2 : PROP_BASE; PROP_PX = big ? PROP_PX_BASE * 2 : PROP_PX_BASE;
@@ -284,7 +302,7 @@ function propSprite(key, p, style, env, facing) {
 /**
  * @param {CanvasRenderingContext2D} ctx 輸出畫布（通常 1920×1080）
  */
-export function renderCinema(ctx, model, style, tReal) {
+export function renderCinema(ctx, model, style, tReal, real = false) {
   if (!cinemaReady()) return false;
   const { THREE } = three();
   const frame = Math.round(tReal * FPS), t = frame / FPS;
@@ -300,7 +318,7 @@ export function renderCinema(ctx, model, style, tReal) {
   gl.renderer.toneMappingExposure = stage.world.exposure;
   stage.world.update(t);
 
-  const roles = assign(s.characters, true);
+  const roles = rolesOf(s.characters, real);
   const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) }));
   for (const inst of stage.actors.values()) inst.root.visible = false;
   for (const b of stage.boards.values()) b.sp.visible = false;
@@ -319,25 +337,26 @@ export function renderCinema(ctx, model, style, tReal) {
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
     const beast = !a ? beastOf(ch) : null;
     const r = beast ? { beast, animal: true } : a;
-    if (r && (r.cat || r.beast || modelLoaded(r.file, r.look))) {
+    if (r && (r.cat || r.beast || actorLoaded(r))) {
       const a = r;
       const inst = a.cat ? catActor(ch, a) : a.beast ? beastActor(ch, a, i) : actor3d(ch, a);
       const hm = heightM(ch, a);
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
-      inst.root.position.set(X, Y, Z);
+      inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);
       const B = inst.bones;
       const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
-      const hand = B.FistR ? B.FistR.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
+      const fist = B.FistR ?? B.WristR;
+      const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing };
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
     } else {
       // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
-      if (a) want(a.file, a.look);
+      if (a) wantActor(a);
       const b = board(ch), k = BOARD_PX / BOARD;
       b.g.setTransform(1, 0, 0, 1, 0, 0); b.g.clearRect(0, 0, BOARD_PX, BOARD_PX);
       b.g.setTransform(k, 0, 0, k, BOARD_PX / 2 - st.x * k, BOARD_PX - (GROUND + BOARD_FOOT) * k);
@@ -368,6 +387,13 @@ export function renderCinema(ctx, model, style, tReal) {
     const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);
     sp.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, 0, 0.12));
     sp.scale.setScalar((PROP / U) * 0.7 * h.k);
+    // 氣球：圖上的線太短，拿在手上時氣球會擋住臉。把氣球抬到頭頂旁邊，手到氣球之間補一條 3D 的線
+    if (h.hold.kind === 'balloon' && anchors[h.id]) {
+      const sz = (CHAR_SCALE / U) * 0.7 * h.k , up = Math.max(0, anchors[h.id].top.y + 130 * sz * 0.35 - (sp.position.y + 130 * sz));
+      const from = sp.position.clone();
+      sp.position.y += up;
+      if (up > 0) balloonString(h.hold.id, from, sp.position.clone().add(new THREE.Vector3(4 * sz, 0, 0)));
+    }
   }
   for (const p of groundProps(model, t)) {
     const X = toX(p.wx);

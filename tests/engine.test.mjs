@@ -635,3 +635,33 @@ test('角色建立：運動服、睡衣與冬季服裝（高領毛衣、羽絨�
   const { script } = normalizeScript({ duration: 5, characters: looks.map((look, i) => ({ id: 'c' + i, name: '人' + i, look })), actions: [{ t: 0, who: 'c0', do: 'walk', to: 70 }] });
   sweep(compile(script));
 });
+
+test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑，動物照 3D 電影風', async () => {
+  const { realAssign, REAL_CLIPS } = await import('../js/engine/cinema/modular3d.js');
+  const { ACTIONS } = await import('../js/engine/script.js');
+  const fs = await import('node:fs');
+  const cast = [
+    { id: 'a', kind: 'person', name: '警察', voice: 'man' },
+    { id: 'b', kind: 'person', name: '小美', voice: 'woman' },
+    { id: 'c', kind: 'person', name: '小華', voice: 'woman' },
+    { id: 'd', kind: 'person', name: '小明', voice: 'boy' },
+    { id: 'e', kind: 'person', name: 'Amy', voice: 'woman', look: { gender: 'female', outfit: 'office' } },
+    { id: 'f', kind: 'dog', name: '小黃', voice: 'dog' },
+  ];
+  const r = realAssign(cast);
+  assert.equal(r.get('a').model, 'men_swat');
+  assert.notEqual(r.get('b').model, r.get('c').model); // 同性別便服輪流
+  assert.ok(r.get('d').kid && r.get('d').anims === 'anims_men');
+  assert.equal(r.get('e').model, 'women_suit');
+  assert.ok(!r.get('f').real && r.get('f').animal);
+  for (const a of [...r.values()].filter((x) => x.real)) {
+    assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${a.file}.glb`, import.meta.url)), a.file);
+    assert.ok(a.file.startsWith('modular/')); // 不混用 Q 版模型
+  }
+  // 每個劇本動作都有對應的片段，而且是這套動畫有的名稱
+  const CLIPS = ['Death', 'HitRecieve', 'HitRecieve_2', 'Idle', 'Idle_Gun_Pointing', 'Idle_Neutral', 'Interact', 'Kick_Right', 'Punch_Right', 'Roll', 'Run', 'Walk', 'Wave'];
+  for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman'].includes(k))) {
+    assert.ok(REAL_CLIPS[act], act);
+    assert.ok(CLIPS.includes(REAL_CLIPS[act].clip), act);
+  }
+});
