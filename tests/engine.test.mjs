@@ -532,3 +532,33 @@ test('照故事演：蹲下閃開打飛雪人帽子、滾雪球變大、舉起�
   assert.equal(st.pose.expr, 'laugh');
   assert.equal(st.act, 'sit');
 });
+
+test('雲端儲存：雲端有資料時覆蓋這台電腦、沒有時把這台電腦的搬上去、變動後存回雲端', async () => {
+  const { createCloud, CLOUD_KINDS } = await import('../js/cloud.js');
+  const mem = new Map(), saved = [], statuses = [], pulled = [];
+  const read = (k, d) => (mem.has(k) ? mem.get(k) : d), write = (k, v) => mem.set(k, v);
+  mem.set(CLOUD_KINDS.cast('u1'), [{ id: 'old' }]);
+  const cloudData = { works: [{ at: 1, prompt: 'p', script: { title: '雪球' } }], cast: null };
+  const bridge = {
+    uid: 'u1',
+    loadData: async (kind) => ({ ok: true, value: cloudData[kind] }),
+    saveData: async (kind, value) => { saved.push([kind, value]); return { ok: true }; },
+  };
+  const c = createCloud({ read, write, onPulled: (k) => pulled.push(k), onStatus: (s) => statuses.push(s.mode), delay: 5 });
+  assert.equal(await c.start(bridge), true);
+  assert.deepEqual(read(CLOUD_KINDS.works('u1')), cloudData.works);
+  assert.deepEqual(pulled, ['works']);
+  assert.deepEqual(saved, [['cast', [{ id: 'old' }]]]);
+  assert.equal(statuses.at(-1), 'cloud');
+  // 連續修改只存最後一次；其他設定不上雲端
+  c.changed(CLOUD_KINDS.works('u1'), [1]); c.changed(CLOUD_KINDS.works('u1'), [2]); c.changed('animate-style', 'cozy');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(saved.at(-1), ['works', [2]]);
+  assert.equal(saved.length, 2);
+  // 雲端無法使用（例如規則尚未發布）：只存在這台電腦，不會存上去
+  const bad = createCloud({ read, write, onPulled() {}, onStatus: (s) => statuses.push(s), delay: 5 });
+  assert.equal(await bad.start({ uid: 'u1', loadData: async () => ({ ok: false, reason: '雲端儲存尚未開放' }), saveData: async () => assert.fail() }), false);
+  bad.changed(CLOUD_KINDS.works('u1'), [3]);
+  assert.equal(statuses.at(-1).reason, '雲端儲存尚未開放');
+  assert.equal(await createCloud({ read, write, onPulled() {}, onStatus() {} }).start({ uid: 'u1' }), false);
+});

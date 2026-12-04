@@ -25,6 +25,7 @@ h1, h2 { font-family: var(--serif); margin: 0; }
 h1 { font-size: 1.3rem; }
 h2 { font-size: 1.05rem; }
 .muted { color: var(--muted); }
+.muted.warn { color: #b4541a; }
 .small { font-size: 0.84rem; }
 
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }

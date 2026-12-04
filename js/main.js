@@ -19,15 +19,29 @@ import cinema3d from './styles/cinema3d.js';
 import { onModelLoaded } from './engine/three3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
+import { createCloud } from './cloud.js';
 
 const STYLES = [cozy, pixel, sketch, illustrated, anim3d, cinema3d];
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
 const is3d = (s) => s === anim3d || s === cinema3d;
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
-const store = {
+const local = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式等：不記也能用 */ } },
+};
+/** 作品與演員班底另外存到雲端（cloud.js）；其他設定只存在這台電腦 */
+const cloud = createCloud({
+  read: local.get, write: local.set,
+  onPulled: (kind) => (kind === 'works' ? renderWorks() : creator.refresh()),
+  onStatus: ({ mode, reason }) => {
+    const text = mode === 'cloud' ? '已存到雲端，換電腦登入也看得到' : mode === 'syncing' ? '同步中…' : mode === 'error' ? `${reason}，先存在這台電腦` : '存在這台電腦';
+    for (const id of ['worksWhere', 'castWhere']) { const e = $(id); if (e) { e.textContent = text; e.classList.toggle('warn', mode === 'error'); } }
+  },
+});
+const store = {
+  get: local.get,
+  set(k, v) { local.set(k, v); cloud.changed(k, v); },
 };
 
 const state = {
@@ -430,4 +444,5 @@ waitForBridge(8000).then((b) => {
   if (!b) return;
   state.bridge = b; state.uid = b.uid ?? 'local';
   renderWorks(); syncKey(); creator.refresh();
+  cloud.start(b);
 });
