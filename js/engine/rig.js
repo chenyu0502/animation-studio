@@ -154,9 +154,38 @@ export function personPose(act, tau, u, ctx) {
   return p;
 }
 
-/** 頭上的配件（2D）：眼鏡、墨鏡畫在眼睛上，耳機畫在頭頂與耳朵 */
+/** 手提包（2D）：握把從手往下，包身吊在下面，永遠往正下方垂 */
+function drawHandbag(pt, T, hand, S, color, key) {
+  const [x, y] = hand, w = 30 * S, top = y + 16 * S, h = 24 * S;
+  const handle = [];
+  for (let i = 0; i <= 12; i++) { const t = Math.PI * (i / 12); handle.push([x - Math.cos(t) * w * 0.3, top - Math.sin(t) * 18 * S]); }
+  pt.line(T(handle), shade(color, -0.3), 4 * S, { key: key + 'hbH' });
+  pt.fill(T([[x - w / 2, top], [x + w / 2, top], [x + w / 2 + 2 * S, top + h], [x - w / 2 - 2 * S, top + h]]), color, { key: key + 'hb' });
+  pt.fill(T([[x - w / 2, top], [x + w / 2, top], [x + w / 2, top + h * 0.38], [x - w / 2, top + h * 0.38]]), shade(color, -0.16), { key: key + 'hbF' });
+  pt.fill(T(circlePts(x, top + h * 0.38, 2.6 * S, 8)), '#d8b24a', { key: key + 'hbC' });
+}
+
+/** 頭上的配件（2D）：眼鏡、墨鏡畫在眼睛上，耳機畫在頭頂與耳朵，帽子蓋在頭頂 */
 function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
   const s = R / 60, sx = Math.sign(p.sx || 1);
+  if (acc.kind === 'cap' || acc.kind === 'beanie') {
+    // 帽身是頭頂的半圓（跟著頭轉），棒球帽多一片往臉前方的帽簷，毛帽多一圈反摺和毛球
+    const a = p.lean + p.head, cs = Math.cos(a), sn = Math.sin(a);
+    const rot = (P) => P.map(([x, y]) => [hc[0] + x * cs - y * sn, hc[1] + x * sn + y * cs]);
+    const beanie = acc.kind === 'beanie', base = -R * (beanie ? 0.3 : 0.38), h = R * (beanie ? 1.32 : 1.18), w = R * 1.08;
+    const dome = [];
+    for (let i = 0; i <= 24; i++) { const t = Math.PI * (i / 24); dome.push([-Math.cos(t) * w, base - Math.sin(t) * (h + base)]); }
+    pt.fill(T(rot(dome)), acc.color, { key: key + 'hat' });
+    const dark = shade(acc.color, -0.18);
+    if (beanie) {
+      pt.fill(T(rot(capsulePts(-w * 1.02, base, w * 1.02, base, R * 0.15, R * 0.15, 10))), dark, { key: key + 'hatR' });
+      pt.fill(T(rot(circlePts(0, -h - R * 0.08, R * 0.22, 14))), '#f2eee6', { key: key + 'hatP' });
+    } else {
+      pt.fill(T(rot([[w * 0.35, base - R * 0.06], [w * 1.62, base + R * 0.04], [w * 1.6, base + R * 0.14], [w * 0.3, base + R * 0.1]])), dark, { key: key + 'hatB' });
+      pt.fill(T(rot(circlePts(0, -h + R * 0.02, R * 0.08, 10))), dark, { key: key + 'hatK' });
+    }
+    return;
+  }
   if (acc.kind === 'headphones') {
     // 臉朝前：頭帶跨過頭頂，左右兩邊各一個耳罩
     const band = [];
@@ -438,7 +467,17 @@ function drawPerson(pt, ch, st, drawProp) {
   pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), outfit, { key: key + 'aF2' });
   const hand = tr(handF);
   if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
+  // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上
+  if ((acc = accOf('handbag')) && !st.hold) drawHandbag(pt, T, handF, S, acc.color, key);
   pt.fill(T(circlePts(...handF, 12 * S, 14)), SKIN, { key: key + 'hF' });
+  // 手錶：前臂靠近手腕的地方一圈錶帶＋錶面
+  if ((acc = accOf('watch'))) {
+    const w = [elF[0] + (handF[0] - elF[0]) * 0.76, elF[1] + (handF[1] - elF[1]) * 0.76];
+    const dx = handF[0] - elF[0], dy = handF[1] - elF[1], d = Math.hypot(dx, dy) || 1, n = [-dy / d, dx / d], r = armW * 1.02;
+    pt.line(T([[w[0] + n[0] * r, w[1] + n[1] * r], [w[0] - n[0] * r, w[1] - n[1] * r]]), acc.color, 6 * S, { key: key + 'watchB' });
+    pt.fill(T(circlePts(w[0], w[1], 5 * S, 12)), '#ece6d6', { key: key + 'watchF' });
+    pt.line(T(circlePts(w[0], w[1], 5 * S, 12)), '#c9a646', 1.6 * S, { key: key + 'watchR', noJitter: true });
+  }
   // 襯衫前襟：西裝外套中間露出的一條白襯衫（V 字）
   if (hasEx('shirtfront')) pt.fill(T([along(0.86, 10), along(0.86, 26), along(0.45, 24), along(0.45, 17)]), hasEx('shirtfront'), { key: key + 'shirt' });
   // 領帶：結在領口、往下到胸口，比手臂前面一點（側面時手垂在胸前，畫在手臂後面會被擋住）

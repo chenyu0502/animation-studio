@@ -119,13 +119,19 @@ export const ACCESSORIES = {
   glasses: ['眼鏡', 'head', '#2b2730'],
   sunglasses: ['墨鏡', 'head', '#18181c'],
   headphones: ['耳機', 'head', 'accent'],
+  cap: ['棒球帽', 'head', 'accent'],
+  beanie: ['毛帽', 'head', 'accent'],
   scarf: ['圍巾', 'body', 'accent'],
   necklace: ['項鍊', 'body', '#e3b341'],
   backpack: ['背包', 'body', 'accent'],
+  watch: ['手錶', 'body', '#2b2730'],
+  handbag: ['手提包', 'body', 'accent'],
 };
-/** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上） */
-const ACC_EXCLUSIVE = [['glasses', 'sunglasses']];
-/** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；眼鏡和墨鏡只留後選的那個 */
+/** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上；帽子和耳機都戴在頭頂） */
+const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'cap', 'beanie']];
+/** 戴在頭頂的配件：服裝本身有帽子、頭盔時不戴 */
+const ACC_ON_TOP = new Set(['headphones', 'cap', 'beanie']);
+/** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；同一組只留後選的那個 */
 export function normalizeAccessories(raw) {
   const list = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((k) => typeof k === 'string' && ACCESSORIES[k]?.[1]);
   const keep = new Set(list);
@@ -135,10 +141,10 @@ export function normalizeAccessories(raw) {
   }
   return Object.keys(ACCESSORIES).filter((k) => keep.has(k));
 }
-/** 要畫的配件與顏色；戴帽子、頭盔的服裝不戴耳機（會穿過帽子） */
+/** 要畫的配件與顏色；服裝有帽子、頭盔時不戴耳機和帽子（會穿過去） */
 export function accessoriesOf(look) {
   return (look?.accessories ?? normalizeAccessories(look?.accessory))
-    .filter((k) => ACCESSORIES[k]?.[1] && !(k === 'headphones' && HEADWEAR.has(look.outfit)))
+    .filter((k) => ACCESSORIES[k]?.[1] && !(ACC_ON_TOP.has(k) && HEADWEAR.has(look.outfit)))
     .map((k) => ({ kind: k, where: ACCESSORIES[k][1], color: ACCESSORIES[k][2] === 'accent' ? look.accent : ACCESSORIES[k][2] }));
 }
 
@@ -241,7 +247,8 @@ export function hairPlan(look, model = lookModel(look)) {
 /** 一句話描述（給 AI 的提示詞與角色卡片） */
 export function describeLook(look) {
   const who = { child: ['男孩', '女孩'], teen: ['少年', '少女'], adult: ['男人', '女人'], elder: ['爺爺', '奶奶'] }[look.age][look.gender === 'female' ? 1 : 0];
-  const accs = look.accessories ?? [], worn = accs.filter((k) => k !== 'backpack').map((k) => ACCESSORIES[k][0]);
-  const acc = (worn.length ? `，戴${worn.join('、')}` : '') + (accs.includes('backpack') ? '，揹背包' : '');
+  const accs = look.accessories ?? [], name = (k) => ACCESSORIES[k][0];
+  const worn = accs.filter((k) => !['backpack', 'handbag'].includes(k)).map(name);
+  const acc = (worn.length ? `，戴${worn.join('、')}` : '') + (accs.includes('backpack') ? '，揹背包' : '') + (accs.includes('handbag') ? '，提著手提包' : '');
   return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}${acc}`;
 }

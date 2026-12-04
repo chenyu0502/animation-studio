@@ -274,7 +274,7 @@ export function makeInstance(a) {
   }
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
-  // 身上的配件（圍巾、項鍊、背包）和服裝配件一起做
+  // 身上的配件（圍巾、項鍊、背包、手錶、手提包）和服裝配件一起做
   for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
@@ -403,6 +403,49 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
       put(bag, torso);
       const pocket = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(new THREE.Color(color).multiplyScalar(0.8)));
       pocket.scale.set(H * 0.1, (y1 - y0) * 0.4, d * 0.4); pocket.position.set(0, y0 + (y1 - y0) * 0.28, zb - d - d * 0.15); put(pocket, torso);
+    } else if ((kind === 'watch' || kind === 'handbag') && bones.LowerArmL && bones.FistL) { // 戴在左手：手錶在手腕，手提包掛在拳頭下
+      const el = bones.LowerArmL.getWorldPosition(new THREE.Vector3()), fist = bones.FistL.getWorldPosition(new THREE.Vector3());
+      const axis = fist.clone().sub(el), len = axis.length(); axis.normalize();
+      if (kind === 'watch') {
+        const p = el.clone().lerp(fist, 0.74);
+        // 手腕粗細：這一段附近的皮膚和袖子離手臂中線最遠多少
+        const perps = [];
+        root.traverse((o) => {
+          if (!o.isSkinnedMesh || Array.isArray(o.material) || ['Hair', 'Face'].includes(o.material?.name)) return;
+          for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+            o.getVertexPosition(i, v); o.localToWorld(v); v.sub(p);
+            const along = v.dot(axis);
+            if (Math.abs(along) > len * 0.08) continue;
+            const perp = Math.sqrt(Math.max(0, v.lengthSq() - along * along));
+            if (perp < len * 0.3) perps.push(perp);
+          }
+        });
+        perps.sort((a, b) => a - b);
+        const rad = (perps.length ? perps[perps.length - 1] : len * 0.2) * 1.45;
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.14, 6, 18), m); band.name = 'WatchBand';
+        band.scale.set(rad, rad, rad * 1.9); band.quaternion.copy(q); band.position.copy(p); put(band, bones.LowerArmL);
+        // 錶面：朝外側（遠離身體）的一個小圓盤
+        const out = new THREE.Vector3(Math.sign(p.x) || 1, 0.3, 0); out.addScaledVector(axis, -out.dot(axis)).normalize();
+        const face = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16), mat('#e9e4d8', { metalness: 0.4, roughness: 0.3 }));
+        face.scale.set(rad * 0.5, rad * 0.2, rad * 0.5); face.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), out);
+        face.position.copy(p).addScaledVector(out, rad * 1.04);
+        const rimAt = face.position.clone().addScaledVector(out, rad * 0.08);
+        put(face, bones.LowerArmL);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.5, rad * 0.08, 6, 16), mat('#c9a646', { metalness: 0.7, roughness: 0.3 }));
+        rim.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out); rim.position.copy(rimAt); put(rim, bones.LowerArmL);
+      } else {
+        // 手提包：握把從拳頭往下，包身吊在下面（以待機姿勢的手往下垂來量方向）
+        const down = axis.clone(), w = H * 0.13, hgt = H * 0.1, d = H * 0.045, handle = H * 0.05;
+        const grp = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 2, 2, 1), m); body.scale.set(w, hgt, d); body.position.y = -handle - hgt / 2; grp.add(body);
+        const flap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(new THREE.Color(color).multiplyScalar(0.8))); flap.scale.set(w * 1.02, hgt * 0.35, d * 1.08); flap.position.y = -handle - hgt * 0.18; grp.add(flap);
+        const clasp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat('#d8b24a', { metalness: 0.7, roughness: 0.3 })); clasp.scale.set(w * 0.12, hgt * 0.12, d * 0.3); clasp.position.set(0, -handle - hgt * 0.34, d * 0.55); grp.add(clasp);
+        const hd = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 6, 16, Math.PI), mat(new THREE.Color(color).multiplyScalar(0.65))); hd.scale.set(w * 0.32, handle * 1.1, w * 0.32); hd.position.y = -handle; grp.add(hd);
+        // 把群組的 -y 對齊前臂方向（拳頭往外），位置放在拳頭上
+        grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), down); grp.position.copy(fist).addScaledVector(down, len * 0.12);
+        put(grp, bones.FistL);
+      }
     } else if (kind === 'tails') { // 燕尾：腰後兩片往下到膝蓋
       const y0 = g + H * 0.36, y1 = g + H * 0.16, zb = at(back, g + H * 0.32, -H * 0.1);
       for (const sx of [1, -1]) {

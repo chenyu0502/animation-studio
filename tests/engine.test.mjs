@@ -563,7 +563,7 @@ test('雲端儲存：雲端有資料時覆蓋這台電腦、沒有時把這台�
   assert.equal(await createCloud({ read, write, onPulled() {}, onStatus() {} }).start({ uid: 'u1' }), false);
 });
 
-test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機、圍巾、項鍊、背包）', async () => {
+test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機、帽子、圍巾、項鍊、背包、手錶、手提包）', async () => {
   const { normalizeLook, accessoriesOf, describeLook, ACCESSORIES } = await import('../js/engine/looks.js');
   assert.deepEqual(normalizeLook({}).accessories, []);
   assert.deepEqual(normalizeLook({ accessories: ['crown', 'none'] }).accessories, []);
@@ -576,10 +576,18 @@ test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機�
   assert.deepEqual(normalizeLook({ accessories: ['sunglasses', 'glasses'] }).accessories, ['glasses']);
   assert.deepEqual(accessoriesOf(L).map((a) => [a.kind, a.where, a.color]), [['glasses', 'head', '#2b2730'], ['scarf', 'body', '#d88a2c'], ['backpack', 'body', '#d88a2c']]);
   assert.match(describeLook(L), /戴眼鏡、圍巾，揹背包/);
-  // 戴帽子的服裝不戴耳機，其他配件照戴
+  // 耳機、棒球帽、毛帽都戴在頭頂，只留後選的那個
+  assert.deepEqual(normalizeLook({ accessories: ['cap', 'headphones'] }).accessories, ['headphones']);
+  assert.deepEqual(normalizeLook({ accessories: ['headphones', 'beanie', 'cap', 'watch'] }).accessories, ['cap', 'watch']);
+  const W = normalizeLook({ accessories: ['handbag', 'watch', 'beanie'], accent: '#3a7bd0' });
+  assert.deepEqual(accessoriesOf(W).map((a) => [a.kind, a.where, a.color]), [['beanie', 'head', '#3a7bd0'], ['watch', 'body', '#2b2730'], ['handbag', 'body', '#3a7bd0']]);
+  assert.match(describeLook(W), /戴毛帽、手錶，提著手提包/);
+  // 戴帽子的服裝不戴耳機、棒球帽、毛帽，其他配件照戴
   assert.deepEqual(accessoriesOf(normalizeLook({ accessories: ['headphones', 'necklace'], outfit: 'cowboy' })).map((a) => a.kind), ['necklace']);
+  assert.deepEqual(accessoriesOf(normalizeLook({ accessories: ['cap', 'watch'], outfit: 'knight' })).map((a) => a.kind), ['watch']);
   // 2D 全部配件一起戴也畫得出來
   const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessories: Object.keys(ACCESSORIES) } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
-  assert.equal(script.characters[0].look.accessories.length, 5);
+  // 眼鏡／墨鏡、耳機／棒球帽／毛帽各留一個，其他全戴：墨鏡、毛帽、圍巾、項鍊、背包、手錶、手提包
+  assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'beanie', 'scarf', 'necklace', 'backpack', 'watch', 'handbag']);
   sweep(compile(script));
 });

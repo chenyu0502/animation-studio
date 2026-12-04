@@ -228,7 +228,7 @@ export function initCreator({ store, uid, onChange }) {
     const hairs = Object.keys(HAIR_STYLES).filter((h) => h !== (gender === 'female' ? 'buzz' : 'ponytail'));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
-    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.15) });
+    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.12) });
     sync();
   };
   function reset() {

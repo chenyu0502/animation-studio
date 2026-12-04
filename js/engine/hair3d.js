@@ -258,6 +258,9 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     add(S(), hair, p, [k, k * 0.92, k]);
     add(new THREE.TorusGeometry(1, 0.22, 6, 14), tie, ring.p, [k * 0.62, k * 0.62, k * 0.62], ring.r);
   };
+  // 配件的帽子（棒球帽、毛帽）：髮髻和戴服裝帽子一樣移到後頸
+  const accs = accessoriesOf(look), capHat = accs.some((a) => a.kind === 'cap' || a.kind === 'beanie');
+  if (capHat) hat = hat || 'acc';
   if (plan.extra === 'bun') {
     if (hat) knot([0, -0.3, -1.2], 0.42, { p: [0, -0.26, -0.92], r: [0, 0, 0] }); // 戴帽子：髮髻移到後頸
     else knot([0, 1.18, -0.55], 0.48, { p: [0, 0.92, -0.42], r: [Math.PI / 2 + 0.6, 0, 0] });
@@ -266,8 +269,30 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     if (hat) knot([sx * 0.62, -0.32, -1.05], 0.34, { p: [sx * 0.5, -0.26, -0.82], r: [0, sx * 0.5, 0] });
     else knot([sx * 0.82, 0.95, -0.25], 0.4, { p: [sx * 0.66, 0.74, -0.2], r: [Math.PI / 2, 0, -sx * 0.7] });
   }
-  // ---- 頭上的配件：眼鏡、墨鏡、耳機（looks.js 的 accessoriesOf，可以同時戴好幾個）
-  for (const acc of accessoriesOf(look)) {
+  // 帽子：帽緣在眉毛上方，帽緣以上的頭髮剪掉（不會穿出帽子），帽身半徑照帽緣下面那一圈頭髮（局部座標）
+  const hatBase = eyeTop + 0.4;
+  let hatR = 1;
+  if (capHat) {
+    root.updateMatrixWorld(true); parts.updateMatrixWorld(true);
+    const inv = parts.matrixWorld.clone().invert();
+    for (const m of hairMeshes(root)) {
+      const above = [];
+      hairVerts(THREE, m, (w, i) => {
+        const l = w.clone().applyMatrix4(inv);
+        above[i] = l.y > hatBase;
+        if (l.y > hatBase - 0.25 && l.y <= hatBase + 0.05) hatR = Math.max(hatR, Math.hypot(l.x, l.z));
+      });
+      const g = m.geometry, idx = g.index, n = idx ? idx.count : g.attributes.position.count, tri = [];
+      for (let t = 0; t < n; t += 3) {
+        const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
+        if (!(above[a] && above[b] && above[c])) tri.push(a, b, c);
+      }
+      g.setIndex(tri);
+    }
+    hatR = Math.min(hatR, 1.25);
+  }
+  // ---- 頭上的配件：眼鏡、墨鏡、耳機、帽子（looks.js 的 accessoriesOf，可以同時戴好幾個）
+  for (const acc of accs) {
     if (acc.where !== 'head') continue;
     const frame = mat(acc.color, { roughness: 0.4, metalness: 0.2 });
     const eyeY = (eyeTop + eyeBot) / 2, z = front + 0.1, lr = Math.max(0.2, (eyeTop - eyeBot) * 0.9);
@@ -286,6 +311,18 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
       for (const sx of [1, -1]) {
         add(new THREE.CylinderGeometry(1, 1, 1, 16), frame, [sx * 1.12, -0.1, -0.05], [0.32, 0.22, 0.36], [0, 0, Math.PI / 2]);
         add(new THREE.CylinderGeometry(1, 1, 1, 16), band, [sx * 1.24, -0.1, -0.05], [0.24, 0.06, 0.28], [0, 0, Math.PI / 2]);
+      }
+    } else if (acc.kind === 'cap' || acc.kind === 'beanie') {
+      // 半球帽身從眉毛上方蓋到頭髮最高點；棒球帽多一片往前的帽簷，毛帽多一圈反摺和毛球
+      const cloth = mat(acc.color, { roughness: acc.kind === 'beanie' ? 0.95 : 0.7 });
+      const base = hatBase - (acc.kind === 'beanie' ? 0.06 : 0), r = hatR * 1.05, h = Math.max(0.5, 1 - base) * (acc.kind === 'beanie' ? 1.3 : 1.18);
+      add(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), cloth, [0, base, -0.04], [r, h, r * 1.02]);
+      if (acc.kind === 'cap') {
+        add(new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, -Math.PI / 2, Math.PI), cloth, [0, base + 0.02, 0.02], [r * 0.9, 0.06, r * 1.5], [-0.06, 0, 0]);
+        add(new THREE.SphereGeometry(1, 8, 6), mat(new THREE.Color(acc.color).multiplyScalar(0.8)), [0, base + h * 0.99, -0.04], [0.1, 0.05, 0.1]);
+      } else {
+        add(new THREE.TorusGeometry(1, 0.08, 8, 24), mat(new THREE.Color(acc.color).multiplyScalar(0.82), { roughness: 0.95 }), [0, base + 0.05, -0.04], [r * 0.99, r * 1.01, 1.6], [Math.PI / 2, 0, 0]);
+        add(new THREE.IcosahedronGeometry(1, 1), mat('#f2eee6', { roughness: 1 }), [0, base + h + 0.12, -0.04], [0.26, 0.26, 0.26]);
       }
     }
   }
