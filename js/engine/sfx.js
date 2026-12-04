@@ -72,3 +72,34 @@ export function loadJingles(names) {
     .catch(() => false))).then((r) => r.every(Boolean));
 }
 export const jingleClip = (name) => jingleClips[name] ?? null;
+
+// ---------------------------------------------------------------- 背景音樂
+// OpenGameArt 的 CC0 循環曲（vendor/opengameart/bgm/License.txt），每首取開頭最多 48 秒、響度統一。
+// 依劇本的情緒挑一首：同一份劇本固定同一首（預覽和匯出一致），不同劇本隨機分配。
+export const BGM = {
+  happy: ['happy-adventure', 'summer-sunday', 'feel-good-island', 'green-hills'],
+  playful: ['childrens-march-theme', 'gone-fishin', 'ice-cream-truck-theme', 'toy-soldiers', 'apple-cider'],
+  epic: ['adventure-theme', 'determined-pursuit', 'winning-the-race'],
+  calm: ['story-time', 'happy-lullaby', 'bossa-nova', 'good-morning'],
+  tense: ['searching', 'i-swear-i-saw-it', 'mysterious-ambience', 'insistent'],
+  sad: ['emotional-piano-loop', 'sadness', 'mirror-lake', 'what-is-left'],
+};
+/** 劇本 → 背景音樂檔名；劇本寫 music: "none" 時不放 */
+export function pickBgm(script) {
+  if (script.music === 'none') return null;
+  const list = BGM[script.mood] ?? BGM.happy;
+  return list[hash('bgm', script.title ?? '', JSON.stringify(script.characters?.map((c) => c.name) ?? [])) % list.length];
+}
+const bgmClips = {};
+/** 下載並解碼一首背景音樂（立體聲）；失敗回傳 false，配樂改用合成的 */
+export function loadBgm(name) {
+  if (!name || typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return Promise.resolve(false);
+  if (bgmClips[name]) return Promise.resolve(true);
+  const ac = new OfflineAudioContext(2, 1, 44100);
+  return fetch(new URL(`../../vendor/opengameart/bgm/${name}.mp3`, import.meta.url))
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+    .then((b) => ac.decodeAudioData(b))
+    .then((buf) => { bgmClips[name] = { left: buf.getChannelData(0), right: buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), rate: buf.sampleRate }; return true; })
+    .catch(() => false);
+}
+export const bgmClip = (name) => bgmClips[name] ?? null;

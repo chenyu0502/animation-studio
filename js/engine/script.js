@@ -376,7 +376,7 @@ export function normalizeScript(raw) {
     .filter((e) => e.kind);
 
   return {
-    script: { title: str(r.title, 30) || '我的動畫', duration, mood, scene, time, weather, characters: chars, props, actions, camera, captions, effects },
+    script: { title: str(r.title, 30) || '我的動畫', duration, mood, ...(str(r.music).toLowerCase() === 'none' ? { music: 'none' } : {}), scene, time, weather, characters: chars, props, actions, camera, captions, effects },
     notes,
   };
 }

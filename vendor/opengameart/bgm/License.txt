@@ -1,0 +1,31 @@
+背景音樂循環曲（OpenGameArt.org，全部選用 CC0 授權）
+https://creativecommons.org/publicdomain/zero/1.0/
+
+每首取開頭（去掉前面的靜音）最多 48 秒，響度統一到 -18 LUFS，轉成 64 kbps 立體聲 MP3。
+部分作品在原頁面同時提供多種授權，這裡一律依 CC0 使用；作者標示非必要，列在下面供參考。
+
+檔名                    曲名                                      作者                    原始頁面
+happy-adventure         Happy Adventure (Loop)                    TinyWorlds              https://opengameart.org/content/happy-adventure-loop
+summer-sunday           Summer Sunday                             celestialghost8         https://opengameart.org/content/summer-sunday
+feel-good-island        Feel good island                          HaelDB                  https://opengameart.org/content/feel-good-island
+green-hills             Green Hills                               Igor Gundarev           https://opengameart.org/content/green-hills
+childrens-march-theme   Children's March Theme                    CleytonKauffman         https://opengameart.org/content/childrens-march-theme
+gone-fishin             Gone Fishin'                              You're Perfect Studio   https://opengameart.org/content/gone-fishin
+ice-cream-truck-theme   Ice Cream Truck Theme (Childhood Flavors) CleytonKauffman         https://opengameart.org/content/ice-cream-truck-theme
+toy-soldiers            Toy Soldiers                              Zane Little Music       https://opengameart.org/content/toy-soldiers
+apple-cider             Apple Cider                               Zane Little Music       https://opengameart.org/content/apple-cider
+adventure-theme         Adventure Theme (SuperHero, no intro)     CleytonKauffman         https://opengameart.org/content/adventure-theme
+determined-pursuit      Determined Pursuit (epic orchestra loop)  Emma_MA                 https://opengameart.org/content/determined-pursuit-epic-orchestra-loop
+winning-the-race        Winning the Race                          section31               https://opengameart.org/content/winning-the-race
+story-time              Story Time                                HaelDB                  https://opengameart.org/content/story-time
+happy-lullaby           Happy Lullaby (song17)                    cynicmusic              https://opengameart.org/content/happy-lullaby-song17
+bossa-nova              Bossa Nova                                Joth                    https://opengameart.org/content/bossa-nova
+good-morning            Good Morning                              You're Perfect Studio   https://opengameart.org/content/good-morning
+searching               Searching                                 yd                      https://opengameart.org/content/searching
+i-swear-i-saw-it        I swear I saw it                          yd                      https://opengameart.org/content/i-swear-i-saw-it-background-track
+mysterious-ambience     Mysterious Ambience (song21)              cynicmusic              https://opengameart.org/content/mysterious-ambience-song21
+insistent               Insistent: background loop                yd                      https://opengameart.org/content/insistent-background-loop
+emotional-piano-loop    Emotional piano loop                      extenz                  https://opengameart.org/content/emotional-piano-loop
+sadness                 Sadness                                   Kistol                  https://opengameart.org/content/sadness
+mirror-lake             Mirror Lake                               Joth                    https://opengameart.org/content/mirror-lake
+what-is-left            Sad Scene Music (What is Left)            SeKa                    https://opengameart.org/content/sad-scene-music-what-is-left

@@ -1,6 +1,6 @@
 // 配樂與音效：全部用 Web Audio 合成（OfflineAudioContext），依劇本的情緒選曲風，
 // 角色丟東西、撞到、跳起來、說話時自動加上音效。同一份劇本每次合成的結果都一樣。
-import { STEP_SURFACE, loadSfx, sfxClip, pickJingles, loadJingles, jingleClip } from './sfx.js';
+import { STEP_SURFACE, loadSfx, sfxClip, pickJingles, loadJingles, jingleClip, pickBgm, loadBgm, bgmClip } from './sfx.js';
 import { RNG } from './core.js';
 
 const MOODS = {
@@ -12,19 +12,23 @@ const MOODS = {
   sad: { bpm: 72, root: 57, scale: [0, 2, 3, 7, 10], prog: [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], drums: 'none', lead: 'triangle', pad: 0.09 },
 };
 
+/** 背景音樂錄音（-18 LUFS）在音樂匯流排上的音量，和合成旋律大致一樣大聲 */
+const BGM_LEVEL = 0.9;
+
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 /**
  * @param {object} model compile() 的結果
  * @param {number} sampleRate
- * @param {{style?: string}} [opt] 畫風代號（像素風的片頭片尾用 8-bit）
+ * @param {{style?: string, synth?: boolean}} [opt] 畫風代號（像素風的片頭片尾用 8-bit）；synth 強制用合成的旋律
  * @returns {Promise<{left: Float32Array, right: Float32Array, sampleRate: number}>}
  */
 export async function buildScore(model, sampleRate = 48000, opt = {}) {
   const s = model.script, M = MOODS[s.mood] ?? MOODS.happy;
   const dur = model.duration, len = Math.ceil((dur + 0.05) * sampleRate);
   const jingles = pickJingles(s, dur, opt.style);
-  await Promise.all([loadSfx(), jingles && loadJingles([jingles.intro, jingles.outro])]); // 錄音（第一次才下載，之後直接用）
+  const bgmName = opt.synth ? null : pickBgm(s);
+  await Promise.all([loadSfx(), jingles && loadJingles([jingles.intro, jingles.outro]), loadBgm(bgmName)]); // 錄音（第一次才下載，之後直接用）
   const ac = new OfflineAudioContext(2, len, sampleRate);
   const master = ac.createGain(); master.gain.value = 0.9;
   const comp = ac.createDynamicsCompressor();
@@ -57,8 +61,19 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
   };
 
   // ---- 音樂 ----
+  // 有背景音樂錄音（OpenGameArt 循環曲）就用錄音，比片長短時整首循環，最後 1.2 秒淡出；
+  // 沒有（載入失敗、Node 測試、劇本寫 music: "none"）才用下面合成的旋律。
+  const rec = bgmClip(bgmName);
+  if (rec) {
+    const b = ac.createBuffer(2, rec.left.length, rec.rate);
+    b.copyToChannel(rec.left, 0); b.copyToChannel(rec.right, 1);
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = b; src.loop = b.duration < dur;
+    g.gain.setValueAtTime(BGM_LEVEL, 0); g.gain.setValueAtTime(BGM_LEVEL, Math.max(0, dur - 1.2)); g.gain.linearRampToValueAtTime(0.0001, dur);
+    src.connect(g); g.connect(music); src.start(0); src.stop(dur + 0.05);
+  }
   const beat = 60 / M.bpm, bar = beat * 4;
-  const bars = Math.ceil(dur / bar);
+  const bars = rec ? 0 : Math.ceil(dur / bar);
   for (let b = 0; b < bars; b++) {
     const t0 = b * bar, chord = M.prog[b % M.prog.length], last = b === bars - 1;
     // 和弦墊底

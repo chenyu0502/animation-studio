@@ -723,3 +723,19 @@ test('交通道具：計程車、救護車、校車、電車、紅綠燈、停�
   assert.ok(script.props.every((p) => isBigProp(p.kind)));
   assert.equal(props3dFiles(script.props).length, 8);
 });
+
+test('背景音樂：每種情緒都有錄音檔，同一份劇本固定同一首，music: none 不放', async () => {
+  const { BGM, pickBgm } = await import('../js/engine/sfx.js');
+  const { existsSync } = await import('node:fs');
+  for (const mood of ['happy', 'playful', 'epic', 'calm', 'tense', 'sad']) {
+    assert.ok(BGM[mood]?.length >= 3, mood);
+    for (const n of BGM[mood]) assert.ok(existsSync(new URL(`../vendor/opengameart/bgm/${n}.mp3`, import.meta.url)), n);
+  }
+  const s = normalizeScript({ title: '去公園', mood: 'playful', characters: [{ id: 'a', name: '小明' }], actions: [] }).script;
+  assert.equal(pickBgm(s), pickBgm(s));
+  assert.ok(BGM.playful.includes(pickBgm(s)));
+  const picked = new Set(['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'].map((t) => pickBgm({ ...s, title: t })));
+  assert.ok(picked.size >= 3, '不同劇本會分到不同的曲子');
+  const off = normalizeScript({ title: 'x', music: 'none', characters: [], actions: [] }).script;
+  assert.equal(off.music, 'none'); assert.equal(pickBgm(off), null);
+});

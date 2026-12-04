@@ -8,7 +8,7 @@ Claude Flow 的子網站（`/animate/`）：說幾句話，AI 寫劇本，程式
 提示詞 ──Gemini（Claude Flow 的 /api/animate/script）──▶ 劇本 JSON
 劇本 ──js/engine/script.js 檢查、替換不認得的東西──▶ compile.js 時間軸
 時間軸 + 畫風（js/styles/*.js）──render.js──▶ 1920×1080 canvas，每秒 24 格
-時間軸 ──music.js（Web Audio 合成）──▶ 配樂與音效
+時間軸 ──music.js（背景音樂錄音＋Web Audio 混音）──▶ 配樂與音效
 canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 ```
 
@@ -71,6 +71,8 @@ node tools/stills.mjs 0 cozy,pixel,sketch 1,3,6 stills.jpg   # 拍範例的單�
 音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」與「Interface Sounds」，CC0，轉成單聲道 MP3 共約 180 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。
 
 片頭片尾：`vendor/kenney/jingles/`（Kenney「Music Jingles」挑 33 段，CC0，單聲道 64 kbps MP3 共約 320 KB，`vendor/kenney/jingles/License.txt`）。開場播一段上行的短旋律，結尾在淡出前播一段收尾旋律，播的時候背景音樂壓低。樂器依情緒挑：開心用鋼鼓、調皮與難過用撥弦、平靜用薩克斯風、史詩與緊張用管弦樂重擊；像素風一律用 8-bit。難過的片子收尾用下行旋律。分類依每段的音高走向（前段與後段的主要音高）。同一份劇本固定同一組（`sfx.js` 的 `pickJingles`），4 秒以下的片子不加。
+
+背景音樂：`vendor/opengameart/bgm/`（OpenGameArt.org 的 24 首循環曲，全部選用 CC0；每首取開頭最多 48 秒、響度統一到 -18 LUFS，64 kbps 立體聲 MP3 共約 8.4 MB，曲名、作者與原始頁面見 `vendor/opengameart/bgm/License.txt`）。六種情緒各 3 到 5 首（`sfx.js` 的 `BGM`），依劇本的標題與角色雜湊挑一首：不同劇本隨機分到不同曲子，同一份劇本預覽和匯出固定同一首。片長比曲子長時整首循環，最後 1.2 秒淡出；片頭片尾、配音時一樣壓低。劇本寫 `"music": "none"` 不放背景音樂；錄音載入失敗（或 Node 測試）時改用 `music.js` 原本合成的旋律。
 
 美術素材（CC0，www.kenney.nl）：`vendor/kenney/animals/`（Kenney「Animal Pack Remastered」的圓形頭像，`vendor/kenney/animals/License.txt`）。另外 `vendor/fluent/`（擴充道具）與 `vendor/fluent/animals/`（全身動物）是 Microsoft Fluent Emoji 平面版的 SVG（MIT，取自 @iconify-json/fluent-emoji-flat 1.2.6，`vendor/fluent/License.txt`）。動態表情：`vendor/noto-anim/`（Google「Noto Emoji Animation」，**CC BY 4.0，需要標示作者**，網頁側欄已標示，`vendor/noto-anim/License.txt`）。3D 模型：`vendor/quaternius/`（Quaternius「Ultimate Animated Character Pack」與「Ultimate Animated Animals」，以及 `interior/` 的「Ultimate House Interior Pack」123 個室內家具（3D 電影風的客廳已使用）、`modular/` 的「Ultimate Modular Men／Women」21 位寫實比例角色與共用動畫，以及「Universal Animation Library」1、2 代免費版轉過骨架的動畫（3D 寫實風使用）、`dinosaurs/` 的「Animated Dinosaur Pack」6 種恐龍（3D 畫風的恐龍）、`fish/` 的「Animated Cute Fish」37 種魚（3D 畫風的魚；另有船、碼頭、釣竿、魚餌）、`food/` 的「Ultimate Food」103 個（3D 電影風、寫實風用了其中 32 種食物）、`transport/` 的「Public Transport」12 個（3D 電影風、寫實風的交通道具用了 9 個）、`enemies/` 的「Easy Enemy」6 種小動物（3D 畫風的青蛙、老鼠、蛇、蜘蛛、蜜蜂）、`monsters/` 的「Animated Monster」4 種怪物（3D 畫風的蝙蝠、龍、骷髏、史萊姆；2D 畫風改用 Fluent 的蝙蝠、龍、骷髏頭、水滴），轉檔方式見 License.txt 第 6 節，都是 CC0，`vendor/quaternius/License.txt`）。
 
