@@ -283,10 +283,12 @@ export function makeInstance(a) {
     // 鞋子以待機姿勢對齊地面再綁到腳的骨頭上：模型的預設姿勢兩腳角度不一樣，用它對齊的話，
     // 一播動畫就會一腳陷進地面、一腳鞋頭翹起來
     // （裙子、配件仍在預設姿勢下量，做完鞋子把骨頭還原）
-    const idle = actions.Idle, saved = Object.values(bones).map((b) => [b, b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+    // 還原要交給混合器做（全部動作關掉再更新一次＝回到預設姿勢）：混合器會記住上次寫進骨頭的值，
+    // 自己動手還原的話，之後播到同樣的值它會跳過不寫，骨頭就卡在預設姿勢
+    const idle = actions.Idle;
     if (idle) { idle.enabled = true; idle.setEffectiveWeight(1); idle.time = 0; mixer.update(0); }
     addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
-    if (idle) { idle.enabled = false; for (const [b, p, q, sc] of saved) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(sc); } root.updateMatrixWorld(true); }
+    if (idle) { idle.enabled = false; mixer.update(0); root.updateMatrixWorld(true); }
   }
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
   // 身上的配件（圍巾、項鍊、背包、手錶、手提包）和服裝配件一起做
