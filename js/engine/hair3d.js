@@ -285,6 +285,44 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     if (hat) knot([sx * 0.62, -0.32, -1.05], 0.34, { p: [sx * 0.5, -0.26, -0.82], r: [0, sx * 0.5, 0] });
     else knot([sx * 0.82, 0.95, -0.25], 0.4, { p: [sx * 0.66, 0.74, -0.2], r: [Math.PI / 2, 0, -sx * 0.7] });
   }
+  // ---- 雙馬尾、辮子（局部座標的曲線；頭髮跟著頭骨頭動）
+  const V = (q) => new THREE.Vector3(...q);
+  // 馬尾：沿曲線的管子，根部粗、中段蓬、尾端收細，根部一圈髮圈、尾端一小撮
+  const tail = (pts, r0, r1) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(V)), segs = 24, rad = 9;
+    const g = new THREE.TubeGeometry(curve, segs, 1, rad, false), pos = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs, r = r0 + (r1 - r0) * t * t + r0 * 0.55 * Math.sin(Math.PI * Math.min(1, t * 1.25));
+      curve.getPointAt(t, c);
+      for (let j = 0; j <= rad; j++) { const k = i * (rad + 1) + j; v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c); pos.setXYZ(k, v.x, v.y, v.z); }
+    }
+    g.computeVertexNormals();
+    add(g, hair, [0, 0, 0]);
+    add(S(), hair, pts.at(-1), [r1, r1, r1]); // 封住尾端
+    const t0 = curve.getTangentAt(0.03), ring = add(new THREE.TorusGeometry(1, 0.3, 6, 14), tie, curve.getPointAt(0.03).toArray(), [r0 * 1.05, r0 * 1.05, r0 * 1.05]);
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), t0);
+  };
+  // 麻花辮：沿曲線一節一節的橢圓球，左右交錯斜放，尾端髮圈加一小撮散開的髮尾
+  const braid = (pts, w) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(V)), n = Math.max(6, Math.round(curve.getLength() / (w * 1.25)));
+    const up = new THREE.Vector3(0, 1, 0), geo = new THREE.SphereGeometry(1, 10, 7);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, k = w * (1 - 0.35 * t), m = new THREE.Mesh(geo, i % 2 ? hair : mat(new THREE.Color(look.hairColor).multiplyScalar(0.86)));
+      m.position.copy(curve.getPointAt(t)); m.quaternion.setFromUnitVectors(up, curve.getTangentAt(t)); m.rotateZ(i % 2 ? 0.55 : -0.55);
+      m.scale.set(k * 0.95, k * 1.45, k * 0.8); m.castShadow = true; m.frustumCulled = false; parts.add(m);
+    }
+    const end = curve.getPointAt(1).toArray(), dir = curve.getTangentAt(1);
+    const ring = add(new THREE.TorusGeometry(1, 0.3, 6, 14), tie, end, [w * 0.55, w * 0.55, w * 0.55]);
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    const tuft = add(new THREE.ConeGeometry(1, 1, 8), hair, [end[0] + dir.x * w * 0.7, end[1] + dir.y * w * 0.7, end[2] + dir.z * w * 0.7], [w * 0.7, w * 1.5, w * 0.7]);
+    tuft.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().negate());
+  };
+  if (plan.extra === 'twintails') for (const sx of [1, -1]) { // 雙馬尾：頭頂兩側綁起，往外再往下垂到肩膀
+    const y0 = hat ? 0.1 : 0.55;
+    tail([[sx * 0.82, y0, -0.4], [sx * 1.25, y0 - 0.35, -0.55], [sx * 1.42, -0.7, -0.68], [sx * 1.32, -1.55, -0.75]], 0.3, 0.09);
+  }
+  if (plan.extra === 'braid') braid([[0, -0.1, -1.0], [0, -0.7, -1.12], [0, -1.6, -1.05], [0, -2.5, -1.0]], 0.24); // 辮子：後腦一條垂到背部
+  if (plan.extra === 'braids') for (const sx of [1, -1]) braid([[sx * 0.82, -0.25, -0.55], [sx * 1.0, -0.85, -0.55], [sx * 1.05, -1.6, -0.45], [sx * 1.0, -2.2, -0.35]], 0.19); // 雙辮子：耳後兩側垂到肩前
   // 帽子：帽緣在眉毛上方，帽緣以上的頭髮剪掉（不會穿出帽子），帽身半徑照帽緣下面那一圈頭髮（局部座標）
   const hatBase = eyeTop + 0.4;
   let hatR = 1;

@@ -11,7 +11,7 @@ export const HEIGHTS = { short: ['嬌小', 0.92], mid: ['中等', 1], tall: ['�
 export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: ['壯碩', 1.15] };
 export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
 /** 髮型（pigtails 是舊資料的鍵，現在畫成雙髮髻） */
-export const HAIR_STYLES = { short: '短髮', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', curly: '捲髮', wavy: '波浪捲', bald: '光頭' };
+export const HAIR_STYLES = { short: '短髮', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', twintails: '雙馬尾', braid: '辮子', braids: '雙辮子', curly: '捲髮', wavy: '波浪捲', bald: '光頭' };
 /** 有帽子或頭盔的服裝：3D 的髮型照樣換，帽子裡面的頭髮拿掉（engine/hair3d.js） */
 export const HEADWEAR = new Set(['pirate', 'elf', 'worker', 'cowboy', 'mage', 'classy', 'knight', 'soldier']);
 /** 整個包住頭的頭盔（騎士）：不做頭髮，也不加臉部細節，免得穿出頭盔 */
@@ -235,6 +235,8 @@ const HAIR_DONOR = {
   short: ['casual_male'], spiky: ['casual2_male', 'buzz'], bob: ['chef_female'], long: ['casual3_female'], ponytail: ['ninja_female'],
   bun: ['kimono_female', 'bun'], pigtails: ['kimono_female', 'buns'], buzz: [null, 'buzz'], bald: [null],
   curly: [null, 'curls'], wavy: ['casual3_female', 'waves'],
+  // 雙馬尾、辮子：往後梳的頭髮（和髮髻同一份），馬尾和麻花辮用程式做
+  twintails: ['kimono_female', 'twintails'], braid: ['kimono_female', 'braid'], braids: ['kimono_female', 'braids'],
 };
 /**
  * 3D 頭髮的做法：own 用模型自己的頭髮；donor 從哪個模型借（people/ 底下的檔名）；extra 另外加的部分。

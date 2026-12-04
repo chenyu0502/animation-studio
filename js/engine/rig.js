@@ -414,6 +414,8 @@ function drawPerson(pt, ch, st, drawProp) {
   // 手繪繪本風：頭換成 Open Peeps 的手繪頭與表情臉（style.headArt，engine/peeps.js）
   const peep = pt.style.headArt?.(ch, p.expr, p.mouth) ?? null;
   if (ch.hair === 'long' && !peep) pt.fill(T(ellipsePts(neck[0] - 12 * S, neck[1] - R * 0.6, R * 0.95, R * 1.25, -p.lean, 28)), ch.hairColor, { key: key + 'hl', role: 'hair' });
+  // 辮子、雙辮子後面那條：垂在背後，畫在身體後面
+  if (!peep) drawTails(pt, ch, T, [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86], R, p, 'behind');
   // 服裝的男女差別配件（looks.js 的 GENDER_STYLE）
   const extras = ch.look ? extrasOf(ch.look) : [];
   const hasEx = (k) => extras.find((e) => e[0] === k)?.[1];
@@ -575,6 +577,59 @@ function drawSpritePerson(pt, st, drawProp, sp, J) {
   return { head, hand, top: head[1] - R * 1.15, scale: S, mouth: tr([hc[0] + R * 0.1, hc[1] + R * 0.45]) };
 }
 
+/** Catmull-Rom 把幾個控制點變成平滑的折線 */
+function smoothPts(P, n = 6) {
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((d) => 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)));
+    }
+  }
+  out.push(P.at(-1));
+  return out;
+}
+
+/**
+ * 雙馬尾、辮子（2D）。layer 'behind'：畫在身體後面（辮子、雙辮子後面那條）；
+ * 'over'：畫在身體前面、頭後面（雙馬尾、雙辮子前面那條垂在胸前）。座標以頭的半徑為單位，跟著頭轉。
+ */
+function drawTails(pt, ch, T, hc, R, p, layer) {
+  const c = ch.hairColor, k = ch.id + 'tl', a = p.lean + p.head, cs = Math.cos(a), sn = Math.sin(a);
+  const P = (x, y) => [hc[0] + (x * cs - y * sn) * R, hc[1] + (x * sn + y * cs) * R];
+  const braid = (ctrl, w, id) => {
+    const line = smoothPts(ctrl.map(([x, y]) => P(x, y)), 8), n = Math.max(7, Math.round(line.length / 2));
+    for (let i = 0; i < n; i++) {
+      const j = Math.min(line.length - 2, Math.floor((i / n) * (line.length - 1))), [x0, y0] = line[j], [x1, y1] = line[j + 1];
+      const ang = Math.atan2(y1 - y0, x1 - x0), ww = w * R * (1 - 0.35 * (i / n));
+      pt.fill(T(ellipsePts(x0, y0, ww * 1.4, ww * 0.9, ang + (i % 2 ? 0.6 : -0.6), 12)), i % 2 ? c : shade(c, -0.1), { key: k + id + i, role: 'hair' });
+    }
+    const [ex, ey] = line.at(-1), [px, py] = line.at(-3);
+    const dx = ex - px, dy = ey - py, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    pt.fill(T([[ex - uy * w * R * 0.5, ey + ux * w * R * 0.5], [ex + uy * w * R * 0.5, ey - ux * w * R * 0.5], [ex + ux * w * R * 1.6, ey + uy * w * R * 1.6]]), c, { key: k + id + 'tip', role: 'hair' });
+    pt.fill(T(circlePts(ex, ey, w * R * 0.4, 10)), shade(c, -0.35), { key: k + id + 'tie' });
+  };
+  if (layer === 'behind') {
+    if (ch.hair === 'braid') braid([[-0.85, 0.05], [-1.05, 0.9], [-1.0, 1.7], [-0.95, 2.4]], 0.24, 'b');
+    if (ch.hair === 'braids') braid([[-0.75, 0.25], [-0.85, 1.0], [-0.8, 1.9]], 0.2, 'bb');
+    return;
+  }
+  if (ch.hair === 'braids') braid([[0.5, 0.5], [0.62, 1.15], [0.6, 1.95]], 0.2, 'bf');
+  if (ch.hair === 'twintails') for (const sx of [-1, 1]) {
+    // 馬尾：頭頂兩側綁起，往外再往下垂；根部粗、中段蓬、尾端收細
+    const line = smoothPts([[sx * 0.78 - 0.1, -0.62], [sx * 1.28 - 0.1, -0.25], [sx * 1.4 - 0.1, 0.55], [sx * 1.2 - 0.1, 1.35]].map(([x, y]) => P(x, y)), 8);
+    const L = [], Rt = [];
+    line.forEach(([x, y], i) => {
+      const [nx, ny] = line[Math.min(line.length - 1, i + 1)], [bx, by] = line[Math.max(0, i - 1)], dx = nx - bx, dy = ny - by, d = Math.hypot(dx, dy) || 1;
+      const t = i / (line.length - 1), w = R * (0.2 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.2)) - 0.14 * t * t);
+      L.push([x - (dy / d) * w, y + (dx / d) * w]); Rt.push([x + (dy / d) * w, y - (dx / d) * w]);
+    });
+    pt.fill(T([...L, ...Rt.reverse()]), c, { key: k + 'tw' + sx, role: 'hair' });
+    pt.fill(T(circlePts(...line[0], R * 0.13, 10)), shade(c, -0.35), { key: k + 'twt' + sx });
+  }
+}
+
 function drawHair(pt, ch, T, hc, R, p, layer) {
   const c = ch.hairColor, k = ch.id + 'hair', a = p.lean + p.head;
   const rot = (P) => P.map(([x, y]) => { const dx = x - hc[0], dy = y - hc[1], cs = Math.cos(a), sn = Math.sin(a); return [hc[0] + dx * cs - dy * sn, hc[1] + dx * sn + dy * cs]; });
@@ -599,6 +654,8 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
       }
       pt.fill(T(rot(P)), c, { key: k + 'wv', role: 'hair' });
     }
+    // 雙馬尾、雙辮子前面那條：頭後面、身體前面
+    drawTails(pt, ch, T, hc, R, p, 'over');
     // 單馬尾：後腦綁起，往下垂到肩膀
     if (ch.hair === 'ponytail') {
       pt.fill(T(rot(ellipsePts(hc[0] - R * 1.12, hc[1] + R * 0.35, R * 0.3, R * 0.85, -0.3, 20))), c, { key: k + 'pony', role: 'hair' });

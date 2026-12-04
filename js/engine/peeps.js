@@ -15,6 +15,10 @@ const HEADS = {
   pigtails: ['buns', 'bantu-knots'],
   curly: ['twists', 'twists-2'],
   wavy: ['long-curly'],
+  // 素材沒有馬尾與辮子，用最接近的：雙馬尾、辮子用綁起來的長髮，雙辮子用兩側綁結
+  twintails: ['buns'],
+  braid: ['long-bangs', 'medium-bangs'],
+  braids: ['bantu-knots'],
   bald: ['no-hair-1', 'no-hair-2', 'no-hair-3'],
   'old-man': ['no-hair-2', 'no-hair-3'],
   'old-woman': ['medium-bangs-2'], // 素材的頭髮和輪廓線同一種黑色不能換色，奶奶用淺色捲髮那款

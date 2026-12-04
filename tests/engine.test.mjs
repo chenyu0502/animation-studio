@@ -609,3 +609,19 @@ test('角色建立：捲髮、波浪捲（3D 做法、AI 劇本認得、2D 畫�
   assert.equal(script.characters[1].voice, 'woman');
   sweep(compile(script));
 });
+
+test('角色建立：雙馬尾、辮子、雙辮子', async () => {
+  const { normalizeLook, hairPlan, describeLook, HAIR_STYLES } = await import('../js/engine/looks.js');
+  assert.deepEqual(['twintails', 'braid', 'braids'].map((h) => HAIR_STYLES[h]), ['雙馬尾', '辮子', '雙辮子']);
+  // 3D：往後梳的頭髮（kimono_female）＋程式做的馬尾、麻花辮
+  for (const h of ['twintails', 'braid', 'braids']) assert.deepEqual(hairPlan(normalizeLook({ gender: 'female', hair: h }), 'casual_female'), { own: false, donor: 'kimono_female', extra: h });
+  assert.match(describeLook(normalizeLook({ gender: 'female', hair: 'braids' })), /雙辮子/);
+  // AI 劇本認得，配音依髮型猜女生；2D 走路、跳躍、側身都畫得出來
+  const { script } = normalizeScript({ duration: 5, characters: [
+    { id: 'a', name: '小馬', hair: 'twintails' }, { id: 'b', name: '小辮', hair: 'braid' },
+    { id: 'c', name: '雙雙', look: { gender: 'female', hair: 'braids', accessories: ['cap'] } },
+  ], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }, { t: 1, who: 'b', do: 'jump' }] });
+  assert.deepEqual(script.characters.map((c) => c.hair), ['twintails', 'braid', 'braids']);
+  assert.ok(script.characters.every((c) => c.voice === 'woman' || c.voice === 'girl'));
+  sweep(compile(script));
+});
