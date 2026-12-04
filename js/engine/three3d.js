@@ -300,6 +300,16 @@ function lookColors(L) {
   return out;
 }
 
+/** 頂點 i 主要綁在哪根骨頭上（skin weight 最大的那根） */
+function domBone(o, i) {
+  const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+  if (!si || !sw) return null;
+  let best = 0, bw = -1;
+  for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); best = si.getComponent(i, k); }
+  return o.skeleton.bones[best] ?? null;
+}
+const ARM_BONE = /^(UpperArm|LowerArm|Fist|Hand|Shoulder)/;
+
 /**
  * 女生的裙子：Quaternius 的女版衣服和男版一樣，裙子用程式做一圈上窄下寬的筒（百褶裙的下擺一凸一凹），
  * 腰圍量褲子（或腰帶）的寬度，接在 Hips 骨頭上跟著骨盆動。腿在裙子裡擺動，下擺張開一點才不容易穿出來。
@@ -314,10 +324,10 @@ function addSkirt(THREE, root, bones, box, spec, color, fabric) {
   // 手垂在腰的兩側，袖子不算：只量兩腿範圍內的頂點
   root.traverse((o) => {
     if (!o.isSkinnedMesh || Array.isArray(o.material) || !['Pants', 'Belt', 'Black', 'Clothes', 'Main'].includes(o.material?.name)) return;
-    for (let i = 0; i < o.geometry.attributes.position.count; i++) { o.getVertexPosition(i, v); o.localToWorld(v); if (v.y > ground + H * 0.25 && v.y < ground + H * 0.36 && Math.abs(v.x - hp.x) < H * 0.145) waist.expandByPoint(v); }
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) { if (ARM_BONE.test(domBone(o, i)?.name ?? '')) continue; o.getVertexPosition(i, v); o.localToWorld(v); if (v.y > ground + H * 0.25 && v.y < ground + H * 0.36 && Math.abs(v.x - hp.x) < H * 0.145) waist.expandByPoint(v); }
   });
   const top = ground + H * 0.35, rx = waist.isEmpty() ? H * 0.13 : (waist.max.x - waist.min.x) / 2 + H * 0.01;
-  const rz = waist.isEmpty() ? H * 0.11 : Math.max(rx * 0.8, (waist.max.z - waist.min.z) / 2);
+  const rz = waist.isEmpty() ? H * 0.11 : Math.max(rx * 0.6, (waist.max.z - waist.min.z) / 2 + H * 0.01);
   const cz = waist.isEmpty() ? hp.z : (waist.max.z + waist.min.z) / 2;
   const len = (top - ground) * spec.len, n = spec.pleats ? 24 : 16;
   const geo = new THREE.CylinderGeometry(1, spec.flare, 1, n, 1, true);
@@ -344,11 +354,13 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
   root.updateMatrixWorld(true);
   const H = box.max.y - box.min.y, g = box.min.y, v = new THREE.Vector3();
   // 身體中線附近、每個高度的最前與最後（衣服表面）
+  let chin = Infinity;
   const bands = 20, front = new Array(bands).fill(-Infinity), back = new Array(bands).fill(Infinity);
   root.traverse((o) => {
     if (!o.isSkinnedMesh || Array.isArray(o.material) || ['Hair', 'Face'].includes(o.material?.name)) return;
     for (let i = 0; i < o.geometry.attributes.position.count; i++) {
       o.getVertexPosition(i, v); o.localToWorld(v);
+      if (/^Head/.test(domBone(o, i)?.name ?? '')) { if (o.material?.name === 'Skin' && Math.abs(v.x) < H * 0.06) chin = Math.min(chin, v.y); continue; } // 下巴不算，記下巴的高度
       const b = Math.floor(((v.y - g) / H) * bands);
       if (b < 0 || b >= bands || Math.abs(v.x) > H * 0.06) continue;
       front[b] = Math.max(front[b], v.z); back[b] = Math.min(back[b], v.z);
@@ -421,7 +433,8 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
   for (const [kind, color] of extras) {
     const m = mat(color);
     if (kind === 'bowtie' || kind === 'bow') { // 領結（小）、蝴蝶結（大，下面多兩條緞帶）
-      const k = kind === 'bow' ? 1.4 : 1.15, y = g + H * (kind === 'bow' ? 0.6 : 0.605), z = at(front, y, H * 0.12) + H * 0.015, w = H * 0.03 * k;
+      // 高度：下巴正下方（H 可能含高帽，不能只用身高比例）
+      const k = kind === 'bow' ? 1.4 : 1.15, w0 = H * 0.03 * k, y = Math.min(g + H * (kind === 'bow' ? 0.6 : 0.605), chin - w0 * 1.1), z = at(front, y, H * 0.12) + H * 0.015, w = H * 0.03 * k;
       const grp = new THREE.Group(); grp.position.set(0, y, z);
       for (const sx of [1, -1]) {
         const c = new THREE.Mesh(cone, m); c.scale.set(w * 0.9, w * 1.3, w * 0.5); c.rotation.z = sx * Math.PI / 2; c.position.x = sx * w * 0.6; grp.add(c);
