@@ -127,12 +127,16 @@ function hairVerts(THREE, m, fn) {
  * 帽緣以下的瀏海、兩側與髮尾照樣留著。帽子是眼睛以上、不是皮膚、臉、頭髮的網格，下緣量它的最低點。
  */
 function trimUnderHat(THREE, root, H) {
-  const eyeTop = Math.max(H.sides[0].eye.max.y, H.sides[1].eye.max.y), v = new THREE.Vector3();
+  const eyeTop = Math.max(H.sides[0].eye.max.y, H.sides[1].eye.max.y), v = new THREE.Vector3(), near = Math.max(H.r.x, H.r.z) * 1.15;
   let top = Infinity;
   root.traverse((o) => {
     if (!o.isSkinnedMesh || !o.visible || Array.isArray(o.material) || ['Skin', 'Face', 'Hair'].includes(o.material?.name)) return;
+    // 只看靠近頭的頂點（帽身的底）：寬帽緣（巫師帽、牛仔帽）的外緣往下垂，拿它當切線會連眼睛以上的頭髮全切掉
     let lo = Infinity;
-    for (let i = 0; i < o.geometry.attributes.position.count; i++) { o.getVertexPosition(i, v); o.localToWorld(v); lo = Math.min(lo, v.y); }
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      o.getVertexPosition(i, v); o.localToWorld(v);
+      if (Math.hypot(v.x - H.c.x, v.z - H.c.z) < near) lo = Math.min(lo, v.y);
+    }
     if (lo > eyeTop) top = Math.min(top, lo);
   });
   if (!Number.isFinite(top)) top = eyeTop + H.r.y * 0.5;
@@ -146,6 +150,7 @@ function trimUnderHat(THREE, root, H) {
     }
     g.setIndex(tri);
   }
+  return top;
 }
 
 /** 長髮的髮尾在下巴下方多遠（頭的半高的倍數，大約到背部中段） */
@@ -189,7 +194,11 @@ function waveHair(THREE, root, H) {
  * 三分頭：從皮膚網格取出頭頂、後腦與兩側（髮際線以上、臉以外）的三角形，往外推一點，
  * 做成一層貼著頭皮的極短髮，顏色是髮色混一點膚色（看得到頭皮）。跟皮膚綁同一副骨架。
  */
-function buzzCut(THREE, H, sk, center, look) {
+/**
+ * maxY：只做這個高度以下（戴帽子時帽緣下面露出來的一圈頭髮：瀏海、鬢角、後腦），k：離頭皮多遠，
+ * fringe：帽緣下的頭髮用原本的髮色（貼頭短髮混一點膚色，看起來像髮根）
+ */
+function buzzCut(THREE, H, sk, center, look, maxY = Infinity, k = 1.05, fringe = false) {
   const { skin } = sk, g = skin.geometry, pos = g.attributes.position, n = pos.count;
   const browTop = Math.max(H.sides[0].brow.max.y, H.sides[1].brow.max.y);
   const cs = Math.cos(H.yaw), sn = Math.sin(H.yaw), v = new THREE.Vector3(), keep = new Uint8Array(n);
@@ -199,10 +208,12 @@ function buzzCut(THREE, H, sk, center, look) {
     const dx = v.x - H.c.x, dz = v.z - H.c.z;
     const fz = (dz * cs - dx * sn) / R; // 臉朝前的方向
     const y = (v.y - H.c.y) / Ry;
-    if (y > 1.3 || y < -0.9) continue; // 頭以外（肩膀、身體）
-    if (v.y > browTop + Ry * 0.06) keep[i] = 1; // 額頭以上
+    if (y > 1.3 || y < -0.9 || v.y > maxY) continue; // 頭以外（肩膀、身體）；帽子裡面
+    // 帽緣下的頭髮：瀏海可以垂到眉毛上緣，鬢角往前、往下多一點，從正面也看得到
+    const side = Math.abs(dx * cs + dz * sn) / R;
+    if (v.y > browTop + Ry * (fringe ? 0.01 : 0.06)) keep[i] = 1; // 額頭以上
     else if (fz < 0.05 && y > -0.85) keep[i] = 1; // 後腦到頸背
-    else if (fz < 0.4 && y > -0.2 && Math.abs(dx * cs + dz * sn) / R > 0.68) keep[i] = 1; // 兩側（耳朵上方的鬢角）
+    else if (fringe ? fz < 0.62 && y > -0.42 && side > 0.6 : fz < 0.4 && y > -0.2 && side > 0.68) keep[i] = 1; // 兩側（鬢角）
   }
   const idx = g.index, tri = [];
   const count = idx ? idx.count : n;
@@ -214,10 +225,10 @@ function buzzCut(THREE, H, sk, center, look) {
   const geo = g.clone();
   geo.setIndex(tri);
   const p2 = geo.attributes.position;
-  for (let i = 0; i < n; i++) if (keep[i]) { v.fromBufferAttribute(p2, i).sub(center).multiplyScalar(1.05).add(center); p2.setXYZ(i, v.x, v.y, v.z); }
-  const col = new THREE.Color(look.hairColor).lerp(new THREE.Color(look.skin), 0.12);
+  for (let i = 0; i < n; i++) if (keep[i]) { v.fromBufferAttribute(p2, i).sub(center).multiplyScalar(k).add(center); p2.setXYZ(i, v.x, v.y, v.z); }
+  const col = fringe ? new THREE.Color(look.hairColor) : new THREE.Color(look.hairColor).lerp(new THREE.Color(look.skin), 0.12);
   const m = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, flatShading: true }));
-  m.name = 'Buzz'; m.frustumCulled = false;
+  m.name = fringe ? 'HatFringe' : 'Buzz'; m.frustumCulled = false;
   m.position.copy(skin.position); m.quaternion.copy(skin.quaternion); m.scale.copy(skin.scale);
   skin.parent.add(m);
   m.bind(skin.skeleton, skin.bindMatrix.clone());
@@ -263,7 +274,12 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
   if (!plan.own) hideHair(root);
   const sk = skinOf(root, head), center = sk && headCenterGeo(THREE, sk.skin, sk.hi);
   if (donor) borrowHair(THREE, root, donor, look.hairColor);
-  if (hat) trimUnderHat(THREE, root, H);
+  // 戴帽子：帽子裡的頭髮拿掉；帽緣壓得低（巫師帽、牛仔帽）時短髮幾乎整片被切掉，看起來像光頭，
+  // 所以在帽緣下面沿著頭皮補一圈頭髮（瀏海、鬢角、後腦）
+  if (hat) {
+    const top = trimUnderHat(THREE, root, H);
+    if (look.hair !== 'bald' && sk && center) buzzCut(THREE, H, sk, center, look, top, 1.08, true);
+  }
   if (look.hair === 'long') lengthenHair(THREE, root, H);
   if (plan.extra === 'waves') { lengthenHair(THREE, root, H, 1.6); waveHair(THREE, root, H); }
   // 三分頭的貼頭短髮；捲髮也先鋪一層，上面再加一顆顆小捲

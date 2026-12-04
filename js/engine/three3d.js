@@ -352,15 +352,27 @@ function addSkirt(THREE, root, bones, box, spec, color, fabric) {
  */
 function addExtras(THREE, root, bones, box, extras, skirt) {
   root.updateMatrixWorld(true);
-  const H = box.max.y - box.min.y, g = box.min.y, v = new THREE.Vector3();
-  // 身體中線附近、每個高度的最前與最後（衣服表面）
+  const H0 = box.max.y - box.min.y, g = box.min.y, v = new THREE.Vector3();
+  // 下巴的高度（頭上的皮膚最低點）
   let chin = Infinity;
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || Array.isArray(o.material) || o.material?.name !== 'Skin') return;
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      if (!/^Head/.test(domBone(o, i)?.name ?? '')) continue;
+      o.getVertexPosition(i, v); o.localToWorld(v);
+      if (Math.abs(v.x) < H0 * 0.06) chin = Math.min(chin, v.y);
+    }
+  });
+  // 高帽子（巫師帽、牛仔帽…）會把整體高度撐大，配件的位置、大小都跟著偏：
+  // 沒戴帽子時下巴約在身高的 0.605，用下巴推回身體的高度
+  const H = Number.isFinite(chin) ? Math.min(H0, (chin - g) / 0.605) : H0;
+  // 身體中線附近、每個高度的最前與最後（衣服表面）
   const bands = 20, front = new Array(bands).fill(-Infinity), back = new Array(bands).fill(Infinity);
   root.traverse((o) => {
     if (!o.isSkinnedMesh || Array.isArray(o.material) || ['Hair', 'Face'].includes(o.material?.name)) return;
     for (let i = 0; i < o.geometry.attributes.position.count; i++) {
       o.getVertexPosition(i, v); o.localToWorld(v);
-      if (/^Head/.test(domBone(o, i)?.name ?? '')) { if (o.material?.name === 'Skin' && Math.abs(v.x) < H * 0.06) chin = Math.min(chin, v.y); continue; } // 下巴不算，記下巴的高度
+      if (/^Head/.test(domBone(o, i)?.name ?? '')) continue; // 下巴、頭不算
       const b = Math.floor(((v.y - g) / H) * bands);
       if (b < 0 || b >= bands || Math.abs(v.x) > H * 0.06) continue;
       front[b] = Math.max(front[b], v.z); back[b] = Math.min(back[b], v.z);
