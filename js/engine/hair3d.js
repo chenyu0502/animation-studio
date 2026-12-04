@@ -5,7 +5,7 @@
 // - 臉：模型的眼睛與眉毛是同一個材質（Face），用頂點顏色分開上色：眉毛跟髮色、眼睛用瞳色；男生眉毛加粗，
 //   女生眉毛變細、加睫毛、腮紅與嘴唇。
 // 全部在模型剛複製出來（綁定姿勢）時用世界座標組好，再 attach 到骨頭上，之後跟著動畫動。
-import { accessoryOf } from './looks.js';
+import { accessoriesOf } from './looks.js';
 
 /** 量頭：皮膚在 Head 骨頭以上的頂點 → 中心與半徑；Face 材質分左右眼，再依高度分出眉毛 */
 function measureHead(THREE, root, head) {
@@ -266,9 +266,9 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     if (hat) knot([sx * 0.62, -0.32, -1.05], 0.34, { p: [sx * 0.5, -0.26, -0.82], r: [0, sx * 0.5, 0] });
     else knot([sx * 0.82, 0.95, -0.25], 0.4, { p: [sx * 0.66, 0.74, -0.2], r: [Math.PI / 2, 0, -sx * 0.7] });
   }
-  // ---- 頭上的配件：眼鏡、墨鏡、耳機（looks.js 的 accessoryOf）
-  const acc = accessoryOf(look);
-  if (acc?.where === 'head') {
+  // ---- 頭上的配件：眼鏡、墨鏡、耳機（looks.js 的 accessoriesOf，可以同時戴好幾個）
+  for (const acc of accessoriesOf(look)) {
+    if (acc.where !== 'head') continue;
     const frame = mat(acc.color, { roughness: 0.4, metalness: 0.2 });
     const eyeY = (eyeTop + eyeBot) / 2, z = front + 0.1, lr = Math.max(0.2, (eyeTop - eyeBot) * 0.9);
     if (acc.kind === 'glasses' || acc.kind === 'sunglasses') {

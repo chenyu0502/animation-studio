@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, accessoryOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -275,8 +275,7 @@ export function makeInstance(a) {
   if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
   // 身上的配件（圍巾、項鍊、背包）和服裝配件一起做
-  const acc = accessoryOf(L);
-  if (acc?.where === 'body') ex.push([acc.kind, acc.color]);
+  for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };

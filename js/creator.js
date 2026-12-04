@@ -65,8 +65,17 @@ export function initCreator({ store, uid, onChange }) {
   outfitSel.onchange = () => { const o = OUTFITS[outfitSel.value]; set({ outfit: outfitSel.value, main: o[3][0], second: o[3][1], accent: o[3][2], fabric: o[4] }); };
   const fabricSel = el('select', { id: 'ccFabric' }, Object.entries(FABRICS).map(([k, f]) => el('option', { value: k, textContent: f[0] })));
   fabricSel.onchange = () => set({ fabric: fabricSel.value });
-  const accSel = el('select', { id: 'ccAccessory' }, Object.entries(ACCESSORIES).map(([k, a]) => el('option', { value: k, textContent: a[0] })));
-  accSel.onchange = () => set({ accessory: accSel.value });
+  // 配件：可以同時選好幾個（按一下戴上、再按一下拿掉）；「無」全部拿掉
+  const accBox = el('div', { className: 'chips', id: 'ccAccessory', role: 'group', ariaLabel: '配件（可複選）' }, Object.entries(ACCESSORIES).map(([k, a]) => {
+    const b = el('button', { type: 'button', className: 'chip' }, [a[0]]);
+    b.dataset.acc = k;
+    b.onclick = () => {
+      const cur = S.look.accessories ?? [];
+      // 後選的放最後：眼鏡和墨鏡同時選時留後選的
+      set({ accessories: k === 'none' ? [] : cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] });
+    };
+    return b;
+  }));
   const paletteBox = el('div', { className: 'chips' }, Object.entries(PALETTES).map(([name, p]) => {
     const b = el('button', { type: 'button', className: 'chip palette' }, [
       el('span', { className: 'dots' }, p.map((c) => { const d = el('i'); d.style.background = c; return d; })), name]);
@@ -88,7 +97,7 @@ export function initCreator({ store, uid, onChange }) {
     fieldset('穿搭風格', [
       row('服裝', outfitSel),
       row('材質', fabricSel),
-      row('配件', accSel),
+      row('配件', accBox),
       row('配色偏好', paletteBox),
       row('細部配色', el('div', { className: 'color-picks' }, [colorPick('main', '主色'), colorPick('second', '輔色'), colorPick('accent', '點綴'), colorPick('shoes', '鞋子')])),
     ]),
@@ -104,7 +113,8 @@ export function initCreator({ store, uid, onChange }) {
     for (const b of form.querySelectorAll('.swatch')) b.setAttribute('aria-pressed', String(L[b.dataset.field] === b.dataset.value));
     for (const i of form.querySelectorAll('input[type=color]')) i.value = L[i.dataset.field];
     fillOutfits(L.gender);
-    outfitSel.value = L.outfit; fabricSel.value = L.fabric; accSel.value = L.accessory;
+    outfitSel.value = L.outfit; fabricSel.value = L.fabric;
+    for (const b of accBox.children) b.setAttribute('aria-pressed', String(b.dataset.acc === 'none' ? !L.accessories.length : L.accessories.includes(b.dataset.acc)));
     $('ccSummary').textContent = describeLook(L) + `・${FABRICS[L.fabric][0]}`;
     draw();
   }
@@ -218,7 +228,7 @@ export function initCreator({ store, uid, onChange }) {
     const hairs = Object.keys(HAIR_STYLES).filter((h) => h !== (gender === 'female' ? 'buzz' : 'ponytail'));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
-    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessory: Math.random() < 0.5 ? 'none' : r(ACCESSORIES) });
+    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.15) });
     sync();
   };
   function reset() {

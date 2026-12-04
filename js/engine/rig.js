@@ -2,7 +2,7 @@
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
-import { accessoryOf, extrasOf, skirtOf } from './looks.js';
+import { accessoriesOf, extrasOf, skirtOf } from './looks.js';
 import { sizeK } from './script.js';
 import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
@@ -389,9 +389,11 @@ function drawPerson(pt, ch, st, drawProp) {
   const along = (t, dx) => [lerp(hip[0], neck[0], t) + dx * S, lerp(hip[1], neck[1], t)]; // 身體中線上的點，往前 dx
   if (hasEx('cape')) pt.fill(T([along(0.97, 2), along(0.97, -20), [hip[0] - 44 * S, hip[1] + (thigh + shin) * 0.85], [hip[0] - 2 * S, hip[1] + (thigh + shin) * 0.85]]), hasEx('cape'), { key: key + 'cape', role: 'outfit' });
   if (hasEx('tails')) pt.fill(T([along(0.08, -10), along(0.08, -18), [hip[0] - 26 * S, hip[1] + thigh * 0.95], [hip[0] - 14 * S, hip[1] + thigh * 0.8]]), hasEx('tails'), { key: key + 'tails', role: 'outfit' });
-  // 配件（looks.js 的 accessoryOf）：背包畫在身體後面
-  const acc = ch.look ? accessoryOf(ch.look) : null;
-  if (acc?.kind === 'backpack') {
+  // 配件（looks.js 的 accessoriesOf，可以同時好幾個）：背包畫在身體後面
+  const accs = ch.look ? accessoriesOf(ch.look) : [];
+  const accOf = (k) => accs.find((a) => a.kind === k);
+  let acc = accOf('backpack');
+  if (acc) {
     const [x0, y0] = along(0.82, -22), [x1, y1] = along(0.42, -22);
     pt.fill(T(capsulePts(x0 - 8 * S, y0 + 6 * S, x1 - 8 * S, y1, 17 * S, 17 * S, 10)), acc.color, { key: key + 'bag', role: 'outfit' });
     pt.fill(T(capsulePts(x0 - 22 * S, y0 + 36 * S, x1 - 20 * S, y1 - 4 * S, 7 * S, 7 * S, 8)), shade(acc.color, -0.18), { key: key + 'bagP' });
@@ -401,8 +403,8 @@ function drawPerson(pt, ch, st, drawProp) {
   const tw = ch.look?.gender === 'female' ? 0.9 : ch.look?.gender === 'male' ? 1.06 : 1;
   pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), outfit, { key: key + 'torso', role: 'outfit' });
   pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
-  if (acc?.kind === 'backpack') pt.line(T([along(0.9, -6), along(0.8, 6), along(0.45, 10)]), shade(acc.color, -0.3), 6 * S, { key: key + 'strap' });
-  if (acc?.kind === 'scarf') {
+  if ((acc = accOf('backpack'))) pt.line(T([along(0.9, -6), along(0.8, 6), along(0.45, 10)]), shade(acc.color, -0.3), 6 * S, { key: key + 'strap' });
+  if ((acc = accOf('scarf'))) {
     pt.fill(T(ellipsePts(neck[0] + 2 * S, neck[1] + 8 * S, 27 * S, 13 * S, p.lean, 18)), acc.color, { key: key + 'scarf' });
     pt.fill(T([along(0.9, 8), along(0.9, 22), along(0.52, 27), along(0.52, 13)]), shade(acc.color, -0.12), { key: key + 'scarfT' });
   }
@@ -453,12 +455,12 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T([[bx, by], [bx - w * 0.2, by - w * 0.8], [bx - w * 0.2, by + w * 0.8]]), shade(c, -0.15), { key: key + k + '2' });
     if (big > 1) pt.fill(T([[bx, by], [bx + 3 * S, by + w * 1.8], [bx - 2 * S, by + w * 1.6]]), c, { key: key + k + '3' });
   }
-  if (acc?.kind === 'necklace') {
+  if ((acc = accOf('necklace'))) {
     pt.line(T([along(0.95, 2), along(0.84, 8), along(0.76, 17), along(0.84, 26), along(0.95, 31)]), acc.color, 4 * S, { key: key + 'neck' });
     const [gx, gy] = along(0.73, 17);
     pt.fill(T([[gx, gy - 7 * S], [gx + 6 * S, gy], [gx, gy + 8 * S], [gx - 6 * S, gy]]), '#c94b6b', { key: key + 'gem' });
   }
-  if (acc?.where === 'head' && !peep) drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key);
+  if (!peep) for (const a of accs) if (a.where === 'head') drawHeadAccessory(pt, a, T, tr, hc, R, p, f, key);
   const head = tr(hc);
   return { head, hand, top: head[1] - R * 1.1, scale: S, mouth: tr([hc[0] + R * 0.25, hc[1] + R * 0.5]) };
 }

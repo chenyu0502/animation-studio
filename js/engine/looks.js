@@ -123,12 +123,23 @@ export const ACCESSORIES = {
   necklace: ['項鍊', 'body', '#e3b341'],
   backpack: ['背包', 'body', 'accent'],
 };
-/** 配件的顏色；戴帽子、頭盔的服裝不戴耳機（會穿過帽子） */
-export function accessoryOf(look) {
-  const a = ACCESSORIES[look?.accessory];
-  if (!a || !a[1]) return null;
-  if (look.accessory === 'headphones' && HEADWEAR.has(look.outfit)) return null;
-  return { kind: look.accessory, where: a[1], color: a[2] === 'accent' ? look.accent : a[2] };
+/** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上） */
+const ACC_EXCLUSIVE = [['glasses', 'sunglasses']];
+/** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；眼鏡和墨鏡只留後選的那個 */
+export function normalizeAccessories(raw) {
+  const list = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((k) => typeof k === 'string' && ACCESSORIES[k]?.[1]);
+  const keep = new Set(list);
+  for (const group of ACC_EXCLUSIVE) {
+    const hit = list.filter((k) => group.includes(k));
+    for (const k of hit.slice(0, -1)) keep.delete(k);
+  }
+  return Object.keys(ACCESSORIES).filter((k) => keep.has(k));
+}
+/** 要畫的配件與顏色；戴帽子、頭盔的服裝不戴耳機（會穿過帽子） */
+export function accessoriesOf(look) {
+  return (look?.accessories ?? normalizeAccessories(look?.accessory))
+    .filter((k) => ACCESSORIES[k]?.[1] && !(k === 'headphones' && HEADWEAR.has(look.outfit)))
+    .map((k) => ({ kind: k, where: ACCESSORIES[k][1], color: ACCESSORIES[k][2] === 'accent' ? look.accent : ACCESSORIES[k][2] }));
 }
 
 export const FABRICS = {
@@ -171,7 +182,8 @@ export function normalizeLook(raw = {}) {
     fabric: pick(swapped ? null : r.fabric, FABRICS, OUTFITS[outfit][4]),
     main: hex(swapped ? null : r.main, m), second: hex(swapped ? null : r.second, s), accent: hex(swapped ? null : r.accent, a),
     shoes: hex(r.shoes, '#3a2a22'),
-    accessory: pick(r.accessory, ACCESSORIES, 'none'),
+    // 配件可以同時選好幾個；舊資料的 accessory（單選）也認得
+    accessories: normalizeAccessories(r.accessories ?? r.accessory),
   };
   look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
   look.wk = BUILDS[look.build][1];
@@ -229,6 +241,7 @@ export function hairPlan(look, model = lookModel(look)) {
 /** 一句話描述（給 AI 的提示詞與角色卡片） */
 export function describeLook(look) {
   const who = { child: ['男孩', '女孩'], teen: ['少年', '少女'], adult: ['男人', '女人'], elder: ['爺爺', '奶奶'] }[look.age][look.gender === 'female' ? 1 : 0];
-  const acc = look.accessory && look.accessory !== 'none' ? `，${look.accessory === 'backpack' ? '揹' : '戴'}${ACCESSORIES[look.accessory][0]}` : '';
+  const accs = look.accessories ?? [], worn = accs.filter((k) => k !== 'backpack').map((k) => ACCESSORIES[k][0]);
+  const acc = (worn.length ? `，戴${worn.join('、')}` : '') + (accs.includes('backpack') ? '，揹背包' : '');
   return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}${acc}`;
 }

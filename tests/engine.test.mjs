@@ -563,21 +563,23 @@ test('雲端儲存：雲端有資料時覆蓋這台電腦、沒有時把這台�
   assert.equal(await createCloud({ read, write, onPulled() {}, onStatus() {} }).start({ uid: 'u1' }), false);
 });
 
-test('角色建立：配件（眼鏡、墨鏡、耳機、圍巾、項鍊、背包）', async () => {
-  const { normalizeLook, accessoryOf, describeLook, ACCESSORIES } = await import('../js/engine/looks.js');
-  assert.equal(normalizeLook({}).accessory, 'none');
-  assert.equal(normalizeLook({ accessory: 'crown' }).accessory, 'none');
-  assert.equal(accessoryOf(normalizeLook({})), null);
-  const bag = normalizeLook({ accessory: 'backpack', accent: '#d88a2c' });
-  assert.deepEqual(accessoryOf(bag), { kind: 'backpack', where: 'body', color: '#d88a2c' });
-  assert.match(describeLook(bag), /揹背包/);
-  assert.equal(accessoryOf(normalizeLook({ accessory: 'glasses' })).where, 'head');
-  // 戴帽子的服裝不戴耳機
-  assert.equal(accessoryOf(normalizeLook({ accessory: 'headphones', outfit: 'cowboy' })), null);
-  assert.equal(Object.keys(ACCESSORIES).length, 7);
-  // 2D 每種配件都畫得出來
-  for (const accessory of Object.keys(ACCESSORIES)) {
-    const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessory } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
-    sweep(compile(script));
-  }
+test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機、圍巾、項鍊、背包）', async () => {
+  const { normalizeLook, accessoriesOf, describeLook, ACCESSORIES } = await import('../js/engine/looks.js');
+  assert.deepEqual(normalizeLook({}).accessories, []);
+  assert.deepEqual(normalizeLook({ accessories: ['crown', 'none'] }).accessories, []);
+  // 舊資料的單選 accessory 也認得
+  assert.deepEqual(normalizeLook({ accessory: 'scarf' }).accessories, ['scarf']);
+  // 多選：順序照選單、重複拿掉；眼鏡和墨鏡只留後選的
+  const L = normalizeLook({ accessories: ['backpack', 'glasses', 'scarf', 'backpack'], accent: '#d88a2c' });
+  assert.deepEqual(L.accessories, ['glasses', 'scarf', 'backpack']);
+  assert.deepEqual(normalizeLook({ accessories: ['glasses', 'sunglasses'] }).accessories, ['sunglasses']);
+  assert.deepEqual(normalizeLook({ accessories: ['sunglasses', 'glasses'] }).accessories, ['glasses']);
+  assert.deepEqual(accessoriesOf(L).map((a) => [a.kind, a.where, a.color]), [['glasses', 'head', '#2b2730'], ['scarf', 'body', '#d88a2c'], ['backpack', 'body', '#d88a2c']]);
+  assert.match(describeLook(L), /戴眼鏡、圍巾，揹背包/);
+  // 戴帽子的服裝不戴耳機，其他配件照戴
+  assert.deepEqual(accessoriesOf(normalizeLook({ accessories: ['headphones', 'necklace'], outfit: 'cowboy' })).map((a) => a.kind), ['necklace']);
+  // 2D 全部配件一起戴也畫得出來
+  const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessories: Object.keys(ACCESSORIES) } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
+  assert.equal(script.characters[0].look.accessories.length, 5);
+  sweep(compile(script));
 });
