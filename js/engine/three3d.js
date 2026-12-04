@@ -279,6 +279,7 @@ export function makeInstance(a) {
     const plan = hairPlan(L, a.file.slice(7)), d = plan.donor && lib.models['people/' + plan.donor];
     dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
   }
+  let shoes = [];
   if (!a.animal) {
     // 鞋子以待機姿勢對齊地面再綁到腳的骨頭上：模型的預設姿勢兩腳角度不一樣，用它對齊的話，
     // 一播動畫就會一腳陷進地面、一腳鞋頭翹起來
@@ -287,7 +288,7 @@ export function makeInstance(a) {
     // 自己動手還原的話，之後播到同樣的值它會跳過不寫，骨頭就卡在預設姿勢
     const idle = actions.Idle;
     if (idle) { idle.enabled = true; idle.setEffectiveWeight(1); idle.time = 0; mixer.update(0); }
-    addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
+    shoes = addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
     if (idle) { idle.enabled = false; mixer.update(0); root.updateMatrixWorld(true); }
   }
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
@@ -295,7 +296,7 @@ export function makeInstance(a) {
   for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
-  return { look: L ?? null, root, mixer, actions, bones, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
+  return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS, animal: a.animal, spec: ANIMALS[a.model] };
 }
 
 /** 角色建立的外觀 → 材質名稱：[顏色, 衣服材質]（模型的皮膚、頭髮、眼睛、主色、輔色、點綴） */
@@ -633,6 +634,7 @@ function addFeet(THREE, root, bones, box, order, shoeColor) {
   const mTop = new THREE.MeshStandardMaterial({ color: top, roughness: 0.75, flatShading: true });
   const mSole = new THREE.MeshStandardMaterial({ color: sole, roughness: 0.9, flatShading: true });
   const L = H * 0.13, Wd = H * 0.075, Ht = H * 0.05;
+  const shoes = [];
   const body = new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); // 半球：平底的圓頭鞋
   const base = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
   for (const side of ['L', 'R']) {
@@ -649,7 +651,43 @@ function addFeet(THREE, root, bones, box, order, shoeColor) {
     // 腳跟在小腿正下方，鞋頭往前（模型面向 +Z）
     shoe.position.set(p.x, ground, p.z + L * 0.18);
     root.add(shoe); shoe.updateMatrixWorld(true);
-    foot.attach(shoe);
+    foot.attach(shoe); shoe.updateMatrix();
+    // 記下鞋子相對腳、相對小腿的位置（都在模型座標裡量），fixShoes 每格依腳離地的高度在兩者之間混合
+    const shin = bones['LowerLeg' + side];
+    if (!shin) continue;
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const inRoot = (o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const sm = inRoot(shoe);
+    shoes.push({ shoe, foot, shin, footRel: shoe.matrix.clone(), shinRel: inRoot(shin).invert().multiply(sm), y0: new THREE.Vector3().setFromMatrixPosition(inRoot(foot)).y, H });
+  }
+  return shoes;
+}
+
+/**
+ * 鞋子的角度：這副骨架的 Foot 是 IK 控制骨頭，腳往後踢起來時它幾乎還是水平的，鞋子會像「翻正」一樣貼平。
+ * 所以腳貼地時照 Foot 骨頭（平貼地面），一離地就漸漸改成跟著小腿一起轉（腳在後方時鞋頭朝下）。
+ * 鞋子不是動畫控制的物件，直接改它的位置、角度不會影響動畫混合器。
+ */
+const _m = {};
+export function fixShoes(inst) {
+  if (!inst.shoes?.length) return;
+  const { THREE } = T;
+  if (!_m.inv) for (const k of ['inv', 'a', 'b', 'f', 'out']) _m[k] = new THREE.Matrix4();
+  if (!_m.pa) Object.assign(_m, { pa: new THREE.Vector3(), pb: new THREE.Vector3(), sa: new THREE.Vector3(), sb: new THREE.Vector3(), qa: new THREE.Quaternion(), qb: new THREE.Quaternion() });
+  inst.root.updateMatrixWorld(true);
+  _m.inv.copy(inst.root.matrixWorld).invert();
+  for (const s of inst.shoes) {
+    _m.f.multiplyMatrices(_m.inv, s.foot.matrixWorld);
+    const lift = clamp((_m.pa.setFromMatrixPosition(_m.f).y - s.y0 - s.H * 0.015) / (s.H * 0.06));
+    _m.a.multiplyMatrices(_m.f, s.footRel);
+    _m.b.multiplyMatrices(_m.inv, s.shin.matrixWorld).multiply(s.shinRel);
+    _m.a.decompose(_m.pa, _m.qa, _m.sa); _m.b.decompose(_m.pb, _m.qb, _m.sb);
+    const k = EZ.io(lift);
+    _m.pa.lerp(_m.pb, k); _m.qa.slerp(_m.qb, k);
+    _m.out.compose(_m.pa, _m.qa, _m.sa);
+    s.shoe.matrix.copy(_m.f.invert().multiply(_m.out));
+    s.shoe.matrix.decompose(s.shoe.position, s.shoe.quaternion, s.shoe.scale);
+    s.shoe.updateMatrixWorld(true);
   }
 }
 
@@ -684,6 +722,7 @@ export function applyPose(inst, st, t, height) {
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
     inst.mixer.update(0);
     if (inst.look) shapeBody(inst, inst.look.gender);
+    fixShoes(inst);
     // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
     const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
     if (C.nod && B.Head) B.Head.rotation.x += Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3);

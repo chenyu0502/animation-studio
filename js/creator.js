@@ -4,7 +4,7 @@ import {
   ACCESSORIES, AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
   describeLook, lookModel, normalizeLook, outfitName, outfitsFor,
 } from './engine/looks.js';
-import { load3d, makeInstance, three, want } from './engine/three3d.js';
+import { fixShoes, load3d, makeInstance, three, want } from './engine/three3d.js';
 import { shapeBody } from './engine/hair3d.js';
 import { normalizeScript } from './engine/script.js';
 import { compile } from './engine/compile.js';
@@ -178,7 +178,7 @@ export function initCreator({ store, uid, onChange }) {
       const H = 1.55 * S.look.hk;
       camera.position.set(0, H * 0.62, 3.9); camera.lookAt(0, H * 0.48, 0);
       if (!P.drag) P.yaw += dt * 0.25;
-      if (P.inst) { P.inst.mixer.update(dt); shapeBody(P.inst, S.look.gender); P.inst.root.rotation.y = P.yaw; }
+      if (P.inst) { P.inst.mixer.update(dt); shapeBody(P.inst, S.look.gender); fixShoes(P.inst); P.inst.root.rotation.y = P.yaw; }
       renderer.render(scene, camera);
     };
     loop();
