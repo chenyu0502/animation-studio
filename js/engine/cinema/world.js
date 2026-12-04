@@ -19,7 +19,7 @@ export function makeSnowman(THREE, mat) {
   return { group, hat };
 }
 
-export function buildWorld(THREE, script) {
+export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
@@ -368,21 +368,53 @@ export function buildWorld(THREE, script) {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), new THREE.MeshBasicMaterial({ color: night ? '#1b2c58' : time === 'sunset' ? '#ffb784' : '#bfe3ff' }));
       win.position.set(4.5, 3.2, -3.83); root.add(win);
       for (const [w, h, x, y] of [[3.8, 0.12, 4.5, 4.46], [3.8, 0.12, 4.5, 1.94], [0.12, 2.6, 2.6, 3.2], [0.12, 2.6, 6.4, 3.2], [0.08, 2.4, 4.5, 3.2]]) mesh(new THREE.BoxGeometry(w, h, 0.08), trim, x, y, -3.78);
-      // 沙發
-      const sofa = new THREE.Group(), fab = mat('#5b7fc4');
-      mesh(new THREE.BoxGeometry(3.4, 0.5, 1.1), fab, 0, 0.45, 0, sofa); mesh(new THREE.BoxGeometry(3.4, 0.9, 0.3), fab, 0, 0.95, -0.45, sofa);
-      for (const ax of [-1.6, 1.6]) mesh(new THREE.BoxGeometry(0.3, 0.75, 1.1), fab, ax, 0.6, 0, sofa);
-      for (const cx of [-0.8, 0.8]) mesh(new THREE.BoxGeometry(1.4, 0.18, 0.9), mat('#6f8fd0'), cx, 0.78, 0.05, sofa);
-      sofa.position.set(-3.5, 0, -2.9); root.add(sofa);
-      // 地毯、檯燈、畫框、盆栽、書櫃
-      const rug = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), mat('#e8a87c', { flatShading: false })); rug.rotation.x = -Math.PI / 2; rug.position.set(-1, 0.01, 0.2); rug.scale.y = 0.6; rug.receiveShadow = true; root.add(rug);
-      mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 8), mat('#3c3f46'), -6, 0.9, -3.2); mesh(new THREE.ConeGeometry(0.4, 0.5, 12, 1, true), glow('#ffe6b0', night ? 1.5 : 0.4), -6, 1.9, -3.2);
-      const frame = mesh(new THREE.BoxGeometry(1.4, 1.0, 0.06), mat('#7a5232'), -3.5, 3.4, -3.83); frame.castShadow = false;
-      mesh(new THREE.PlaneGeometry(1.2, 0.8), mat('#8fc6a0'), -3.5, 3.4, -3.79);
-      const pot = group(8.5, -3.2); mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 10), mat('#c96f4a'), 0, 0.3, 0, pot); for (let i = 0; i < 4; i++) mesh(jitter(new THREE.IcosahedronGeometry(0.45, 0), 0.05), mat(pick(GREENS)), rr(-0.2, 0.2), 0.9 + i * 0.25, rr(-0.2, 0.2), pot);
-      const shelf = new THREE.Group(); mesh(new THREE.BoxGeometry(2, 2.6, 0.5), mat('#9a6a3f'), 0, 1.3, 0, shelf);
-      for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) mesh(new THREE.BoxGeometry(0.2, rr(0.45, 0.6), 0.35), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230', '#8a5cc7'])), -0.7 + k * 0.27, 0.6 + r * 0.8, 0.1, shelf);
-      shelf.position.set(11, 0, -3.5); root.add(shelf);
+      // 家具：有載入 Quaternius 的室內家具模型就用模型（kit.interior，render3d.js 載入），沒有就用程式畫的
+      const F = kit.interior;
+      const furn = (name, x, z, ry = 0, k = 0.72, y = 0) => {
+        const src = F?.get(name);
+        if (!src) return null;
+        const o = src.clone(); o.scale.setScalar(k); o.position.set(x, y, z); o.rotation.y = ry; root.add(o); return o;
+      };
+      if (F?.size) {
+        furn('carpet_2', -1, 0.2, Math.PI / 2, 1.35);
+        furn('couch_medium1', -3.5, -3.05);
+        furn('light_floor1', -6.3, -3.3, 0, 1.3);
+        furn('houseplant_6', -8.2, -3.2, 0, 1.2);
+        furn('door_1', -11, -3.7, 0, 0.75);
+        furn('drawer_1', 4.5, -3.35);
+        furn('light_desk', 5.4, -3.4, -0.4, 1.4, 1.35 * 0.72);
+        furn('houseplant_7', 8.4, -3.2, 0, 1.6);
+        // 書櫃：模型是空的灰色櫃子，換成木頭色，三層放上彩色的書
+        const shelf = furn('bookshelf', 11, -3.45, 0, 0.62);
+        if (shelf) {
+          shelf.traverse((m) => { if (m.isMesh) m.material = mat('#9a6a3f'); });
+          for (const r of [1, 3, 5]) for (let k = 0; k < 7; k++) mesh(new THREE.BoxGeometry(0.13, rr(0.24, 0.3), 0.3), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230', '#8a5cc7'])), 11 - 0.5 + k * 0.16, (2.75 * r) / 8 + 0.16, -3.45);
+        }
+        furn('trashcan_small1', 13.2, -3.5, 0, 1.1);
+        // 左邊的餐桌和兩張椅子（在舞台外，鏡頭拉遠時看得到）
+        furn('table_roundlarge', -15.5, -1, Math.PI / 2, 0.72);
+        furn('chair_1', -15.5, 0.6, Math.PI, 0.75); furn('chair_1', -15.5, -2.6, 0, 0.75);
+        const frame = mesh(new THREE.BoxGeometry(1.4, 1.0, 0.06), mat('#7a5232'), -3.5, 3.4, -3.83); frame.castShadow = false;
+        mesh(new THREE.PlaneGeometry(1.2, 0.8), mat('#8fc6a0'), -3.5, 3.4, -3.79);
+        // 立燈與檯燈的燈罩發光（晚上亮）
+        if (night) for (const [x, y, z] of [[-6.3, 1.95, -3.3], [5.4, 1.45, -3.4]]) { const l = new THREE.PointLight('#ffd9a0', 3, 5, 1.5); l.position.set(x, y, z + 0.4); root.add(l); }
+      } else {
+        // 沙發
+        const sofa = new THREE.Group(), fab = mat('#5b7fc4');
+        mesh(new THREE.BoxGeometry(3.4, 0.5, 1.1), fab, 0, 0.45, 0, sofa); mesh(new THREE.BoxGeometry(3.4, 0.9, 0.3), fab, 0, 0.95, -0.45, sofa);
+        for (const ax of [-1.6, 1.6]) mesh(new THREE.BoxGeometry(0.3, 0.75, 1.1), fab, ax, 0.6, 0, sofa);
+        for (const cx of [-0.8, 0.8]) mesh(new THREE.BoxGeometry(1.4, 0.18, 0.9), mat('#6f8fd0'), cx, 0.78, 0.05, sofa);
+        sofa.position.set(-3.5, 0, -2.9); root.add(sofa);
+        // 地毯、檯燈、畫框、盆栽、書櫃
+        const rug = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), mat('#e8a87c', { flatShading: false })); rug.rotation.x = -Math.PI / 2; rug.position.set(-1, 0.01, 0.2); rug.scale.y = 0.6; rug.receiveShadow = true; root.add(rug);
+        mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 8), mat('#3c3f46'), -6, 0.9, -3.2); mesh(new THREE.ConeGeometry(0.4, 0.5, 12, 1, true), glow('#ffe6b0', night ? 1.5 : 0.4), -6, 1.9, -3.2);
+        const frame = mesh(new THREE.BoxGeometry(1.4, 1.0, 0.06), mat('#7a5232'), -3.5, 3.4, -3.83); frame.castShadow = false;
+        mesh(new THREE.PlaneGeometry(1.2, 0.8), mat('#8fc6a0'), -3.5, 3.4, -3.79);
+        const pot = group(8.5, -3.2); mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 10), mat('#c96f4a'), 0, 0.3, 0, pot); for (let i = 0; i < 4; i++) mesh(jitter(new THREE.IcosahedronGeometry(0.45, 0), 0.05), mat(pick(GREENS)), rr(-0.2, 0.2), 0.9 + i * 0.25, rr(-0.2, 0.2), pot);
+        const shelf = new THREE.Group(); mesh(new THREE.BoxGeometry(2, 2.6, 0.5), mat('#9a6a3f'), 0, 1.3, 0, shelf);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) mesh(new THREE.BoxGeometry(0.2, rr(0.45, 0.6), 0.35), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230', '#8a5cc7'])), -0.7 + k * 0.27, 0.6 + r * 0.8, 0.1, shelf);
+        shelf.position.set(11, 0, -3.5); root.add(shelf);
+      }
       const warm = new THREE.PointLight('#ffd8a0', night ? 14 : 5, 16, 1.5); warm.position.set(-2, 4.5, 1.5); root.add(warm);
     },
   };

@@ -36,11 +36,28 @@ export function loadCinema() {
       import(base + 'postprocessing/UnrealBloomPass.js'), import(base + 'postprocessing/OutputPass.js'),
     ]);
     P = { EffectComposer, RenderPass, BokehPass, UnrealBloomPass, OutputPass };
+    await loadInterior();
     return true;
   })().catch((e) => { console.warn('3D 電影風載入失敗', e); return false; });
   return loading;
 }
 export const cinemaReady = () => !!P && !!three();
+
+// 客廳的家具：Quaternius「Ultimate House Interior Pack」（vendor/quaternius/interior/，CC0）。
+// 載入後把每個模型的底部中心移到原點，world.js 依名稱複製擺放；載入失敗時客廳用程式畫的家具。
+export const INTERIOR = ['couch_medium1', 'chair_1', 'table_roundlarge', 'bookshelf', 'light_floor1', 'houseplant_6', 'houseplant_7',
+  'door_1', 'drawer_1', 'carpet_2', 'light_desk', 'shelf_small1', 'trashcan_small1', 'window_large1'];
+const interior = new Map();
+async function loadInterior() {
+  const { THREE, loader } = three();
+  await Promise.all(INTERIOR.map((n) => loader.loadAsync(`../../../vendor/quaternius/interior/${n}.glb`).then((g) => {
+    const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
+    g.scene.position.set(-c.x, -box.min.y, -c.z);
+    const o = new THREE.Group(); o.add(g.scene);
+    o.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 換場景時不要把共用的幾何、材質丟掉
+    interior.set(n, o);
+  }).catch((e) => console.warn('家具載入失敗', n, e))));
+}
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepareCinema(cast) {
   if (!(await loadCinema())) return false;
@@ -82,7 +99,7 @@ const THREE_V2 = function (x, y) { return new (three().THREE.Vector2)(x, y); };
 
 function dispose(obj) {
   obj.traverse((o) => {
-    if (o.isSkinnedMesh) return; // 角色的幾何是模型共用的
+    if (o.isSkinnedMesh || o.userData.shared) return; // 角色、家具的幾何是模型共用的
     o.geometry?.dispose?.();
     for (const m of [o.material].flat()) { if (!m) continue; m.map?.dispose?.(); m.emissiveMap?.dispose?.(); m.dispose?.(); }
   });
@@ -92,7 +109,7 @@ function buildStage(model, key) {
   const { THREE } = three();
   if (stage) dispose(stage.scene);
   const scene = new THREE.Scene();
-  const world = buildWorld(THREE, model.script);
+  const world = buildWorld(THREE, model.script, { interior });
   scene.add(world.root);
   scene.fog = world.fog;
   scene.background = world.background;
