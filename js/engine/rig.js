@@ -4,7 +4,6 @@
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
 import { accessoriesOf, extrasOf, skirtOf } from './looks.js';
 import { sizeK } from './script.js';
-import { BACK_TOP, RIG } from './kenney-pivots.js';
 import { animalHead } from './kenney.js';
 import { CRITTERS, critterArt } from './critters.js';
 import { PEEP } from './peeps.js';
@@ -366,12 +365,8 @@ function drawCritter(pt, ch, st, drawProp) {
 
 function drawPerson(pt, ch, st, drawProp) {
   const S = sizeK(ch) * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id;
-  // 插畫角色風：畫風提供素材時，用 Kenney 零件畫（腿比程式畫的人短，照素材的比例）
-  const sp = pt.style.spriteFor?.(ch) ?? null;
-  // 素材 1px = 1.3 個骨架單位（KS），骨架長度改成 Kenney 站立姿勢量出來的比例
-  const KS = 1.3;
-  const thigh = (sp ? RIG.leg * KS * 0.51 : 54) * S, shin = (sp ? RIG.leg * KS * 0.49 : 52) * S, torso = (sp ? RIG.torso * KS : 92) * S;
-  const R = 60 * S, upper = (sp ? 41 : 46) * S, fore = (sp ? 40 : 44) * S;
+  const thigh = 54 * S, shin = 52 * S, torso = 92 * S;
+  const R = 60 * S, upper = 46 * S, fore = 44 * S;
   const legEnd = (l) => { const k = dir(l[0]), kn = dir(l[0] - l[1]); return k[1] * thigh + kn[1] * shin; };
   const reach = Math.max(legEnd(p.legF), legEnd(p.legB));
   const sitDrop = (p.sitK ?? 0) * 0;
@@ -393,7 +388,7 @@ function drawPerson(pt, ch, st, drawProp) {
   const T = (P) => P.map(tr);
   const hip = [X, hipY];
   const neck = [X + Math.sin(p.lean) * torso, hipY - Math.cos(p.lean) * torso];
-  const sh = sp ? [lerp(neck[0], hip[0], RIG.shoulderDrop / RIG.torso), lerp(neck[1], hip[1], RIG.shoulderDrop / RIG.torso)] : [lerp(hip[0], neck[0], 0.86), lerp(hip[1], neck[1], 0.86)];
+  const sh = [lerp(hip[0], neck[0], 0.86), lerp(hip[1], neck[1], 0.86)];
   const limb = (o, a, l1, l2, bendSign) => {
     const d1 = dir(a[0]), e = [o[0] + d1[0] * l1, o[1] + d1[1] * l1];
     const d2 = dir(a[0] + bendSign * a[1]), h = [e[0] + d2[0] * l2, e[1] + d2[1] * l2];
@@ -402,11 +397,9 @@ function drawPerson(pt, ch, st, drawProp) {
   const hipF = [hip[0] + 6 * S, hip[1]], hipB = [hip[0] - 8 * S, hip[1]];
   const [kneeF, footF] = limb(hipF, p.legF, thigh, shin, -1);
   const [kneeB, footB] = limb(hipB, p.legB, thigh, shin, -1);
-  // Kenney 是正面的角色：兩邊肩膀在身體左右兩側
-  const shF = sp ? [sh[0] + RIG.shoulderX * KS * S, sh[1]] : [sh[0] + 4 * S, sh[1]], shB = sp ? [sh[0] - RIG.shoulderX * KS * S, sh[1]] : [sh[0] - 10 * S, sh[1] + 4 * S];
+  const shF = [sh[0] + 4 * S, sh[1]], shB = [sh[0] - 10 * S, sh[1] + 4 * S];
   const [elF, handF] = limb(shF, p.armF, upper, fore, 1);
   const [elB, handB] = limb(shB, p.armB, upper, fore, 1);
-  if (sp) return drawSpritePerson(pt, st, drawProp, sp, { S, f, p, tr, hip, neck, R, hipF, hipB, kneeF, footF, kneeB, footB, shF, shB, elF, handF, elB, handB, set: pt.style.spriteSetOf?.(ch) });
   const SKIN = ch.look?.skin ?? SKIN0, skirt = skirtOf(ch.look);
   // 穿裙子：腿換成膚色（套裝窄裙的小腿和外套同色，像褲襪，和 3D 一樣）；長大衣的下擺裡面還是褲子
   const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = skirt && !skirt.coat ? (skirt.legs ? SKIN : ch.color) : ch.pants, shoe = ch.look?.shoes ?? '#3a2f38';
@@ -570,60 +563,6 @@ function drawPeepHead(ctx, { head: Hd, face: Fc }, at, R, angle, dirX, kx, ky) {
   ctx.restore();
 }
 
-const spriteHead = (expr) => (['wow', 'scared', 'dizzy'].includes(expr) ? 'headShock' : ['angry', 'focus', 'sly', 'think'].includes(expr) ? 'headFocus' : 'head');
-
-/**
- * 用 Kenney 零件畫人：每張零件圖有「上端」與「下端」兩個關節點（kenney-pivots.js），
- * 把圖旋轉、縮放到上端對齊 A、下端朝向 B。A、B 是骨架算好的關節（世界座標，經過 tr 鏡射、旋轉、擠壓）。
- */
-function drawSpritePerson(pt, st, drawProp, sp, J) {
-  const { ctx } = pt, { S, f, p, tr, hip, neck, R } = J;
-  const ks = 1.3 * S; // 素材 1px → 世界座標
-  const mirror = f * Math.sign(p.sx || 1) < 0;
-  const place = (name, A, B, opts = {}) => {
-    const P = sp.part(name, mirror);
-    if (!P) return;
-    const a = tr(A), b = tr(B);
-    const vi = [P.bottom[0] - P.top[0], P.bottom[1] - P.top[1]], v = [b[0] - a[0], b[1] - a[1]];
-    const s = opts.fixed ? ks : clamp(Math.hypot(v[0], v[1]) / Math.hypot(vi[0], vi[1]), ks * 0.8, ks * 1.25);
-    ctx.save();
-    ctx.globalAlpha *= opts.alpha ?? 1;
-    ctx.translate(a[0], a[1]);
-    ctx.rotate(Math.atan2(v[1], v[0]) - Math.atan2(vi[1], vi[0]));
-    ctx.scale(s, s);
-    ctx.drawImage(P.img, -P.top[0], -P.top[1]);
-    ctx.restore();
-  };
-  const bend = (l) => (Math.abs(l[1]) > 0.55 ? 'legBend' : 'leg');
-  // 沿著身體的「上」方向（傾斜＋點頭）；位置都用 Kenney 站立姿勢量出來的距離（素材像素 × ks）
-  const ha = p.lean + p.head, up = [Math.sin(ha), -Math.cos(ha)];
-  const at = (o, d) => [o[0] + up[0] * d * ks, o[1] + up[1] * d * ks];
-  const headImg = sp.part(spriteHead(p.expr), false), headH = headImg ? headImg.size[1] : 96;
-  const headBottom = at(neck, -RIG.headBelowNeck), headTop = at(headBottom, headH);
-  const hc = at(headBottom, headH * 0.5);
-  /** 只放在一個點、不轉向骨頭（手）：圖的中心對齊 A */
-  const dot = (name, A) => {
-    const P = sp.part(name, mirror);
-    if (!P) return;
-    const a = tr(A);
-    ctx.save(); ctx.translate(a[0], a[1]); ctx.scale(ks, ks); ctx.drawImage(P.img, -P.size[0] / 2, -P.size[1] / 2); ctx.restore();
-  };
-  // 由後往前：後腿、前腿、後手臂、頭髮後片、身體、頭、前手臂、手上的東西、手
-  place(bend(p.legB), J.hipB, J.footB);
-  place(bend(p.legF), J.hipF, J.footF);
-  place('arm', J.shB, J.handB);
-  dot('hand', J.handB);
-  const backTop = BACK_TOP[J.set];
-  if (backTop) place('back', at(neck, backTop), at(neck, backTop - 10), { fixed: true });
-  place('body', neck, at(hip, -RIG.torso * 0.39));
-  place(spriteHead(p.expr), headTop, headBottom, { fixed: true });
-  place('arm', J.shF, J.handF);
-  const hand = tr(J.handF);
-  if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
-  dot('hand', J.handF);
-  const head = tr(hc);
-  return { head, hand, top: head[1] - R * 1.15, scale: S, mouth: tr([hc[0] + R * 0.1, hc[1] + R * 0.45]) };
-}
 
 /** Catmull-Rom 把幾個控制點變成平滑的折線 */
 function smoothPts(P, n = 6) {

@@ -3,7 +3,7 @@
 import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
 
 /**
- * 插畫角色風：畫風提供 Kenney 背景零件（style.bgArt）時，樹、雲、房子、柵欄、太陽月亮、棕櫚樹、遠山改貼圖片。
+ * 畫風提供背景圖（style.bgArt）時，樹、雲、房子等改貼圖片；目前的畫風都沒有提供，全部用程式畫。
  * 圖片下緣中心對齊 (x, y)、高度 h（世界座標）；回傳 false 表示沒有圖片，呼叫端照原本的形狀畫。
  * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），由畫風先做成調好色的圖片快取（每次畫都套 filter 太慢）。
  */
@@ -160,7 +160,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
   const layers = [];
   // 天空（太陽、月亮、雲）在極遠處：鏡頭平移時幾乎不動，只靠雲自己飄。
   // 原本和山放在同一層（0.35），鏡頭跟拍奔跑的角色時雲在畫面上每秒移動約 300px，看起來像在飛。
-  // 圖片（插畫角色風）的調色：程式畫的形狀用 dim() 變暗，圖片沒辦法，改用 CSS filter
+  // 圖片（畫風提供 bgArt 時）的調色：程式畫的形狀用 dim() 變暗，圖片沒辦法，改用 CSS filter
   const tone = night ? 'brightness(0.62) saturate(0.85)' : rainy ? 'brightness(0.82) saturate(0.7)' : sunset ? 'brightness(0.95) sepia(0.18)' : '';
   const add = (factor, fn) => layers.push({ factor, draw: (pt, t) => { pt.tone = tone; fn(pt, t); } });
   const skyL = (fn) => add(0.08, fn);
@@ -231,7 +231,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       const R = fresh('city');
       for (let i = 0; i < 11; i++) {
         const x = -150 + i * 210, h = 260 + R.r(0, 220), col = dim(['#9fb2c8', '#b4a8c4', '#a8bfb8', '#c4b4a0'][i % 4]);
-        // 插畫角色風：改貼 Fluent Emoji 的建築（大樓、商店、學校、醫院……），高低照舊
+        // 畫風提供建築圖時改貼圖，高低照舊
         if (stamp(pt, CITY_ART[i % CITY_ART.length], x + 95, 784, Math.max(250, h * 0.95), { lit: night })) continue; // 晚上窗戶亮燈
         pt.fill(rectPts(x, 780 - h, 190, h), col, { key: 'bd' + i });
         for (let r = 0; r < Math.floor(h / 70); r++) for (let c = 0; c < 3; c++) pt.fill(rectPts(x + 24 + c * 55, 800 - h + r * 70, 30, 34), night ? (R.f() > 0.4 ? '#ffe08a' : '#3a4670') : dim('#dceaf6'), { key: `w${i}_${r}_${c}`, outline: false });
@@ -261,7 +261,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
     mid((pt) => {
       pt.fill([[-300, 790], [W + 300, 790], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#7cc46a'), { key: 'mg', outline: false });
       roundTree(pt, 150, 810, 1.2, dim('#4f9a4a'), 'pt1'); roundTree(pt, 1750, 800, 1.35, dim('#4a924a'), 'pt2');
-      stamp(pt, 'bush1', 300, 812, 90); stamp(pt, 'bushAlt1', 1580, 806, 70); // 只有插畫角色風有草叢
+      stamp(pt, 'bush1', 300, 812, 90); stamp(pt, 'bushAlt1', 1580, 806, 70);
       fence(pt, 380, 1300, 800, dim('#f0e6d2'), 'pf');
       pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
       pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
@@ -270,7 +270,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
     const water = skyColors('sea', time).bottom;
     far((pt, t) => {
       const R = fresh('sea-far');
-      // 遠處的岩石與海草剪影（插畫角色風用 Kenney 的淺藍色剪影圖）
+      // 遠處的岩石與海草剪影
       const sil = mix(water, '#bfe6f5', 0.35);
       pt.fill([[-300, 700], [100, 610], [380, 660], [700, 560], [1000, 650], [1350, 580], [1700, 640], [2200, 600], [2200, 800], [-300, 800]], sil, { key: 'ridge', outline: false });
       for (let i = 0; i < 9; i++) {
@@ -357,7 +357,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
         pt.fill(rectPts(1174, 730, 12, 100), dim('#a0703c'), { key: 'sgp' });
         pt.fill(roundRectPts(1120, 720, 120, 64, 8), dim('#c08a4a'), { key: 'sgb' });
       }
-      stamp(pt, 'plat_plant', 560, 826, 60); stamp(pt, 'plat_bush', 1500, 826, 50); // 只有插畫角色風有小草
+      stamp(pt, 'plat_plant', 560, 826, 60); stamp(pt, 'plat_bush', 1500, 826, 50);
     });
   } else if (scene === 'mushroom') {
     far((pt, t) => {
@@ -415,7 +415,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       pt.fill(roundRectPts(260, 220, 380, 300, 10), '#ffffff', { key: 'winF' });
       pt.fill(rectPts(280, 240, 340, 260), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG', outline: false });
       pt.fill(rectPts(445, 240, 10, 260), '#ffffff', { key: 'winM', outline: false });
-      // 插畫角色風：沙發與檯燈、相框、盆栽改貼 Fluent Emoji 圖
+      // 畫風提供圖時，沙發與檯燈、相框、盆栽改貼圖
       if (!stamp(pt, 'couch-and-lamp', 1360, 802, 540)) {
         pt.fill(roundRectPts(1150, 600, 520, 170, 40), dim('#5a7ac4', 0.4), { key: 'sofa' });
         pt.fill(roundRectPts(1130, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaL' });

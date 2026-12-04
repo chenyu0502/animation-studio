@@ -8,10 +8,8 @@ import { placeBubble } from '../js/engine/painter.js';
 import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
-import { kenneySetOf, kenneySprite } from '../js/engine/kenney.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
 import { critterOf } from '../js/engine/critters.js';
-import { PIVOTS } from '../js/engine/kenney-pivots.js';
 import { SPECIES } from '../js/engine/species.js';
 import { speciesOf } from '../js/engine/script.js';
 import { SAMPLES } from '../js/samples.js';
@@ -289,18 +287,6 @@ test('配音後拉長說話時間，之後的動作、字幕、鏡頭一起往�
 
 test('base64 的 16 位元 PCM 解成 -1～1', () => {
   assert.deepEqual([...decodePcm(btoa('\x00\x40\x00\xc0\xff\x7f'))].map((x) => Math.round(x * 1000) / 1000), [0.5, -0.5, 1]);
-});
-
-// ---- 插畫角色風（Kenney 零件） ----
-test('Kenney 素材：女生配音用女生素材、男生用男生素材，同一個角色每次都挑同一套', () => {
-  for (const v of ['girl', 'woman', 'old-woman']) assert.match(kenneySetOf({ id: 'a', voice: v }), /^female-/);
-  for (const v of ['boy', 'man', 'old-man']) assert.match(kenneySetOf({ id: 'a', voice: v }), /^male-/);
-  assert.equal(kenneySetOf({ id: 'xyz', voice: 'girl' }), kenneySetOf({ id: 'xyz', voice: 'girl' }));
-  for (const set of Object.values(PIVOTS)) for (const p of ['arm', 'body', 'hand', 'head', 'leg', 'legBend']) assert.ok(set[p]?.size?.length === 2, `缺少 ${p}`);
-});
-
-test('Kenney 素材沒載入（例如沒有瀏覽器）時回傳 null，人物改用程式畫', () => {
-  assert.equal(kenneySprite({ id: 'a', voice: 'boy' }), null);
 });
 
 // ---- 動物頭（Kenney Animal Pack） ----

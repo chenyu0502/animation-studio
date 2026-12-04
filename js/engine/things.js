@@ -116,7 +116,7 @@ function drawSnowHat(pt, k, x, y, s, R) {
 }
 
 /**
- * 插畫角色風：道具改貼 Fluent Emoji 圖（style.propArt）。
+ * 擴充道具貼 Fluent Emoji 圖；畫風也可以用 style.propArt 換掉基本道具的圖。
  * 每種道具的 [高度, 錨點在圖片高度的哪裡（1＝底部、0.5＝中心）, 錨點相對 y 的位移]，都是 sz 單位，
  * 大小和位置對齊程式畫的版本，拿在手上、丟出去、被吃掉縮小都不用另外處理。
  */
@@ -153,7 +153,7 @@ const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.8, confetti: 2.4, questio
 export const fxDuration = (e) => e.dur ?? FX_DUR[e.kind] ?? (EMOTE_FX[e.kind] ? 2 : 1);
 
 /**
- * 插畫角色風：撞擊、閃亮、煙霧改用 Kenney 粒子圖（style.fxArt，白色圖片上色）。
+ * 畫風提供粒子圖（style.fxArt，白色圖片上色）時，撞擊、閃亮、煙霧改用圖片。
  * 回傳 false 表示沒有圖片或不是這三種，照原本的形狀畫。
  */
 function particleEffect(pt, e, at, u, t, R) {

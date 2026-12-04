@@ -11,10 +11,9 @@
   import cozy from '../js/styles/cozy.js';
   import pixel from '../js/styles/pixel.js';
   import sketch from '../js/styles/sketch.js';
-  import illustrated from '../js/styles/illustrated.js';
   import anim3d from '../js/styles/anim3d.js';
-  const STY = { cozy, pixel, sketch, illustrated, anim3d };
-  await illustrated.ready(); await sketch.ready(); await anim3d.ready();
+  const STY = { cozy, pixel, sketch, anim3d };
+  await (await import('../js/engine/fluent.js')).loadFluent(); await sketch.ready(); await anim3d.ready();
   await (await import('../js/engine/kenney.js')).loadAnimalHeads();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
   await Promise.all(models.map((m) => anim3d.ready(m.script.characters)));

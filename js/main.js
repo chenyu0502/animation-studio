@@ -10,10 +10,10 @@ import { canExportMp4, downloadBlob, exportMp4 } from './exporter.js';
 import { readKey, saveKey, waitForBridge } from './ai.js';
 import { createPostFx } from './postfx.js';
 import { loadAnimalHeads } from './engine/kenney.js';
+import { loadFluent } from './engine/fluent.js';
 import cozy from './styles/cozy.js';
 import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
-import illustrated from './styles/illustrated.js';
 import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
 import { onModelLoaded } from './engine/three3d.js';
@@ -21,7 +21,7 @@ import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
 import { createCloud } from './cloud.js';
 
-const STYLES = [cozy, pixel, sketch, illustrated, anim3d, cinema3d];
+const STYLES = [cozy, pixel, sketch, anim3d, cinema3d];
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
 const is3d = (s) => s === anim3d || s === cinema3d;
 const $ = (id) => document.getElementById(id);
@@ -413,8 +413,8 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 route();
-// 插畫角色風的人物零件載入完成後，重畫縮圖與目前畫面（載入前人物先用程式畫）
-Promise.all([illustrated.ready(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
+// 擴充道具的圖與手繪繪本風的素材載入完成後，重畫縮圖與目前畫面
+Promise.all([loadFluent(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
 onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => { if (is3d(state.style)) draw(state.frame, true); });
