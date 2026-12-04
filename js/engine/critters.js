@@ -26,7 +26,7 @@ export const CRITTERS = {
   flamingo: { name: '紅鶴', alias: ['紅鶴', '火鶴', '鶴', 'crane', 'heron'], move: 'walk', faces: -1, h: 220 },
   swan: { name: '天鵝', alias: ['天鵝', '鵝', 'goose'], move: 'waddle', faces: -1, h: 150 },
   snake: { name: '蛇', alias: ['蛇', '小蛇'], move: 'slide', faces: 1, h: 120 },
-  't-rex': { name: '暴龍', alias: ['暴龍', '恐龍', '霸王龍', 'dinosaur', 'trex', 'dino'], move: 'walk', faces: -1, h: 230 },
+  't-rex': { name: '暴龍', alias: ['暴龍', '恐龍', '霸王龍', 'dinosaur', 'trex', 'dino', '迅猛龍', '伶盜龍', '速龍', 'raptor', '三角龍', 'triceratops', '劍龍', 'stegosaurus', '副櫛龍', '鴨嘴龍', 'parasaurolophus', '雷龍', '迷惑龍', '腕龍', '梁龍', '長頸龍', 'brontosaurus', 'apatosaurus', 'brachiosaurus'], move: 'walk', faces: -1, h: 230 },
   rooster: { name: '公雞', alias: ['公雞'], move: 'hop', faces: -1, h: 140 },
   'baby-chick': { name: '小雞', alias: ['小雞', 'chick'], move: 'hop', faces: -1, h: 75 },
   'tropical-fish': { name: '魚', alias: ['魚', '小魚', '熱帶魚', '金魚', 'goldfish'], move: 'swim', faces: -1, h: 100, lift: 60 },

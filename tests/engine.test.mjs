@@ -672,3 +672,20 @@ test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑�
     }
   }
 });
+
+test('恐龍：3D 畫風依名稱挑 Quaternius 恐龍模型，每個動作的片段在六種恐龍都有', async () => {
+  const fs = await import('node:fs');
+  const { assign, DINOS, DINO_CLIPS } = await import('../js/engine/three3d.js');
+  const names = { 恐龍: 'trex', 暴龍: 'trex', 迅猛龍: 'velociraptor', 三角龍: 'triceratops', 劍龍: 'stegosaurus', 鴨嘴龍: 'parasaurolophus', 腕龍: 'apatosaurus' };
+  for (const [k, want] of Object.entries(names)) { // 劇本一次最多幾個角色，一隻一隻試
+    const { script } = normalizeScript({ characters: [{ id: 'd', species: k }], actions: [{ t: 0, who: 'd', do: 'idle' }] });
+    assert.equal(script.characters[0].critter, 't-rex', k);
+    assert.equal(assign(script.characters, true).get('d').file, 'dinosaurs/' + want, k);
+  }
+  for (const k of Object.keys(DINOS)) {
+    const buf = fs.readFileSync(new URL(`../vendor/quaternius/dinosaurs/${k}.glb`, import.meta.url));
+    const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+    const clips = new Set(json.animations.map((a) => a.name.replace(/^[A-Za-z]+_(?=(Attack|Death|Idle|Jump|Run|Walk)$)/, '')));
+    for (const [act, C] of Object.entries(DINO_CLIPS)) assert.ok(clips.has(C.clip), `${k} ${act} ${C.clip}`);
+  }
+});
