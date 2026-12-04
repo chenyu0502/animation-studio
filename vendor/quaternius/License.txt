@@ -9,3 +9,10 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 處理方式：原始 glTF 用 gltf-transform 轉成 glb。人物檔去掉動畫（共用 people/anims.glb），
 動物檔只留用到的動畫片段並重新取樣；網格頂點量化（KHR_mesh_quantization）以縮小檔案。
+
+3. Ultimate House Interior Pack（interior/，123 個室內家具：門窗、床、沙發、椅子、桌子、櫃子、
+   廚房與浴室設備、燈具、盆栽、垃圾桶、餐具）
+   來源：https://quaternius.com/packs/ultimatehomeinterior.html（頁面標示 CC0），
+   檔案取自 OpenGameArt 鏡像 https://opengameart.org/content/lowpoly-house-interior-pack（June 2020 版，CC0）。
+   處理方式：OBJ＋MTL 用 obj2gltf 轉成 glb（材質是純色，沒有貼圖），再用 gltf-transform 合併重複頂點、量化。
+   單位沿用原檔（Blender 公尺，例如單人床約 2×1.35×3.9、門約 1.7×4.2）。
