@@ -41,6 +41,12 @@ export const OUTFITS = {
   mage: ['魔法袍', 'wizard', 'witch', ['#2b445e', '#1a2a3c', '#916f38'], 'silk'],
   elf: ['精靈', 'elf', 'elf', ['#375e2c', '#223c2a', '#916f38'], 'linen'],
   soldier: ['軍裝', 'soldier_male', 'soldier_female', ['#49563c', '#353d23', '#2b2b2b'], 'cotton'],
+  // 日常與冬季：用紳士淑女模型的長袖襯衫＋長褲當底（帽子拿掉、吊帶和衣服同色），其他用程式加（three3d.js 的 addExtras）
+  sport: ['運動服', 'oldclassy_male', 'oldclassy_female', ['#2f5fb3', '#2f5fb3', '#f2f2f2'], 'cotton'],
+  pajamas: ['睡衣', 'oldclassy_male', 'oldclassy_female', ['#9cc0e8', '#9cc0e8', '#f6f2e8'], 'cotton'],
+  sweater: ['高領毛衣', 'oldclassy_male', 'oldclassy_female', ['#b5483a', '#3b4152', '#efe4cc'], 'knit'],
+  puffer: ['羽絨外套', 'oldclassy_male', 'oldclassy_female', ['#d9822b', '#2f3542', '#efe6d6'], 'silk'],
+  coat: ['長大衣', 'oldclassy_male', 'oldclassy_female', ['#9a7552', '#2b2b30', '#2b2b30'], 'wool'],
   // 女生限定：Quaternius 的女版衣服和男版一樣，裙子用程式加（engine/three3d.js 的 addSkirt）
   dress: ['連身洋裝', 'casual_female', 'casual_female', ['#e07aa0', '#e07aa0', '#f6d0de'], 'cotton'],
   skirt: ['襯衫百褶裙', 'casual2_female', 'casual2_female', ['#f2f0ea', '#2f3a4a', '#a8432c'], 'cotton'],
@@ -50,6 +56,8 @@ export const OUTFITS = {
   samurai: ['武士袴', 'kimono_male', 'kimono_male', ['#e8e2d4', '#2f3a4a', '#2b2b30'], 'linen'],
   uniform: ['學生制服', 'suit_male', 'suit_male', ['#26304a', '#f2f0ea', '#a8432c'], 'wool'],
 };
+/** 拿別的模型當底時要拿掉的網格（材質名稱）：紳士淑女的高帽 */
+export const OUTFIT_HIDE = { sport: ['Hat'], pajamas: ['Hat'], sweater: ['Hat'], puffer: ['Hat'], coat: ['Hat'] };
 /** 只有一種性別能選的服裝；另一種性別選到時換成對應的款式 */
 export const OUTFIT_GENDER = { suit: 'male', tuxedo: 'male', samurai: 'male', uniform: 'male', dress: 'female', skirt: 'female', office: 'female' };
 const OUTFIT_SWAP = { suit: 'office', tuxedo: 'dress', samurai: 'kimono', uniform: 'skirt', office: 'suit', dress: 'tuxedo', skirt: 'uniform' };
@@ -57,6 +65,7 @@ const OUTFIT_SWAP = { suit: 'office', tuxedo: 'dress', samurai: 'kimono', unifor
 const OUTFIT_NAMES = {
   casual: ['休閒 T 恤短褲', '休閒 T 恤短裙'], street: ['街頭風長褲', '街頭風窄裙'], outdoor: ['戶外背心短褲', '戶外背心短裙'],
   classy: ['紳士禮服', '淑女長裙'], chef: ['廚師服', '廚師裙裝'], doctor: ['醫師袍領帶', '醫師袍窄裙'], worker: ['工作吊帶褲', '工作吊帶裙'],
+  sport: ['運動服', '運動服'], pajamas: ['睡衣', '睡衣'], sweater: ['高領毛衣長褲', '高領毛衣長褲'], puffer: ['羽絨外套', '羽絨外套'], coat: ['長大衣', '長大衣'],
   cowboy: ['牛仔', '牛仔長裙'], pirate: ['海盜', '海盜長裙'], ninja: ['忍者', '女忍者短裙'], knight: ['騎士盔甲披風', '騎士盔甲戰裙'],
   viking: ['維京', '維京長裙'], kimono: ['和服', '和服長袍'], mage: ['巫師袍', '女巫裝'], elf: ['精靈', '精靈短裙'], soldier: ['軍裝', '軍裝窄裙'],
 };
@@ -83,6 +92,15 @@ export const GENDER_STYLE = {
   ninja: { female: { skirt: { len: 0.36, flare: 1.4, pleats: true, color: 'second' } } },
   knight: { male: { extras: [['cape', 'accent']] }, female: { skirt: { len: 0.5, flare: 1.3, pleats: true, color: 'main' } } },
   viking: { male: { extras: [['cape', 'accent']] }, female: { skirt: { len: 0.75, flare: 1.4, color: 'second' } } },
+  // 運動服：袖子、褲管外側兩條白線＋前面拉鍊；睡衣：前面一排扣子＋胸前口袋
+  sport: { male: { extras: [['stripes', 'accent'], ['zip', 'accent']] }, female: { extras: [['stripes', 'accent'], ['zip', 'accent']] } },
+  pajamas: { male: { extras: [['buttons', 'accent'], ['pocket', 'main']] }, female: { extras: [['buttons', 'accent'], ['pocket', 'main']] } },
+  // 高領毛衣：脖子一圈高領、胸前一條花紋織帶
+  sweater: { male: { extras: [['turtleneck', 'main'], ['knitband', 'accent']] }, female: { extras: [['turtleneck', 'main'], ['knitband', 'accent']] } },
+  // 羽絨外套：一圈圈鼓起來的絎縫、毛毛領
+  puffer: { male: { extras: [['puffer', 'main'], ['furcollar', 'accent']] }, female: { extras: [['puffer', 'main'], ['furcollar', 'accent']] } },
+  // 長大衣：下擺到膝蓋（用裙子的做法，褲子照樣露出來）、雙排扣、翻領
+  coat: { male: { skirt: { len: 0.6, flare: 1.12, color: 'main', coat: true }, extras: [['coatbuttons', 'accent'], ['lapel', 'main']] }, female: { skirt: { len: 0.62, flare: 1.18, color: 'main', coat: true }, extras: [['coatbuttons', 'accent'], ['lapel', 'main']] } },
   kimono: { female: { skirt: { len: 0.95, flare: 1.12, color: 'main' }, extras: [['bow', 'accent']] } },
   mage: { male: { extras: [['cape', 'second']] }, female: { skirt: { len: 0.95, flare: 1.55, color: 'main' } } },
   elf: { female: { skirt: { len: 0.45, flare: 1.45, color: 'main' } } },
@@ -103,6 +121,8 @@ export const extrasOf = (look, flat = true) => (styleOf(look)?.extras ?? []).fil
 
 /** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
 export const OUTFIT_SLOTS = {
+  sport: [['Shirt', 'Detail'], ['Pants'], ['Belt']], pajamas: [['Shirt', 'Detail', 'Belt'], ['Pants'], []],
+  sweater: [['Shirt', 'Detail'], ['Pants'], ['Belt']], puffer: [['Shirt', 'Detail'], ['Pants'], ['Belt']], coat: [['Shirt', 'Detail'], ['Pants'], ['Belt']],
   casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
   suit: [['Black'], ['Shirt'], ['Details', 'Belt']], office: [['Black'], ['Shirt'], ['Details', 'Belt']],
   tuxedo: [['Black'], ['Shirt', 'Details'], ['Belt']], uniform: [['Black'], ['Shirt'], ['Details', 'Belt']], samurai: [['Clothes'], [], ['Band']],
@@ -119,6 +139,7 @@ export const ACCESSORIES = {
   glasses: ['眼鏡', 'head', '#2b2730'],
   sunglasses: ['墨鏡', 'head', '#18181c'],
   headphones: ['耳機', 'head', 'accent'],
+  earmuffs: ['耳罩', 'head', 'accent'],
   cap: ['棒球帽', 'head', 'accent'],
   beanie: ['毛帽', 'head', 'accent'],
   scarf: ['圍巾', 'body', 'accent'],
@@ -126,11 +147,12 @@ export const ACCESSORIES = {
   backpack: ['背包', 'body', 'accent'],
   watch: ['手錶', 'body', '#2b2730'],
   handbag: ['手提包', 'body', 'accent'],
+  mittens: ['手套', 'body', 'accent'],
 };
 /** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上；帽子和耳機都戴在頭頂） */
-const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'cap', 'beanie']];
+const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'earmuffs', 'cap', 'beanie']];
 /** 戴在頭頂的配件：服裝本身有帽子、頭盔時不戴 */
-const ACC_ON_TOP = new Set(['headphones', 'cap', 'beanie']);
+const ACC_ON_TOP = new Set(['headphones', 'earmuffs', 'cap', 'beanie']);
 /** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；同一組只留後選的那個 */
 export function normalizeAccessories(raw) {
   const list = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((k) => typeof k === 'string' && ACCESSORIES[k]?.[1]);
@@ -244,7 +266,8 @@ const HAIR_DONOR = {
  */
 export function hairPlan(look, model = lookModel(look)) {
   const [donor, extra = null] = HAIR_DONOR[look.hair] ?? HAIR_DONOR.short;
-  const own = !!OWN_HAIR[look.hair]?.has(model) || donor === model;
+  // 拿紳士淑女模型當底的服裝：模型自己的頭髮連著八字鬍，一律借別人的
+  const own = (!OUTFIT_HIDE[look.outfit] && !!OWN_HAIR[look.hair]?.has(model)) || donor === model;
   return { own, donor: own ? null : donor, extra };
 }
 

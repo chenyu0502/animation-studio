@@ -587,8 +587,8 @@ test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機�
   assert.deepEqual(accessoriesOf(normalizeLook({ accessories: ['cap', 'watch'], outfit: 'knight' })).map((a) => a.kind), ['watch']);
   // 2D 全部配件一起戴也畫得出來
   const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessories: Object.keys(ACCESSORIES) } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
-  // 眼鏡／墨鏡、耳機／棒球帽／毛帽各留一個，其他全戴：墨鏡、毛帽、圍巾、項鍊、背包、手錶、手提包
-  assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'beanie', 'scarf', 'necklace', 'backpack', 'watch', 'handbag']);
+  // 眼鏡／墨鏡、耳機／耳罩／棒球帽／毛帽各留一個，其他全戴：墨鏡、毛帽、圍巾、項鍊、背包、手錶、手提包、手套
+  assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'beanie', 'scarf', 'necklace', 'backpack', 'watch', 'handbag', 'mittens']);
   sweep(compile(script));
 });
 
@@ -623,5 +623,29 @@ test('角色建立：雙馬尾、辮子、雙辮子', async () => {
   ], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }, { t: 1, who: 'b', do: 'jump' }] });
   assert.deepEqual(script.characters.map((c) => c.hair), ['twintails', 'braid', 'braids']);
   assert.ok(script.characters.every((c) => c.voice === 'woman' || c.voice === 'girl'));
+  sweep(compile(script));
+});
+
+test('角色建立：運動服、睡衣與冬季服裝（高領毛衣、羽絨外套、長大衣）、耳罩、手套', async () => {
+  const { normalizeLook, outfitsFor, outfitName, extrasOf, skirtOf, hairPlan, accessoriesOf, describeLook, OUTFIT_HIDE } = await import('../js/engine/looks.js');
+  for (const g of ['male', 'female']) for (const k of ['sport', 'pajamas', 'sweater', 'puffer', 'coat']) assert.ok(outfitsFor(g).includes(k), g + k);
+  assert.equal(outfitName('sport', 'female'), '運動服');
+  assert.equal(outfitName('pajamas', 'male'), '睡衣');
+  // 用 oldclassy 的長袖長褲當底：拿掉高帽，也不用它帶鬍子的頭髮
+  assert.deepEqual(OUTFIT_HIDE.coat, ['Hat']);
+  assert.equal(hairPlan(normalizeLook({ gender: 'male', hair: 'short', outfit: 'sweater' })).own, false);
+  const kinds = (o) => extrasOf(normalizeLook({ gender: 'female', outfit: o })).map((e) => e[0]);
+  assert.deepEqual(kinds('sport'), ['stripes', 'zip']);
+  assert.deepEqual(kinds('puffer'), ['puffer', 'furcollar']);
+  // 長大衣的下擺：裡面還是褲子（2D 不換成膚色）
+  assert.equal(skirtOf(normalizeLook({ gender: 'male', outfit: 'coat' })).coat, true);
+  // 耳罩和耳機、帽子只能擇一
+  assert.deepEqual(normalizeLook({ accessories: ['earmuffs', 'beanie', 'mittens'] }).accessories, ['beanie', 'mittens']);
+  const L = normalizeLook({ gender: 'female', outfit: 'puffer', accessories: ['earmuffs', 'mittens'] });
+  assert.deepEqual(accessoriesOf(L).map((a) => [a.kind, a.where]), [['earmuffs', 'head'], ['mittens', 'body']]);
+  assert.match(describeLook(L), /羽絨外套.*耳罩、手套/);
+  // 2D 每一套都畫得出來
+  const looks = ['sport', 'pajamas', 'sweater', 'puffer', 'coat'].map((o, i) => ({ gender: i % 2 ? 'female' : 'male', outfit: o, accessories: i === 3 ? ['earmuffs', 'mittens'] : [] }));
+  const { script } = normalizeScript({ duration: 5, characters: looks.map((look, i) => ({ id: 'c' + i, name: '人' + i, look })), actions: [{ t: 0, who: 'c0', do: 'walk', to: 70 }] });
   sweep(compile(script));
 });

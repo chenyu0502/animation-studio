@@ -398,6 +398,10 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
         add(new THREE.CylinderGeometry(1, 1, 1, 16), frame, [sx * 1.12, -0.1, -0.05], [0.32, 0.22, 0.36], [0, 0, Math.PI / 2]);
         add(new THREE.CylinderGeometry(1, 1, 1, 16), band, [sx * 1.24, -0.1, -0.05], [0.24, 0.06, 0.28], [0, 0, Math.PI / 2]);
       }
+    } else if (acc.kind === 'earmuffs') {
+      // 耳罩：細細的頭帶繞過頭頂，兩邊耳朵各一團毛茸茸的毛球
+      add(new THREE.TorusGeometry(1.12, 0.06, 6, 24, Math.PI), frame, [0, -0.1, -0.05], [1, 1.3, 1.2]);
+      for (const sx of [1, -1]) add(new THREE.IcosahedronGeometry(1, 1), mat(acc.color, { roughness: 1 }), [sx * 1.12, -0.12, -0.05], [0.3, 0.36, 0.38]);
     } else if (acc.kind === 'cap' || acc.kind === 'beanie') {
       // 半球帽身從眉毛上方蓋到頭髮最高點；棒球帽多一片往前的帽簷，毛帽多一圈反摺和毛球
       const cloth = mat(acc.color, { roughness: acc.kind === 'beanie' ? 0.95 : 0.7 });

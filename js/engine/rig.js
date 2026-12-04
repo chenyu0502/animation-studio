@@ -186,6 +186,14 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
     }
     return;
   }
+  if (acc.kind === 'earmuffs') {
+    // 耳罩：細細的頭帶跨過頭頂，耳朵上一團毛毛
+    const band = [];
+    for (let i = 0; i <= 16; i++) { const a = Math.PI * (1 + i / 16); band.push([hc[0] + Math.cos(a) * R * 1.0, hc[1] + R * 0.05 + Math.sin(a) * R * 1.1]); }
+    pt.line(T(band), shade(acc.color, -0.25), 5 * s, { key: key + 'emB' });
+    for (const sx of [-1, 1]) pt.fill(T(circlePts(hc[0] + sx * R * 0.98, hc[1] + R * 0.12, R * 0.3, 14)), acc.color, { key: key + 'emC' + sx });
+    return;
+  }
   if (acc.kind === 'headphones') {
     // 臉朝前：頭帶跨過頭頂，左右兩邊各一個耳罩
     const band = [];
@@ -400,14 +408,22 @@ function drawPerson(pt, ch, st, drawProp) {
   const [elB, handB] = limb(shB, p.armB, upper, fore, 1);
   if (sp) return drawSpritePerson(pt, st, drawProp, sp, { S, f, p, tr, hip, neck, R, hipF, hipB, kneeF, footF, kneeB, footB, shF, shB, elF, handF, elB, handB, set: pt.style.spriteSetOf?.(ch) });
   const SKIN = ch.look?.skin ?? SKIN0, skirt = skirtOf(ch.look);
-  // 穿裙子：腿換成膚色（套裝窄裙的小腿和外套同色，像褲襪，和 3D 一樣）
-  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = skirt ? (skirt.legs ? SKIN : ch.color) : ch.pants, shoe = ch.look?.shoes ?? '#3a2f38';
+  // 穿裙子：腿換成膚色（套裝窄裙的小腿和外套同色，像褲襪，和 3D 一樣）；長大衣的下擺裡面還是褲子
+  const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = skirt && !skirt.coat ? (skirt.legs ? SKIN : ch.color) : ch.pants, shoe = ch.look?.shoes ?? '#3a2f38';
   const legW = 15 * S, armW = 13 * S;
 
   // 後方四肢
   pt.fill(T(capsulePts(...shB, ...elB, armW)), sleeve, { key: key + 'aB1', z: 'back' });
   pt.fill(T(capsulePts(...elB, ...handB, armW * 0.92)), sleeve, { key: key + 'aB2', z: 'back' });
-  pt.fill(T(circlePts(...handB, 11 * S, 14)), shade(SKIN, -0.08), { key: key + 'hB' });
+  const mitt = ch.look ? accessoriesOf(ch.look).find((a) => a.kind === 'mittens') : null;
+  // 連指手套：手換成圓圓的毛線手套，手腕一圈反摺
+  const drawHand = (h, e, r, col, k) => {
+    if (!mitt) return pt.fill(T(circlePts(...h, r, 14)), col, { key: key + k });
+    const d = Math.hypot(h[0] - e[0], h[1] - e[1]) || 1, u = [(h[0] - e[0]) / d, (h[1] - e[1]) / d], c = [h[0] + u[0] * r * 0.25, h[1] + u[1] * r * 0.25];
+    pt.fill(T(circlePts(c[0], c[1], r * 1.2, 14)), k === 'hB' ? shade(mitt.color, -0.1) : mitt.color, { key: key + k });
+    pt.fill(T(capsulePts(h[0] - u[0] * r * 0.9 - u[1] * r, h[1] - u[1] * r * 0.9 + u[0] * r, h[0] - u[0] * r * 0.9 + u[1] * r, h[1] - u[1] * r * 0.9 - u[0] * r, r * 0.42, r * 0.42, 8)), shade(mitt.color, -0.2), { key: key + k + 'c' });
+  };
+  drawHand(handB, elB, 11 * S, shade(SKIN, -0.08), 'hB');
   pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(pants, -0.15), { key: key + 'lB1' });
   pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(pants, -0.15), { key: key + 'lB2' });
   pt.fill(T(ellipsePts(footB[0] + 8 * S, footB[1] - 4 * S, 18 * S, 10 * S, 0, 16)), shoe, { key: key + 'sB' });
@@ -436,11 +452,29 @@ function drawPerson(pt, ch, st, drawProp) {
   const tw = ch.look?.gender === 'female' ? 0.9 : ch.look?.gender === 'male' ? 1.06 : 1;
   pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), outfit, { key: key + 'torso', role: 'outfit' });
   pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
+  // 高領毛衣：脖子一圈高領；羽絨外套：毛毛領（頭畫在後面會蓋住上緣）
+  if (hasEx('turtleneck')) {
+    pt.fill(T(capsulePts(neck[0], neck[1] + 8 * S, neck[0] + Math.sin(p.lean) * 14 * S, neck[1] - 12 * S, 17 * S, 15 * S, 12)), shade(hasEx('turtleneck'), -0.04), { key: key + 'turtle', role: 'outfit' });
+    pt.line(T([[neck[0] - 15 * S, neck[1] - 2 * S], [neck[0] + 16 * S, neck[1] - 2 * S]]), shade(hasEx('turtleneck'), -0.2), 2.5 * S, { key: key + 'turtleR' });
+  }
+  if (hasEx('furcollar')) for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (0.05 + i / 6.6);
+    pt.fill(T(circlePts(neck[0] - Math.cos(a) * 22 * S, neck[1] + 6 * S + Math.sin(a) * 6 * S, 9 * S, 10)), shade(hasEx('furcollar'), (i % 2) * -0.06), { key: key + 'fur' + i });
+  }
   if ((acc = accOf('backpack'))) pt.line(T([along(0.9, -6), along(0.8, 6), along(0.45, 10)]), shade(acc.color, -0.3), 6 * S, { key: key + 'strap' });
   if ((acc = accOf('scarf'))) {
     pt.fill(T(ellipsePts(neck[0] + 2 * S, neck[1] + 8 * S, 27 * S, 13 * S, p.lean, 18)), acc.color, { key: key + 'scarf' });
     pt.fill(T([along(0.9, 8), along(0.9, 22), along(0.52, 27), along(0.52, 13)]), shade(acc.color, -0.12), { key: key + 'scarfT' });
   }
+  // 毛衣胸前的織帶（兩條線中間一排菱形）、羽絨外套一圈圈的絎縫線
+  const bodyW = 30 * S * tw;
+  if (hasEx('knitband')) {
+    const c = hasEx('knitband');
+    pt.fill(T([along(0.66, -bodyW / S + 1), along(0.66, bodyW / S - 1), along(0.54, bodyW / S - 1), along(0.54, -bodyW / S + 1)]), c, { key: key + 'knit' });
+    for (let i = -2; i <= 2; i++) { const [x, y] = along(0.6, i * 11); pt.fill(T([[x, y - 4 * S], [x + 4 * S, y], [x, y + 4 * S], [x - 4 * S, y]]), outfit, { key: key + 'knitD' + i }); }
+  }
+  if (hasEx('puffer')) for (const t of [0.2, 0.38, 0.56, 0.74]) pt.line(T([along(t, -bodyW / S + 3), along(t - 0.03, 0), along(t, bodyW / S - 3)]), shade(outfit, -0.2), 2.5 * S, { key: key + 'puf' + t });
+  if (hasEx('pocket')) pt.fill(T([along(0.7, 12), along(0.7, 24), along(0.56, 24), along(0.56, 12)]), shade(hasEx('pocket'), -0.08), { key: key + 'pocket' });
   // 前方腿
   pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), pants, { key: key + 'lF1' });
   pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), pants, { key: key + 'lF2' });
@@ -473,7 +507,7 @@ function drawPerson(pt, ch, st, drawProp) {
   if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
   // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上
   if ((acc = accOf('handbag')) && !st.hold) drawHandbag(pt, T, handF, S, acc.color, key);
-  pt.fill(T(circlePts(...handF, 12 * S, 14)), SKIN, { key: key + 'hF' });
+  drawHand(handF, elF, 12 * S, SKIN, 'hF');
   // 手錶：前臂靠近手腕的地方一圈錶帶＋錶面
   if ((acc = accOf('watch'))) {
     const w = [elF[0] + (handF[0] - elF[0]) * 0.76, elF[1] + (handF[1] - elF[1]) * 0.76];
@@ -482,6 +516,20 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T(circlePts(w[0], w[1], 5 * S, 12)), '#ece6d6', { key: key + 'watchF' });
     pt.line(T(circlePts(w[0], w[1], 5 * S, 12)), '#c9a646', 1.6 * S, { key: key + 'watchR', noJitter: true });
   }
+  // 運動服：前面的手臂、腿外側一條直條；拉鍊；睡衣、大衣的扣子；大衣翻領
+  if (hasEx('stripes')) {
+    const c = hasEx('stripes');
+    pt.line(T([shF, elF, [elF[0] + (handF[0] - elF[0]) * 0.8, elF[1] + (handF[1] - elF[1]) * 0.8]]), c, 3 * S, { key: key + 'stA' });
+    pt.line(T([hipF, kneeF, [kneeF[0] + (footF[0] - kneeF[0]) * 0.85, kneeF[1] + (footF[1] - kneeF[1]) * 0.85]]), c, 3 * S, { key: key + 'stL' });
+  }
+  if (hasEx('zip')) {
+    pt.line(T([along(0.84, 21), along(0.06, 23)]), hasEx('zip'), 2.5 * S, { key: key + 'zip' });
+    const [zx, zy] = along(0.76, 21.5);
+    pt.fill(T([[zx - 2.5 * S, zy], [zx + 2.5 * S, zy], [zx + 2.5 * S, zy + 7 * S], [zx - 2.5 * S, zy + 7 * S]]), '#c9c9c9', { key: key + 'zipP' });
+  }
+  if (hasEx('buttons')) for (const t of [0.75, 0.57, 0.39, 0.21]) pt.fill(T(circlePts(...along(t, 21), 2.8 * S, 8)), hasEx('buttons'), { key: key + 'btn' + t });
+  if (hasEx('lapel')) pt.fill(T([along(0.92, 12), along(0.92, 27), along(0.6, 30)]), shade(ch.color, -0.18), { key: key + 'lapel' });
+  if (hasEx('coatbuttons')) for (const t of [0.52, 0.36, 0.2]) for (const dx of [13, 22]) pt.fill(T(circlePts(...along(t, dx), 3 * S, 8)), hasEx('coatbuttons'), { key: key + 'cb' + t + dx });
   // 襯衫前襟：西裝外套中間露出的一條白襯衫（V 字）
   if (hasEx('shirtfront')) pt.fill(T([along(0.86, 10), along(0.86, 26), along(0.45, 24), along(0.45, 17)]), hasEx('shirtfront'), { key: key + 'shirt' });
   // 領帶：結在領口、往下到胸口，比手臂前面一點（側面時手垂在胸前，畫在手臂後面會被擋住）

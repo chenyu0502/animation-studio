@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -244,6 +244,13 @@ export function makeInstance(a) {
   const { THREE, clone } = T;
   const M = lib.models[a.file];
   const root = clone(M.scene);
+  // 拿別的模型當底的服裝：用不到的網格（例如紳士的高帽）先拿掉，身高才不會算進去
+  const hide = new Set((a.look && OUTFIT_HIDE[a.look.outfit]) || []);
+  if (hide.size) {
+    const rm = [];
+    root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && hide.has(o.material?.name)) rm.push(o); });
+    for (const o of rm) o.parent.remove(o);
+  }
   // 量身高：模型原本的單位換成畫面上的高度
   const box = new THREE.Box3().setFromObject(root);
   const unit = 1 / Math.max(0.01, box.max.y - box.min.y);
@@ -352,6 +359,65 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
   const put = (mesh, bone) => { mesh.castShadow = true; mesh.frustumCulled = false; root.add(mesh); (bone ?? root).attach(mesh); return mesh; };
   const torso = bones.Torso ?? bones.Chest ?? bones.Hips, hips = bones.Hips ?? torso, neck = bones.Neck ?? torso;
   const cone = new THREE.ConeGeometry(0.5, 1, 4);
+  // 主要綁在某些骨頭上的頂點（依 skin weight 最大的那根骨頭分），不會量到手臂、另一條腿
+  const boneVerts = (bs, mats, fn, not = false) => {
+    root.traverse((o) => {
+      if (!o.isSkinnedMesh || Array.isArray(o.material) || (mats && !mats.includes(o.material?.name))) return;
+      const ids = bs.map((b) => o.skeleton.bones.indexOf(b)).filter((i) => i >= 0), si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+      if (!ids.length && !not) return;
+      for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+        let best = 0, bw = -1;
+        for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); best = si.getComponent(i, k); }
+        if (ids.includes(best) === not) continue;
+        o.getVertexPosition(i, v); o.localToWorld(v); fn(v);
+      }
+    });
+  };
+  const limbs = ['UpperArm', 'LowerArm', 'Fist'].flatMap((n) => [bones[n + 'L'], bones[n + 'R']]).filter(Boolean);
+  // 身體在高度 y 的左右半寬（衣服的頂點，主要綁在手臂上的不算）
+  const widthAt = (y, d = H * 0.09) => {
+    let w = 0;
+    boneVerts(limbs, ['Shirt', 'Detail', 'Belt', 'Pants', 'Clothes', 'Main'], (p) => { if (Math.abs(p.y - y) < H * 0.02 && Math.abs(p.x) < H * 0.16) w = Math.max(w, Math.abs(p.x)); }, true);
+    return w || d;
+  };
+  // 脖子：中心與半徑（Neck 骨頭上的皮膚）
+  const neckRing = () => {
+    const c = neck.getWorldPosition(new THREE.Vector3()), b = new THREE.Box3();
+    boneVerts([neck], ['Skin'], (p) => b.expandByPoint(p));
+    const rx = b.isEmpty() ? H * 0.04 : (b.max.x - b.min.x) / 2, rz = b.isEmpty() ? H * 0.04 : (b.max.z - b.min.z) / 2;
+    return { x: c.x, z: b.isEmpty() ? c.z : (b.max.z + b.min.z) / 2, rx: Math.max(rx, H * 0.03), rz: Math.max(rz, H * 0.03) };
+  };
+  // 圍著身體一圈的鼓鼓的環（羽絨外套的絎縫、毛衣的織帶）
+  const ring = (y, h, m, k = 1.08, flat = false) => {
+    const zf = at(front, y, H * 0.1), zb = at(back, y, -H * 0.1), w = widthAt(y);
+    const r = new THREE.Mesh(flat ? new THREE.CylinderGeometry(1, 1, 1, 20, 1, true) : new THREE.SphereGeometry(1, 18, 8), m);
+    r.scale.set(w * k, flat ? h : h / 2, ((zf - zb) / 2) * k + H * 0.004); r.position.set(0, y, (zf + zb) / 2); return put(r, y > g + H * 0.5 ? torso : hips);
+  };
+  // 四肢外側的直條（運動服）：沿 a→b 骨頭，貼在外側表面
+  const limbStripe = (a, b, m, mats) => {
+    if (!a || !b) return;
+    const p0 = a.getWorldPosition(new THREE.Vector3()), p1 = b.getWorldPosition(new THREE.Vector3()), axis = p1.clone().sub(p0), len = axis.length(); axis.normalize();
+    const mid = p0.clone().lerp(p1, 0.5);
+    const out = new THREE.Vector3(Math.sign(mid.x) || 1, 0, 0); out.addScaledVector(axis, -out.dot(axis)).normalize();
+    const side = new THREE.Vector3().crossVectors(axis, out);
+    // 外側表面：這段的頂點往外最遠的位置；前後位置取最外那些頂點的平均
+    const pts = [];
+    boneVerts([a], mats, (p) => { const q = p.clone().sub(mid), al = q.dot(axis); if (Math.abs(al) < len * 0.4) pts.push([q.dot(out), q.dot(side)]); });
+    let far = len * 0.25, sc = 0;
+    if (pts.length) {
+      far = Math.max(...pts.map((t) => t[0]));
+      const edge = pts.filter((t) => t[0] > far * 0.85); sc = edge.reduce((s2, t) => s2 + t[1], 0) / edge.length;
+    }
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m);
+    st.scale.set(H * 0.012, len * 0.9, H * 0.004);
+    st.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, axis, out));
+    st.position.copy(mid).addScaledVector(out, far + H * 0.001).addScaledVector(side, sc); put(st, a);
+  };
+  // 前面的小圓扣子
+  const button = (x, y, m, r = H * 0.008) => {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10), m);
+    b.scale.set(r, H * 0.004, r); b.rotation.x = Math.PI / 2; b.position.set(x, y, at(front, y, H * 0.1) + H * 0.004); return put(b, torso);
+  };
   for (const [kind, color] of extras) {
     const m = mat(color);
     if (kind === 'bowtie' || kind === 'bow') { // 領結（小）、蝴蝶結（大，下面多兩條緞帶）
@@ -452,6 +518,64 @@ function addExtras(THREE, root, bones, box, extras, skirt) {
         // 把群組的 -y 對齊前臂方向（拳頭往外），位置放在拳頭上
         grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), down); grp.position.copy(fist).addScaledVector(down, len * 0.12);
         put(grp, bones.FistL);
+      }
+    } else if (kind === 'stripes') { // 運動服：袖子、褲管外側的直條
+      for (const sd of ['L', 'R']) {
+        limbStripe(bones['UpperArm' + sd], bones['LowerArm' + sd], m, ['Shirt', 'Detail']);
+        limbStripe(bones['LowerArm' + sd], bones['Fist' + sd], m, ['Shirt', 'Detail']);
+        limbStripe(bones['UpperLeg' + sd], bones['LowerLeg' + sd], m, ['Pants']);
+        limbStripe(bones['LowerLeg' + sd], bones['Foot' + sd], m, ['Pants']);
+      }
+    } else if (kind === 'zip') { // 運動外套的拉鍊：領口到下擺一條，上面一個拉頭
+      const y0 = g + H * 0.585, y1 = g + H * 0.4, z0 = at(front, y0, H * 0.1) + H * 0.003, z1 = at(front, y1, H * 0.1) + H * 0.003;
+      const zp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m);
+      zp.scale.set(H * 0.006, Math.hypot(y0 - y1, z0 - z1), H * 0.003); zp.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2); zp.rotation.x = Math.atan2(z0 - z1, y0 - y1);
+      put(zp, torso);
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat('#c9c9c9', { metalness: 0.6, roughness: 0.35 }));
+      pull.scale.set(H * 0.01, H * 0.018, H * 0.004); pull.position.set(0, y0 - H * 0.02, at(front, y0 - H * 0.02, H * 0.1) + H * 0.006); put(pull, torso);
+    } else if (kind === 'buttons') { // 睡衣：前面一排扣子
+      for (const k of [0.585, 0.535, 0.485, 0.435]) button(0, g + H * k, m);
+    } else if (kind === 'pocket') { // 睡衣：左胸口袋（顏色比衣服深一點）
+      const y = g + H * 0.56, pk = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(new THREE.Color(color).multiplyScalar(0.85)));
+      pk.scale.set(H * 0.04, H * 0.035, H * 0.006); pk.position.set(H * 0.045, y, at(front, y, H * 0.1) - H * 0.004); put(pk, torso);
+    } else if (kind === 'turtleneck') { // 高領：脖子一圈高高的領子，上緣反摺
+      const nk = neckRing(), y = g + H * 0.58, hgt = H * 0.06;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.12, 1, 16, 1, true), mat(color, { side: THREE.DoubleSide, roughness: 1 }));
+      col.scale.set(nk.rx * 1.6, hgt, nk.rz * 1.6); col.position.set(nk.x, y + hgt / 2, nk.z); put(col, neck);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.14, 6, 18), mat(new THREE.Color(color).multiplyScalar(0.9), { roughness: 1 }));
+      rim.scale.set(nk.rx * 1.7, nk.rz * 1.7, nk.rx * 1.7); rim.rotation.x = Math.PI / 2; rim.position.set(nk.x, y + hgt, nk.z); put(rim, neck);
+    } else if (kind === 'knitband') { // 毛衣胸前一圈花紋織帶
+      ring(g + H * 0.545, H * 0.045, mat(color, { roughness: 1, side: THREE.DoubleSide }), 1.06, true);
+    } else if (kind === 'puffer') { // 羽絨外套：一圈圈鼓起來的絎縫
+      const pm = mat(color, { roughness: 0.45 });
+      for (let k = 0; k < 4; k++) ring(g + H * (0.41 + k * 0.05), H * 0.06, pm, 1.12);
+    } else if (kind === 'furcollar') { // 毛毛領：脖子一圈蓬蓬的
+      const nk = neckRing(), y = g + H * 0.59;
+      const fur = new THREE.Mesh(new THREE.TorusGeometry(1, 0.36, 7, 16), mat(color, { roughness: 1 }));
+      fur.scale.set(nk.rx * 1.9, nk.rz * 1.9, nk.rx * 1.9); fur.rotation.x = Math.PI / 2; fur.position.set(nk.x, y, nk.z); put(fur, neck);
+    } else if (kind === 'coatbuttons') { // 大衣雙排扣
+      for (const k of [0.56, 0.5, 0.44]) for (const sx of [1, -1]) button(sx * H * 0.03, g + H * k, m, H * 0.009);
+    } else if (kind === 'lapel') { // 大衣翻領：領口往下開的 V 字兩片
+      const y0 = g + H * 0.62, y1 = g + H * 0.53, lm = mat(new THREE.Color(color).multiplyScalar(0.8));
+      for (const sx of [1, -1]) {
+        const lp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), lm), z = at(front, (y0 + y1) / 2, H * 0.1) + H * 0.004;
+        lp.scale.set(H * 0.025, y0 - y1, H * 0.006); lp.position.set(sx * H * 0.022, (y0 + y1) / 2, z); lp.rotation.z = sx * 0.35; put(lp, torso);
+      }
+    } else if (kind === 'mittens' && bones.FistL && bones.FistR) { // 手套：拳頭包一個圓圓的連指手套，手腕一圈反摺
+      for (const sd of ['L', 'R']) {
+        const el = bones['LowerArm' + sd].getWorldPosition(new THREE.Vector3()), fist = bones['Fist' + sd].getWorldPosition(new THREE.Vector3());
+        const axis = fist.clone().sub(el), len = axis.length(); axis.normalize();
+        const c = fist.clone().addScaledVector(axis, len * 0.22);
+        let r = 0;
+        root.traverse((o) => {
+          if (!o.isSkinnedMesh || o.material?.name !== 'Skin') return;
+          for (let i = 0; i < o.geometry.attributes.position.count; i++) { o.getVertexPosition(i, v); o.localToWorld(v); const d = v.distanceTo(c); if (d < len * 0.45) r = Math.max(r, d); }
+        });
+        r = (r || len * 0.3) * 1.08;
+        const mt = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), mat(color, { roughness: 1 }));
+        mt.scale.set(r, r * 1.1, r); mt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis); mt.position.copy(c); put(mt, bones['Fist' + sd]);
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(1, 0.3, 6, 16), mat(new THREE.Color(color).multiplyScalar(0.8), { roughness: 1 }));
+        cuff.scale.setScalar(r * 0.75); cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); cuff.position.copy(fist).addScaledVector(axis, -len * 0.04); put(cuff, bones['LowerArm' + sd]);
       }
     } else if (kind === 'tails') { // 燕尾：腰後兩片往下到膝蓋
       const y0 = g + H * 0.36, y1 = g + H * 0.16, zb = at(back, g + H * 0.32, -H * 0.1);
