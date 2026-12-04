@@ -279,7 +279,15 @@ export function makeInstance(a) {
     const plan = hairPlan(L, a.file.slice(7)), d = plan.donor && lib.models['people/' + plan.donor];
     dressHead(THREE, root, bones, L, full ? 'full' : HEADWEAR.has(L.outfit), plan, d ? d.scene : null);
   }
-  if (!a.animal) addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
+  if (!a.animal) {
+    // 鞋子以待機姿勢對齊地面再綁到腳的骨頭上：模型的預設姿勢兩腳角度不一樣，用它對齊的話，
+    // 一播動畫就會一腳陷進地面、一腳鞋頭翹起來
+    // （裙子、配件仍在預設姿勢下量，做完鞋子把骨頭還原）
+    const idle = actions.Idle, saved = Object.values(bones).map((b) => [b, b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+    if (idle) { idle.enabled = true; idle.setEffectiveWeight(1); idle.time = 0; mixer.update(0); }
+    addFeet(THREE, root, bones, box, a.order ?? 0, L?.shoes);
+    if (idle) { idle.enabled = false; for (const [b, p, q, sc] of saved) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(sc); } root.updateMatrixWorld(true); }
+  }
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
   // 身上的配件（圍巾、項鍊、背包、手錶、手提包）和服裝配件一起做
   for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
