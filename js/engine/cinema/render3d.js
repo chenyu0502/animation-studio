@@ -8,7 +8,9 @@ import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { PROPS3D, props3dFiles } from './props3d.js';
+import { EXTRA_PROPS } from '../fluent.js';
 import { buildWorld, makeSnowman } from './world.js';
 import { makeCat } from './cat3d.js';
 import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
@@ -60,9 +62,9 @@ async function loadInterior() {
   }).catch((e) => console.warn('家具載入失敗', n, e))));
 }
 /** 匯出前：等劇本用到的模型都載入 */
-export async function prepareCinema(cast, real = false) {
+export async function prepareCinema(cast, real = false, props = []) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor));
+  await Promise.all([...[...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor), ...props3dFiles(props).map((f) => want(f))]);
   return true;
 }
 
@@ -282,6 +284,34 @@ function snowball(key, r) {
   return o;
 }
 
+// ---------------------------------------------------------------- 立體道具（props3d.js：食物…）
+/** 2D 道具圖的高度（和 things.js 的 ART_BOX 一樣，基本道具沒在擴充表裡的用這幾個值） */
+const BASE_H = { fish: 64, apple: 46, icecream: 70 };
+const artH = (kind) => EXTRA_PROPS[kind]?.[3] ?? BASE_H[kind] ?? 50;
+/**
+ * 有 3D 模型的道具：模型最長邊對齊 2D 圖的高度（mult 和看板一樣：手上 0.7、飛行中 0.85），吃掉的部分縮小。
+ * 模型還沒載入時回傳 null，照舊畫看板（載入完成後重畫）。回傳的物件原點在模型底部中央
+ */
+function prop3d(key, p, mult) {
+  const P = PROPS3D[p.kind];
+  if (!P) return null;
+  if (!modelLoaded(P.m)) { want(P.m); return null; }
+  const o = solid('p3:' + key, () => {
+    const { THREE } = three();
+    const src = modelScene(P.m).clone();
+    const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    src.position.set(-c.x, -box.min.y, -c.z);
+    const inner = new THREE.Group(); inner.add(src);
+    inner.scale.setScalar(1 / Math.max(size.x, size.y, size.z)); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
+    const g = new THREE.Group(); g.add(inner);
+    g.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 幾何是模型共用的，換場景時不要釋放
+    return g;
+  });
+  o.scale.setScalar((artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));
+  o.rotation.set(0, 0, 0);
+  return o;
+}
+
 // ---------------------------------------------------------------- 道具看板（2D 道具畫成小圖）
 const PROP_BASE = 512, PROP_PX_BASE = 256;
 /** 雪人與滾大的雪球比一般道具大很多：用大一倍的看板才畫得下 */
@@ -417,6 +447,12 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, h.hold.lift ? r * 0.85 : 0, 0.06));
       continue;
     }
+    const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k);
+    if (o3) { // 立體道具：拿在手上，底部稍微低於手
+      o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * 0.3, 0.1));
+      o3.rotation.y = h.facing < 0 ? Math.PI : 0;
+      continue;
+    }
     const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);
     sp.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, 0, 0.12));
     sp.scale.setScalar((PROP / U) * 0.7 * h.k);
@@ -450,6 +486,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.rotation.set(0, 0, -(p.spin ?? 0));
       continue;
     }
+    const o3 = prop3d('ground:' + p.id, p, 1);
+    if (o3) { o3.position.set(X, stage.world.heightAt(X, -0.15), -0.15); continue; }
     const sp = propSprite('ground:' + p.id, p, style, env, 1);
     sp.position.set(X, stage.world.heightAt(X, -0.15) + 6 / U, -0.15);
     sp.center.set(0.5, 0.5);
@@ -473,6 +511,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.rotation.set(f.spin, f.spin * 0.6, 0);
       continue;
     }
+    const o3 = prop3d('fly:' + f.prop, f, 0.85);
+    if (o3) { o3.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85 - o3.scale.y * 0.4, 0.3); o3.rotation.set(f.spin * 0.6, 0, f.spin); continue; }
     const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
     sp.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85, 0.3);
     sp.material.rotation = f.spin;

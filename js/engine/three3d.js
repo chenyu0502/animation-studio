@@ -180,6 +180,8 @@ export function load3d() {
   return loading;
 }
 export const ready3d = () => !!T;
+/** 已載入的模型場景（3D 道具用） */
+export const modelScene = (file) => lib.models[file]?.scene ?? null;
 /** 3D 電影風共用：three.js 模組與已載入的模型 */
 export const three = () => T;
 /** 角色建立的演員要借別的模型的頭髮：那個模型也要載入 */
@@ -195,10 +197,10 @@ export function want(file, look) {
   if (!T) return Promise.resolve(false);
   return (lib.pending[file] ??= T.loader.loadAsync(BASE + file + '.glb').then((g) => {
     const clips = {};
-    // 全身動物、怪物（creatures3d.js）：動畫名稱去掉物種前綴；FBX 轉檔帶了 0.4 的金屬感，場景沒有環境反射會變得很暗，改回非金屬
+    // 全身動物、怪物（creatures3d.js）：動畫名稱去掉物種前綴；FBX 轉檔帶了 0.4 的金屬感，場景沒有環境反射會變得很暗，改回非金屬（食物模型也一樣）
     const fbx = isCreature(file);
     for (const a of g.animations) clips[fbx ? clipKey(a.name) : a.name] = a;
-    if (fbx) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.metalness = 0; m.roughness = 0.7; } });
+    if (fbx || file.startsWith('food/')) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.metalness = 0; m.roughness = 0.7; } });
     lib.models[file] = { scene: g.scene, clips: file.startsWith('people/') ? lib.clips : clips };
     onModel?.();
     return true;

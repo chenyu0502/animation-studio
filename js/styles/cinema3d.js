@@ -10,7 +10,7 @@ export default {
   blurb: '全 3D 場景、自動運鏡、景深（測試版）',
   /** 回傳 true 表示已經畫好整格；false 時照一般 2D 流程畫 */
   render3d: (ctx, model, t) => renderCinema(ctx, model, cozyOf(), t),
-  ready: (cast) => Promise.all([cozy.ready?.(), cast ? prepareCinema(cast) : loadCinema()]),
+  ready: (cast, props) => Promise.all([cozy.ready?.(), cast ? prepareCinema(cast, false, props) : loadCinema()]),
 };
 // 看板上的 2D 角色、道具用 Q 版小鎮風畫
 const cozyOf = () => cozy;

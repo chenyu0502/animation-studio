@@ -288,7 +288,7 @@ $('mp4').onclick = async () => {
   state.playing = false; syncPlay(); stopAudio();
   state.exporting = true; setBusy(true);
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
-  if (is3d(state.style)) await state.style.ready(state.model.script.characters); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
+  if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
   const t0 = performance.now();
@@ -421,7 +421,7 @@ Promise.all([loadFluent(), sketch.ready()]).then(() => { renderThumbs(); draw(st
 onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => { if (is3d(state.style)) draw(state.frame, true); });
 onRealLoaded(() => { if (state.style === real3d) draw(state.frame, true); });
-function load3dStyle() { return state.style.ready(state.model?.script.characters).then(() => { renderThumbs(); draw(state.frame, true); }); }
+function load3dStyle() { return state.style.ready(state.model?.script.characters, state.model?.script.props).then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
 loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });

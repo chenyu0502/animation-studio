@@ -696,3 +696,18 @@ test('3D 全身動物：依名稱挑 Quaternius 模型（恐龍、魚…），�
     for (const [act, C] of Object.entries(c.table)) assert.ok(clips.has(C.clip), `${k} ${act} ${C.clip}`);
   }
 });
+
+test('食物道具：新食物的中文、英文都認得，3D 模型檔都在，2D 圖也在', async () => {
+  const fs = await import('node:fs');
+  const { PROPS3D, props3dFiles } = await import('../js/engine/cinema/props3d.js');
+  const { EXTRA_PROPS } = await import('../js/engine/fluent.js');
+  const { script } = normalizeScript({ characters: [{ id: 'a', kind: 'boy' }],
+    props: [{ id: 'p1', kind: '熱狗' }, { id: 'p2', kind: 'french fries' }, { id: 'p3', kind: '雞腿' }, { id: 'p4', kind: '湯' }, { id: 'p5', kind: '柳丁' }],
+    actions: [{ t: 0, who: 'a', do: 'eat', prop: 'p1' }] });
+  assert.deepEqual(script.props.map((p) => p.kind), ['hotdog', 'fries', 'chicken', 'soup', 'orange']);
+  assert.deepEqual(props3dFiles(script.props), ['food/hotdog', 'food/fries', 'food/chickenleg', 'food/cookingpot_soup', 'food/orange']);
+  for (const [k, P] of Object.entries(PROPS3D)) {
+    assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${P.m}.glb`, import.meta.url)), P.m);
+    if (EXTRA_PROPS[k]) assert.ok(fs.existsSync(new URL(`../vendor/fluent/${EXTRA_PROPS[k][0]}.svg`, import.meta.url)), k);
+  }
+});

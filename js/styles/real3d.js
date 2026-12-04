@@ -9,5 +9,5 @@ export default {
   name: '3D 寫實風',
   blurb: '寫實比例的 3D 人物、全 3D 場景與自動運鏡（測試版）',
   render3d: (ctx, model, t) => renderCinema(ctx, model, cozy, t, true),
-  ready: (cast) => Promise.all([cozy.ready?.(), cast ? prepareCinema(cast, true) : loadCinema()]),
+  ready: (cast, props) => Promise.all([cozy.ready?.(), cast ? prepareCinema(cast, true, props) : loadCinema()]),
 };
