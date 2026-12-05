@@ -723,6 +723,33 @@ function clipTime(inst, act, tau, dur, dist, height) {
 }
 
 /** 依角色狀態（compile.js 的 charState）設定骨架：目前動作與前一個動作交叉淡入，再加程式補的頭、手動作 */
+let turnQ = null;
+/**
+ * 骨頭繞自己的 (x, y, z) 軸再轉 a 弧度（程式補的點頭、歪頭、揮手）。
+ * AnimationMixer 只在算出來的值和上次寫入的不同時才寫回骨頭，疊加上去的轉動不會被清掉，
+ * 每一格越轉越多（頭會整個轉一圈）。所以先記下動畫的值，下一格 mixer.update 之前放回去（undoTurns）。
+ */
+export function turnBone(inst, bone, x, y, z, a) {
+  if (!a) return;
+  turnQ ??= new T.THREE.Quaternion();
+  (inst.turned ??= new Map());
+  if (!inst.turned.has(bone)) inst.turned.set(bone, bone.quaternion.clone());
+  bone.quaternion.multiply(turnQ.set(x * Math.sin(a / 2), y * Math.sin(a / 2), z * Math.sin(a / 2), Math.cos(a / 2)));
+}
+/** 同 turnBone，但照原本的方式直接加 Euler 角（揮手的手臂姿勢是照這個調的） */
+function turnEuler(inst, bone, axis, a) {
+  if (!a) return;
+  (inst.turned ??= new Map());
+  if (!inst.turned.has(bone)) inst.turned.set(bone, bone.quaternion.clone());
+  bone.rotation[axis] += a;
+}
+/** 把上一格疊加過的骨頭放回動畫算出來的值 */
+function undoTurns(inst) {
+  if (!inst.turned?.size) return;
+  for (const [bone, q] of inst.turned) bone.quaternion.copy(q);
+  inst.turned.clear();
+}
+
 export function applyPose(inst, st, t, height) {
     // 動畫：目前動作與前一個動作交叉淡入
     const tau = st.tau ?? 0, dist = st.dist ?? 0;
@@ -738,18 +765,20 @@ export function applyPose(inst, st, t, height) {
       else w = 1;
     }
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
+    undoTurns(inst);
     inst.mixer.update(0);
     if (inst.look) shapeBody(inst, inst.look.gender);
     fixShoes(inst);
     // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
     const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
-    if (C.nod && B.Head) B.Head.rotation.x += Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3);
-    if (C.tilt && B.Head) B.Head.rotation.z += 0.25 * EZ.io(clamp(tau / 0.4));
+    // 頭部用四元數疊加（骨頭自己的軸）：直接加 Euler 角在某些姿勢會換算成另一組角度，頭整個轉一圈
+    if (C.nod && B.Head) turnBone(inst, B.Head, 1, 0, 0, Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3));
+    if (C.tilt && B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.25 * EZ.io(clamp(tau / 0.4)));
     // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
     if (C.wave && B.UpperArmR) {
       const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
-      B.UpperArmR.rotation.y += up * 2.5;
-      if (B.LowerArmR) B.LowerArmR.rotation.z -= up * (0.9 + Math.sin(tau * 12) * 0.45);
+      turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
+      if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
 }
 

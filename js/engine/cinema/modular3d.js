@@ -2,7 +2,7 @@
 // 寫實比例（約 1.8 公尺、62 根骨頭），男女各一份共用動畫（anims_men.glb、anims_women.glb，24 段）。
 // 只給 3D 寫實風用，不和 3D 動畫風、3D 電影風的 Q 版人物混用；動物沿用 three3d.js 的模型與程式組的動物。
 import { EZ, clamp } from '../core.js';
-import { assign, three } from '../three3d.js';
+import { assign, three, turnBone } from '../three3d.js';
 
 const BASE = new URL('../../../vendor/quaternius/modular/', import.meta.url).href;
 const FEMALE = ['girl', 'woman', 'old-woman'], OLD = ['old-man', 'old-woman'], KID = ['boy', 'girl'];
@@ -102,7 +102,8 @@ export const REAL_CLIPS = {
 /** 程式補的動作：跳躍、歡呼離地的高度（身高的倍數）、哭的時候低頭。seat：這個動作要放椅子 */
 export function realExtra(inst, st) {
   const C = REAL_CLIPS[st.act] ?? REAL_CLIPS.idle, tau = st.tau ?? 0, dur = Math.max(0.3, st.dur ?? 1);
-  if (C.droop && inst.bones.Head) inst.bones.Head.rotation.x += 0.45 * EZ.io(clamp(tau / 0.4));
+  // 用 turnBone 疊加：下一格 applyPose 會先放回動畫的值，低頭才不會一格比一格低
+  if (C.droop && inst.bones.Head) turnBone(inst, inst.bones.Head, 1, 0, 0, 0.45 * EZ.io(clamp(tau / 0.4)));
   if (!C.hop) return 0;
   if (C.loop) return Math.abs(Math.sin(tau * Math.PI * 2.2)) * 0.12;
   // 跳躍片段是原地跳（起跳蹲、空中、落地），離地高度只加在中間騰空的那段
