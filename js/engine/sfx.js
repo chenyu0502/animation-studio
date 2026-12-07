@@ -1,4 +1,4 @@
-// Kenney「Impact Sounds」「Interface Sounds」的音效（CC0，vendor/kenney/sfx/License.txt），轉成單聲道 MP3。
+// Kenney「Impact Sounds」「Interface Sounds」「RPG Audio」的音效（CC0，vendor/kenney/sfx/License.txt），轉成單聲道 MP3。
 // music.js 的 buildScore 有對應的錄音就用錄音，沒有（載入失敗、Node 測試）就用原本合成的音效。
 // 每種音效有 2～3 個版本，依時間固定挑一個，連續的腳步聲、撞擊聲不會一模一樣。
 import { hash } from './core.js';
@@ -6,6 +6,8 @@ import { hash } from './core.js';
 const FILES = {
   'step-grass': 3, 'step-snow': 3, 'step-wood': 3, 'step-concrete': 3, 'step-carpet': 3,
   hit: 3, thud: 3, pop: 2, pickup: 2, chime: 2, question: 2, sparkle: 2, hearts: 2, confetti: 2,
+  // Kenney「RPG Audio」：翻書、衣服摩擦、椅子吱嘎、開門關門
+  book: 3, cloth: 4, creak: 3, 'door-open': 2, 'door-close': 2,
 };
 /** 各場景的地面 → 腳步聲 */
 export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
@@ -13,7 +15,7 @@ export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room
 const clips = {};
 let started = null;
 
-/** 下載並解碼全部音效（約 180 KB）；不能解碼的環境回傳 false */
+/** 下載並解碼全部音效（約 260 KB）；不能解碼的環境回傳 false */
 export function loadSfx() {
   if (started) return started;
   if (typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return (started = Promise.resolve(false));

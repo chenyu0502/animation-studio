@@ -9,7 +9,7 @@ import { SAMPLES } from './samples.js';
 import { canExportMp4, downloadBlob, exportMp4 } from './exporter.js';
 import { readKey, saveKey, waitForBridge } from './ai.js';
 import { createPostFx } from './postfx.js';
-import { loadAnimalHeads } from './engine/kenney.js';
+import { loadAnimalHeads, loadPixelArt } from './engine/kenney.js';
 import { loadFluent } from './engine/fluent.js';
 import cozy from './styles/cozy.js';
 import pixel from './styles/pixel.js';
@@ -309,6 +309,7 @@ $('mp4').onclick = async () => {
   state.exporting = true; setBusy(true);
   if (state.voicing) { msg('exportMsg', 'AI 配音還在進行，完成後就開始產生影片…', 'ok'); await state.voicing; } // 配音好了才匯出，MP4 才有語音
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
+  await loadPixelArt();
   if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
@@ -446,6 +447,7 @@ function load3dStyle() { return state.style.ready(state.model?.script.characters
 if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
 loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });
+loadPixelArt().then(() => { renderThumbs(); draw(state.frame, true); }); // 像素風的背景零件與表情泡泡
 // 電影感特效：動畫先畫出來，再在背景載入 PixiJS（約 1.1 MB）
 state.fxOn = store.get('animate-fx', true);
 function syncFx() {

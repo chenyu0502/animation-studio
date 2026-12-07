@@ -3,14 +3,21 @@
 import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
 
 /**
- * 畫風提供背景圖（style.bgArt）時，樹、雲、房子等改貼圖片；目前的畫風都沒有提供，全部用程式畫。
+ * 畫風提供背景圖（style.bgArt）時，樹、雲、房子等改貼圖片；目前只有像素風提供（Kenney 像素零件），沒有對應圖片的照樣用程式畫。
  * 圖片下緣中心對齊 (x, y)、高度 h（世界座標）；回傳 false 表示沒有圖片，呼叫端照原本的形狀畫。
  * pt.tone 是夜晚、黃昏、雨天的調色（CSS filter），由畫風先做成調好色的圖片快取（每次畫都套 filter 太慢）。
  */
 function stamp(pt, name, x, y, h, o = {}) {
   const img = pt.style?.bgArt?.(name, o.tint, pt.tone, o);
   if (!img) return false;
-  const w = (o.w ?? h * img.width / img.height);
+  // 像素圖：放大倍數取整數（像素風一個圖片像素 = 小畫布的整數個像素），不會出現粗細不一的像素
+  // 超過 3 倍會變成粗糙的大色塊（巨大的蘑菇、棒棒糖），改回程式畫
+  if (img.pixel) {
+    const n = Math.max(1, Math.round(h / (img.height * PIXEL_WORLD)));
+    if (n > 3) return false;
+    h = n * img.height * PIXEL_WORLD;
+  }
+  const w = img.pixel ? h * img.width / img.height : (o.w ?? h * img.width / img.height);
   const c = pt.ctx;
   c.save();
   c.globalAlpha *= o.alpha ?? 1;
@@ -22,6 +29,8 @@ function stamp(pt, name, x, y, h, o = {}) {
   c.restore();
   return true;
 }
+/** 像素風小畫布的一個像素等於幾個世界座標單位（styles/pixel.js：384 / 1920） */
+const PIXEL_WORLD = 5;
 const CITY_ART = ['office-building', 'convenience-store', 'hotel', 'school', 'department-store', 'house', 'hospital', 'post-office',
   'bank', 'classical-building', 'church'];
 /** 橫向重複的遠景帶（山、丘陵）：下緣在 y，從 x0 鋪到 x1 */
@@ -91,7 +100,8 @@ const house = (pt, x, y, s, wall, roof, key, lit, snow) => {
   pt.fill(roundRectPts(x + 25 * s, y - 95 * s, 46 * s, 95 * s, 6 * s), shade(roof, -0.1), { key: key + 'door' });
 };
 const fence = (pt, x0, x1, y, col, key) => {
-  if (pt.style?.bgArt?.('fence')) { const h = 86, w = h * 207 / 155; for (let x = x0; x < x1 - w * 0.3; x += w * 0.9) stamp(pt, 'fence', x + w / 2, y + 4, h); return; }
+  const art = pt.style?.bgArt?.('fence');
+  if (art) { const h = art.pixel ? art.height * PIXEL_WORLD : 86, w = h * art.width / art.height; for (let x = x0; x < x1 - w * 0.3; x += w * 0.9) stamp(pt, 'fence', x + w / 2, y + 4, h); return; }
   pt.fill(rectPts(x0, y - 52, x1 - x0, 11), col, { key: key + 'r1' });
   pt.fill(rectPts(x0, y - 28, x1 - x0, 11), col, { key: key + 'r2' });
   for (let x = x0 + 10; x < x1; x += 60) pt.fill([[x, y], [x, y - 66], [x + 9, y - 76], [x + 18, y - 66], [x + 18, y]], shade(col, 0.06), { key: key + x });

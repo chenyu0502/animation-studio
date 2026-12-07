@@ -15,6 +15,7 @@
   const STY = { cozy, pixel, sketch, anim3d };
   await (await import('../js/engine/fluent.js')).loadFluent(); await sketch.ready(); await anim3d.ready();
   await (await import('../js/engine/kenney.js')).loadAnimalHeads();
+  await (await import('../js/engine/kenney.js')).loadPixelArt();
   const models = SAMPLES.map((s) => compile(normalizeScript(s.script).script));
   await Promise.all(models.map((m) => anim3d.ready(m.script.characters)));
   window.notes = SAMPLES.map((s) => normalizeScript(s.script).notes);

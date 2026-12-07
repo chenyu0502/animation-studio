@@ -215,14 +215,27 @@ export function compile(script) {
         sfx.push({ t, kind: 'step', soft: a.do === 'sneak', pan: clamp((x - 960) / 1400, -0.6, 0.6) });
       }
     }
+    // 家裡客廳：從畫面外走進來是開門聲，走出畫面是關門聲
+    if (script.scene === 'room' && move && ch.kind === 'person') {
+      const off = (x) => x < 0 || x > W;
+      if (off(here.x) && !off(x1)) sfx.push({ t: t0, kind: 'door-open', pan: here.x < 0 ? -0.6 : 0.6 });
+      if (!off(here.x) && off(x1)) sfx.push({ t: t1, kind: 'door-close', pan: x1 < 0 ? -0.6 : 0.6 });
+    }
+    // 衣服摩擦、椅子吱嘎（人才有）：坐下（客廳是椅子吱嘎聲）、躺下睡覺、擁抱、舉起東西
+    if (ch.kind === 'person') {
+      if (a.do === 'sit') sfx.push({ t: t0 + 0.3, kind: script.scene === 'room' ? 'creak' : 'cloth' });
+      if (a.do === 'sleep' || a.do === 'hug' || a.do === 'lift') sfx.push({ t: t0 + 0.15, kind: 'cloth' });
+    }
     // 道具
     if (a.prop && propById[a.prop]) {
       const pid = a.prop;
-      if (a.do === 'pickup') { propEvents[pid].push({ t: t0 + a.dur * 0.5, type: 'hold', who: a.who }); sfx.push({ t: t0 + a.dur * 0.5, kind: 'pickup' }); }
+      // 拿書、給書是翻書聲，其他道具是「叮」一聲
+      const handSfx = propById[pid].kind === 'book' ? 'book' : 'pickup';
+      if (a.do === 'pickup') { propEvents[pid].push({ t: t0 + a.dur * 0.5, type: 'hold', who: a.who }); sfx.push({ t: t0 + a.dur * 0.5, kind: handSfx }); }
       if (a.do === 'give' && a.target) {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         propEvents[pid].push({ t: t0 + a.dur * 0.55, type: 'hold', who: a.target });
-        sfx.push({ t: t0 + a.dur * 0.55, kind: 'pickup' });
+        sfx.push({ t: t0 + a.dur * 0.55, kind: handSfx });
       }
       if (a.do === 'eat') {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });

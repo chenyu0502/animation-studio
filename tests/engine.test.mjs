@@ -758,6 +758,33 @@ test('環境音：依場景、時間、天氣挑錄音，ambience: none 不放',
     for (const time of ['day', 'sunset', 'night']) for (const n of names({ scene, time })) assert.ok(AMBIENCE.includes(n), `${scene}/${time}: ${n}`);
 });
 
+test('RPG 音效：客廳進出開關門、坐下、拿書；錄音檔都在', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const [n, k] of [['book', 3], ['cloth', 4], ['creak', 3], ['door-open', 2], ['door-close', 2]])
+    for (let i = 0; i < k; i++) assert.ok(existsSync(new URL(`../vendor/kenney/sfx/${n}-${i}.mp3`, import.meta.url)), `${n}-${i}`);
+  const mk = (scene) => {
+    const s = normalizeScript({ title: 'x', scene, characters: [{ id: 'a', name: '小明', x: -10 }, { id: 'b', name: '小美' }], props: [{ id: 'bk', kind: 'book', x: 50 }],
+      actions: [{ t: 0, who: 'a', do: 'walk', to: 40 }, { t: 0, who: 'b', do: 'sit', dur: 2 }, { t: 2, who: 'a', do: 'pickup', prop: 'bk' }, { t: 3, who: 'a', do: 'walk', to: 120 }] }).script;
+    s.characters[0].x = -10;
+    return compile(s).sfx.map((e) => e.kind).filter((k) => k !== 'step');
+  };
+  assert.deepEqual(mk('room'), ['door-open', 'creak', 'book', 'door-close']);
+  assert.deepEqual(mk('park'), ['cloth', 'book']);
+});
+
+test('像素風：背景零件與表情泡泡的對應都有圖檔', async () => {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../js/engine/kenney.js', import.meta.url), 'utf8');
+  const bg = JSON.parse(src.match(/const PIXEL_BG = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
+  for (const n of bg) assert.ok(existsSync(new URL(`../vendor/kenney/pixel/${n}.png`, import.meta.url)), n);
+  const { PIXEL_EMOTE } = await import('../js/engine/kenney.js');
+  const { EMOTE_FX } = await import('../js/engine/emote.js');
+  for (const [kind, n] of Object.entries(PIXEL_EMOTE)) {
+    assert.ok(EMOTE_FX[kind] || ['zzz', 'sweat'].includes(kind), kind);
+    assert.ok(existsSync(new URL(`../vendor/kenney/emotes/${n}.png`, import.meta.url)), n);
+  }
+});
+
 test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {
   for (const d of ['shrug', '攤手', '聳肩', 'shrugs']) {
     const s = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '哥哥' }], actions: [{ t: 1, who: 'a', do: d, dur: 1.5 }] }).script;

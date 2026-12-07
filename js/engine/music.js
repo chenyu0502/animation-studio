@@ -164,7 +164,8 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
 
   // ---- 音效 ----
   // 有錄音的用錄音（Kenney），音量依種類調整；腳步聲很輕，只是讓走路有質感
-  const LEVEL = { step: 0.3, hit: 0.75, thud: 0.7, pop: 0.45, pickup: 0.5, chime: 0.4, question: 0.4, sparkle: 0.35, hearts: 0.4, confetti: 0.45 };
+  const LEVEL = { step: 0.3, hit: 0.75, thud: 0.7, pop: 0.45, pickup: 0.5, chime: 0.4, question: 0.4, sparkle: 0.35, hearts: 0.4, confetti: 0.45,
+    book: 0.5, cloth: 0.35, creak: 0.4, 'door-open': 0.55, 'door-close': 0.55 };
   const surface = STEP_SURFACE[s.scene] ?? 'grass';
   const play = (clip, t, vol, pan = 0) => {
     if (t >= dur) return;

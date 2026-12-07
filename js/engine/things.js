@@ -204,7 +204,15 @@ export function drawEffect(pt, e, at, u, t) {
   const R = RNG('fx', e.kind, e.t);
   const k = 'fx' + e.kind + e.t;
   // 動態表情（問號、驚嘆號、愛心、燈泡、音符…）：Noto 的 Lottie 動畫；愛心另外保留飄上去的小愛心
-  if (EMOTE_FX[e.kind]) { drawEmote(pt.ctx, e.kind, at, u, t - e.t); if (e.kind !== 'hearts') return; }
+  // 像素風：頭上的表情改成 Kenney 的像素泡泡（放大倍數取整數，一開始跳出來、最後縮小消失）
+  const bubble = pt.style?.emoteArt?.(e.kind);
+  if (bubble) {
+    const n = u < 0.06 || u > 0.94 ? 1 : 2, s = bubble.height * 5 * n; // 5：像素風一個小畫布像素的世界座標寬
+    const c = pt.ctx; c.save(); c.imageSmoothingEnabled = false;
+    c.drawImage(bubble, at.x + 70 - s / 2, at.y - 150 - s / 2 + Math.round(Math.sin((t - e.t) * 3)) * 5, s, s);
+    c.restore();
+    if (e.kind !== 'hearts') return;
+  } else if (EMOTE_FX[e.kind]) { drawEmote(pt.ctx, e.kind, at, u, t - e.t); if (e.kind !== 'hearts') return; }
   if (particleEffect(pt, e, at, u, t, R)) return;
   switch (e.kind) {
     case 'impact': {

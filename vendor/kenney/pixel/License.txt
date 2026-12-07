@@ -1,0 +1,5 @@
+像素風背景零件：Kenney「Platformer Art Deluxe (Pixel Redux)」（CC0 1.0，www.kenney.nl）
+https://opengameart.org/content/platformer-art-pixel-redux
+http://creativecommons.org/publicdomain/zero/1.0/
+
+從 spritesheet（21×21 格、間距 2）切出，部分由多格拼成（松樹、雪松、柵欄、小屋），背景色改成透明。

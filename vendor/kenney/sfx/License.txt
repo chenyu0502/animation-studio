@@ -24,3 +24,5 @@
 ------------------------------
 Also includes sounds from Kenney "Interface Sounds" (CC0, www.kenney.nl).
 Converted to mono 44.1 kHz MP3; footsteps trimmed to the first step.
+Also includes sounds from Kenney "RPG Audio" (CC0, www.kenney.nl, https://opengameart.org/content/50-rpg-sound-effects):
+book (bookFlip), cloth, creak, door-open, door-close. Silence trimmed, peak normalized to -3 dB.

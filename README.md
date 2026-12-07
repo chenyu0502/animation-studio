@@ -49,6 +49,7 @@ canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 - **對話框**（`painter.js` 的 `placeBubble`）：避開正在顯示的字幕與其他對話框；特寫時頭頂上放不下就放到頭的旁邊。
 - **動畫原理**：轉身時身體先壓扁再翻面（`compile.js` 的 `TURN`）；起步前往後一縮（預備動作）、停步後往前晃一下（慣性）；跳躍與驚嚇有擠壓伸展（姿勢的 `sq`，`rig.js` 以腳底為基準縮放）。
 - **配音**（`engine/voice.js`）：劇本寫好後，整部動畫的台詞一次送到 Claude Flow 的 `/api/animate/voice`（`ClaudeFlowAnimate.speak`），回傳每句的語音。語音比說話動作長時拉長說話時間，之後的動作、字幕、鏡頭一起往後移（`retimeForVoices`）；配樂混入語音並在說話時壓低音樂（`music.js`），匯出的 MP4 也有語音。角色的 `voice`（boy、girl、man、woman、old-man、old-woman、cat、dog）劇本沒寫時依外型推測（`script.js` 的 `guessVoice`）。AI 配音失敗或額度用完時，預覽改用瀏覽器內建語音念台詞（MP4 沒有）。
+- **像素風素材**（`engine/kenney.js` 的 `loadPixelArt`，只有像素風用）：背景的松樹、雪松、草叢、白雲、柵欄、小屋、仙人掌、石頭、小草、路牌、蘑菇、棒棒糖、拐杖糖改貼 Kenney「Platformer Art Deluxe (Pixel Redux)」的像素圖（`vendor/kenney/pixel/`，24 張，部分由多格拼成，CC0），放大倍數取整數，超過 3 倍（巨型蘑菇、陰天的大雲）會變成粗糙色塊，照原本程式畫；問號、驚嘆號、愛心、燈泡、睡覺、汗滴等 16 種頭上的表情改用 Kenney「Emotes Pack」的像素泡泡（`vendor/kenney/emotes/`，CC0），其他表情與天空特效照樣用 Noto 動畫。
 - **動態表情**（`engine/emote.js`）：問號、驚嘆號、愛心與 19 種新特效改用 Google「Noto Emoji Animation」的 Lottie 動畫（`vendor/noto-anim/`，22 個 JSON 共約 1.6 MB），用 lottie-web 5.12.2 的 light canvas 播放器（`vendor/lottie/`，MIT，約 200 KB）畫進 320×320 的小畫布再貼到畫面。表情出現在角色頭的右上方，彈出、結尾縮小淡出；煙火、彩虹、閃電畫在角色上方的天空。每一格直接跳到特效開始後經過的那一格，畫面固定；愛心另外保留飄上去的小愛心。劇本用到的表情才下載，載完之前先畫成文字表情符號，匯出影片前會等全部載完。煙火原檔有黑色夜空底，已刪掉該圖層。
 - **電影感特效**（`postfx.js`）：用 PixiJS（WebGL）把每一格再加上 pixi-filters 的濾鏡：調色（雨天降低飽和度）、晴天黃昏的太陽光束、像素風的 CRT 掃描線、丟中或跌倒時 0.25 秒的放射狀模糊。兩個函式庫約 1.1 MB，動畫畫出來之後才在背景載入；不支援 WebGL 或載入失敗時不加特效。畫風卡片上可以關掉，預覽、PNG、MP4 都跟著開關。沒有用光暈（bloom）：卡通畫面裡膚色、白雲、白雪和太陽一樣亮，會過曝。
 - **固定種子**：所有隨機都來自 `RNG(...)`，同一份劇本每次畫出來都一樣。
@@ -68,7 +69,7 @@ node --test tests/engine.test.mjs
 node tools/stills.mjs 0 cozy,pixel,sketch 1,3,6 stills.jpg   # 拍範例的單格拼成一張圖（需要全域 Playwright 與 ffmpeg）
 ```
 
-音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」與「Interface Sounds」，CC0，轉成單聲道 MP3 共約 180 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。
+音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」、「Interface Sounds」與「RPG Audio」，CC0，轉成單聲道 MP3 共約 260 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。RPG Audio 的部分：拿書、給書是翻書聲；人坐下有衣服摩擦聲（家裡客廳是椅子吱嘎聲），躺下睡覺、擁抱、舉起東西也有衣服摩擦聲；家裡客廳從畫面外走進來是開門聲、走出畫面是關門聲。
 
 片頭片尾：`vendor/kenney/jingles/`（Kenney「Music Jingles」挑 33 段，CC0，單聲道 64 kbps MP3 共約 320 KB，`vendor/kenney/jingles/License.txt`）。開場播一段上行的短旋律，結尾在淡出前播一段收尾旋律，播的時候背景音樂壓低。樂器依情緒挑：開心用鋼鼓、調皮與難過用撥弦、平靜用薩克斯風、史詩與緊張用管弦樂重擊；像素風一律用 8-bit。難過的片子收尾用下行旋律。分類依每段的音高走向（前段與後段的主要音高）。同一份劇本固定同一組（`sfx.js` 的 `pickJingles`），4 秒以下的片子不加。
 

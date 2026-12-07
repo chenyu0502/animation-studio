@@ -1,6 +1,7 @@
 // 像素風：整個畫面先畫在 384×216 的小畫布上，色彩減到少數色階，再用最近鄰放大 5 倍，加上掃描線。
 import { W, H, mix, shade } from '../engine/core.js';
 import { tracePath } from '../engine/painter.js';
+import { pixelBg, pixelEmote } from '../engine/kenney.js';
 
 const LW = 384, LH = 216, K = LW / W;
 const PIXEL_FONT = '"Press Start 2P","Cubic 11","Zpix","Microsoft JhengHei",monospace';
@@ -29,6 +30,10 @@ export default {
   ink: '#1e1a2a',
   onTwos: true,
   hiResText: true,
+  /** 樹、雲、仙人掌、蘑菇、糖果、柵欄、小屋改用 Kenney 的像素圖（scene.js 的 stamp）；沒有的照樣程式畫 */
+  bgArt: (name, tint, tone) => pixelBg(name, tone),
+  /** 問號、驚嘆號、愛心、睡覺等頭上的表情改用 Kenney 的像素泡泡（things.js 的 drawEffect） */
+  emoteArt: (kind) => pixelEmote(kind),
 
   begin(ctx) {
     const { c, g } = lowres();
