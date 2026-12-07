@@ -343,6 +343,10 @@ function prop3d(key, p, mult) {
     inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
     const g = new THREE.Group(); g.add(inner);
     g.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 幾何是模型共用的，換場景時不要釋放
+    if (P.glow) { // 營火：火焰自己發光，再照亮周圍
+      src.traverse((m) => { for (const t of [m.material].flat()) if (t?.name === P.glow && t.emissive) { t.emissive.copy(t.color); t.emissiveIntensity = 1.6; } });
+      const l = new THREE.PointLight('#ffa040', 8, 7, 1.5); l.position.set(0, 0.6, 0.3); g.add(l);
+    }
     return g;
   });
   o.scale.setScalar(P.hM ?? (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));

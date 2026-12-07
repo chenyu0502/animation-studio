@@ -70,3 +70,10 @@ https://creativecommons.org/publicdomain/zero/1.0/
    - Modular Streets Pack（streets/streetlight_single、streetlight_double、sign_noparking）：
      https://quaternius.com/packs/modularstreets.html
 
+
+8. 第三批：小道具（items/，都是 CC0 1.0，來源同上，轉檔方式同第 7 節；蛋糕、餅乾的 FBX 沒有顏色，改從 .blend 用 Blender 匯出）
+   - Junk Food Pack（items/cake、cookie）：https://quaternius.com/packs/junkfood.html
+   - Ultimate RPG Items Pack（items/bone、book、heart、crown、key、gem、trophy、backpack，原名 Bone、Book1_Closed、Heart、
+     Crown2、Key1、Crystal1、Chalice、Backpack）：https://quaternius.com/packs/ultimaterpgitems.html
+   - Ultimate Platformer Pack（items/star、mushroom，原名 Star、Mushroom）：https://quaternius.com/packs/ultimateplatformer.html
+   - Survival Pack（items/phone、campfire，原名 Phone、Bonfire_Fire）：https://quaternius.com/packs/survival.html

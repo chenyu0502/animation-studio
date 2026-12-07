@@ -38,6 +38,11 @@ export const PROPS3D = {
   // 植物、石頭（Ultimate Nature Pack，nature/）：放在角色後面
   cactus: { m: 'nature/cactus_1', hM: 1.4, z: -1.0 }, palmtree: { m: 'nature/palmtree_1', hM: 4, z: -2.2 }, tree: { m: 'nature/commontree_1', hM: 3.8, z: -2.2 },
   pinetree: { m: 'nature/pinetree_1', hM: 4.2, z: -2.2 }, rock: { m: 'nature/rock_1', hM: 0.8, z: -0.8 },
+  // 其他小道具（Quaternius 的 Junk Food、Ultimate RPG Items、Ultimate Platformer、Survival 各包，items/）；營火放在地上
+  cake: { m: 'items/cake' }, cookie: { m: 'items/cookie', tilt: 0.8, k: 0.9 }, bone: { m: 'items/bone', yaw: 0.3 }, book: { m: 'items/book', yaw: -0.5 },
+  star: { m: 'items/star' }, heart: { m: 'items/heart' }, crown: { m: 'items/crown', tilt: 0.3 }, key: { m: 'items/key', tilt: 1.3, k: 1.1 },
+  gem: { m: 'items/gem', yaw: 0.4 }, trophy: { m: 'items/trophy' }, backpack: { m: 'items/backpack', yaw: 0.3 }, phone: { m: 'items/phone', yaw: 0.3 },
+  campfire: { m: 'items/campfire', hM: 0.9, z: -0.6, glow: 'Fire' },
 };
 /** 劇本用到、有 3D 模型的道具檔案（匯出前先載入） */
 export const props3dFiles = (props = []) => [...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))];
