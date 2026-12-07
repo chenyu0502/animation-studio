@@ -1,6 +1,6 @@
 // 把劇本整理成「任何時間點都查得到狀態」的時間軸：角色位置與動作、道具在誰手上或飛在空中、
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
-import { ACTIONS, sizeK } from './script.js';
+import { ACTIONS, DRIVE_SEC, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
 import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -316,6 +316,17 @@ export function compile(script) {
   }
   for (const id of Object.keys(propEvents)) propEvents[id].sort((a, b) => a.t - b.t);
   const effects = [...script.effects.map((e) => ({ ...e })), ...autoFx].sort((a, b) => a.t - b.t);
+  // 交通工具：開動時有引擎聲（聲道跟著車的方向從一邊到另一邊），救護車鳴笛；汽車、公車停好時按兩聲喇叭，電車噹噹
+  for (const p of script.props) {
+    if (!p.drive) continue;
+    const dir = p.drive.from === 'right' ? -1 : 1, honk = p.kind === 'tram' ? 'bell' : p.kind === 'ambulance' ? null : 'horn';
+    if (p.drive.arrive !== null) {
+      const t0 = Math.max(0, p.drive.arrive - DRIVE_SEC);
+      sfx.push({ t: t0, kind: p.kind === 'ambulance' ? 'siren' : 'engine', dur: p.drive.arrive - t0, pan: -0.7 * dir, pan2: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), big: p.kind !== 'car' && p.kind !== 'taxi' });
+      if (honk) sfx.push({ t: p.drive.arrive + 0.1, kind: honk, big: p.kind !== 'car' && p.kind !== 'taxi' });
+    }
+    if (p.drive.leave !== null) sfx.push({ t: p.drive.leave, kind: p.kind === 'ambulance' ? 'siren' : 'engine', dur: DRIVE_SEC, pan: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), pan2: 0.7 * dir, big: p.kind !== 'car' && p.kind !== 'taxi', leaving: true });
+  }
   for (const e of script.effects) if (e.kind === 'impact') sfx.push({ t: e.t, kind: 'hit' });
   // 特效的音效：問號、閃亮、愛心、彩帶；劇本自己寫的驚嘆號也「啵」一聲（驚訝動作自動加的已經有了）
   const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti' };
@@ -458,6 +469,25 @@ function eatProgress(model, pid, who, t) {
   return a ? seg(t, a.t, a.t + a.dur) : 0;
 }
 
+/**
+ * 交通工具開進場、開走（props 的 drive）：在 t 時的位置、車頭朝向、是否在開。
+ * 進場：arrive 前 DRIVE_SEC 秒從畫面外開進來，減速停在 x；離場：leave 起加速開出畫面（往原本的方向繼續開）。
+ * 車很長，畫面外的位置要比角色更外面，整台車才看不到。
+ */
+export function driveAt(p, t) {
+  const d = p.drive, stop = stageX(p.x), dir = d.from === 'right' ? -1 : 1;
+  const OFF = 1100, start = dir > 0 ? -OFF : W + OFF, end = dir > 0 ? W + OFF : -OFF;
+  if (d.arrive !== null && t < d.arrive) {
+    const u = clamp((t - (d.arrive - DRIVE_SEC)) / DRIVE_SEC);
+    return { x: lerp(start, stop, EZ.o(u)), facing: dir, moving: u > 0 && u < 1, speed: u > 0 ? 3 * (1 - u) ** 2 : 0 };
+  }
+  if (d.leave !== null && t >= d.leave) {
+    const u = clamp((t - d.leave) / DRIVE_SEC);
+    return { x: lerp(stop, end, EZ.i(u)), facing: dir, moving: u < 1, speed: u < 1 ? 3 * u * u : 0 };
+  }
+  return { x: stop, facing: dir, moving: false, speed: 0 };
+}
+
 /** 落在地上的道具（沒人拿、沒在飛、沒消失） */
 export function groundProps(model, t) {
   const out = [];
@@ -478,6 +508,12 @@ export function groundProps(model, t) {
       out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing, pusher: holder });
     } else if (state === 'ground') {
       const hat = p.kind === 'snowman' ? !(model.hatOff?.[p.id] <= t) : undefined;
+      if (p.drive) {
+        // 開動中車身上下輕輕顛簸（越快越明顯）
+        const m = driveAt(p, t);
+        out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
+        continue;
+      }
       out.push({ ...p, wx: x, ground: true, scale, hat });
     }
   }

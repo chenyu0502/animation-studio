@@ -1,7 +1,7 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
 import { critterLift } from './critters.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
-import { sizeK } from './script.js';
+import { NOSE, sizeK } from './script.js';
 import { charState, flying, groundProps } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
@@ -9,6 +9,7 @@ import { drawEffect, drawProp, fxDuration } from './things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
 
 const ZOOM = { wide: 1, medium: 1.45, close: 2.15 };
+/** 交通工具的圖原本車頭朝哪邊（1 右、-1 左）：開動時依行進方向翻轉 */
 
 /**
  * 鏡頭：位置（世界座標中心）與縮放。
@@ -107,7 +108,7 @@ export function renderFrame(ctx, model, style, tReal) {
   }
   setM(camMatrix(cam, 1));
   // 地上的道具
-  for (const p of groundProps(model, t)) drawProp(pt, p, p.wx, GROUND - 6, worldSized(p) ? CHAR_SCALE : 1, 1);
+  for (const p of groundProps(model, t)) drawProp(pt, p, p.wx, GROUND - 6 - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
   // 角色（影子先畫）
   const anchors = {};
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));

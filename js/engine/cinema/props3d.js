@@ -13,7 +13,7 @@ export const PROPS3D = {
   soup: { m: 'food/cookingpot_soup', tilt: 0.3 }, orange: { m: 'food/orange' }, tomato: { m: 'food/tomato' }, eggplant: { m: 'food/eggplant', yaw: 0.3 },
   broccoli: { m: 'food/broccoli' }, pepper: { m: 'food/pepper_green' }, lettuce: { m: 'food/lettuce_whole' }, avocado: { m: 'food/avocado' }, coconut: { m: 'food/coconut' },
   // 交通工具與號誌（Public Transport Pack，transport/）：側面朝鏡頭
-  bus: { m: 'transport/bus', hM: 2.3, z: -2.2 }, schoolbus: { m: 'transport/schoolbus', hM: 2.3, z: -2.2 },
+  bus: { m: 'transport/bus', hM: 2.3, z: -2.2, nose: -1 }, schoolbus: { m: 'transport/schoolbus', hM: 2.3, z: -2.2, nose: -1 },
   taxi: { m: 'transport/taxi', hM: 1.25, yaw: Math.PI / 2, z: -1.6 }, ambulance: { m: 'transport/ambulance', hM: 2.0, yaw: Math.PI / 2, z: -2.0 },
   tram: { m: 'transport/train', hM: 2.5, yaw: Math.PI / 2, z: -2.6 }, bicycle: { m: 'transport/squareframebicycle', hM: 0.95, yaw: Math.PI / 2, z: -0.9 },
   trafficlight: { m: 'transport/trafficlight', hM: 2.6, z: -1.2 }, stopsign: { m: 'transport/trafficsign1', hM: 2.1, yaw: Math.PI / 2, z: -1.2 },

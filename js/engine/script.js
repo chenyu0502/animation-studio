@@ -110,6 +110,11 @@ export const EFFECTS = {
   mindblown: '腦袋爆炸', party: '派對', clap: '拍手', strong: '加油', angry: '氣炸', ghost: '鬼', hundred: '一百分', fireworks: '煙火', rainbow: '彩虹', lightning: '閃電',
 };
 
+/** 會開的交通工具（props 可以寫 arrive、leave、from）與開進場、開走各花幾秒 */
+export const DRIVES = new Set(['car', 'bus', 'taxi', 'ambulance', 'schoolbus', 'tram']);
+export const DRIVE_SEC = 2.2;
+/** 交通工具圖片原本車頭朝向（-1 朝左）：開動時依行進方向翻轉 */
+export const NOSE = { car: -1, bus: -1, taxi: -1, ambulance: -1, schoolbus: -1, tram: -1 };
 export const SHOTS = { wide: '全景', medium: '中景', close: '特寫' };
 
 export const NAMED_COLORS = {
@@ -264,7 +269,15 @@ export function normalizeScript(raw) {
   (Array.isArray(r.props) ? r.props : []).slice(0, LIMITS.maxProps).forEach((p, i) => {
     const kind = propOf(p?.kind) ?? propOf(p?.id);
     if (!kind) { notes.push(`沒有「${str(p?.kind)}」這個道具，省略`); return; }
-    props.push({ id: str(p?.id, 20) || `p${i + 1}`, kind, x: Math.min(95, Math.max(5, num(p?.x, 50))), holder: isBigProp(kind) ? null : charRef(p?.holder), color: colorOf(p?.color, null) });
+    const prop = { id: str(p?.id, 20) || `p${i + 1}`, kind, x: Math.min(95, Math.max(5, num(p?.x, 50))), holder: isBigProp(kind) ? null : charRef(p?.holder), color: colorOf(p?.color, null) };
+    // 交通工具開進場、開走：arrive 幾秒時停到 x（前 DRIVE_SEC 秒從畫面外開進來），leave 幾秒時開走；from 從哪一邊來
+    if (DRIVES.has(kind)) {
+      const t = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(duration, Math.max(0, Number(v))));
+      let arrive = t(p?.arrive), leave = t(p?.leave);
+      if (arrive !== null && leave !== null && leave < arrive + 0.5) leave = Math.min(duration, arrive + 0.5);
+      if (arrive !== null || leave !== null) prop.drive = { arrive: arrive === null ? null : Math.max(DRIVE_SEC * 0.5, arrive), leave, from: /right|右/i.test(str(p?.from)) ? 'right' : 'left' };
+    }
+    props.push(prop);
   });
   const propIds = new Set(props.map((p) => p.id));
   /** 滾雪球、舉起時寫明 id 的道具 → 做這個動作的角色 */

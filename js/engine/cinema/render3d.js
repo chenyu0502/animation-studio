@@ -3,7 +3,7 @@
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg } from '../core.js';
-import { SIZES, sizeK } from '../script.js';
+import { NOSE, SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration } from '../things.js';
@@ -489,9 +489,15 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       continue;
     }
     const o3 = prop3d('ground:' + p.id, p, 1);
-    if (o3) { const Z = PROPS3D[p.kind].z ?? -0.15; o3.position.set(X, stage.world.heightAt(X, Z), Z); continue; }
-    const sp = propSprite('ground:' + p.id, p, style, env, 1);
-    sp.position.set(X, stage.world.heightAt(X, -0.15) + 6 / U, -0.15);
+    if (o3) {
+      const P = PROPS3D[p.kind], Z = P.z ?? -0.15;
+      o3.position.set(X, stage.world.heightAt(X, Z) + (p.bob ?? 0) / U, Z);
+      // 開進場／離場的車：車頭朝行進方向（模型原本車頭方向記在 nose，預設朝右）
+      if (p.facing && p.facing * (P.nose ?? 1) < 0) o3.rotation.y = Math.PI;
+      continue;
+    }
+    const sp = propSprite('ground:' + p.id, p, style, env, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
+    sp.position.set(X, stage.world.heightAt(X, -0.15) + (6 + (p.bob ?? 0)) / U, -0.15);
     sp.center.set(0.5, 0.5);
     sp.scale.setScalar(PROP / U);
   }

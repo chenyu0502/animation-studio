@@ -188,6 +188,31 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
       case 'pop': tone(t, 500, 0.08, { type: 'sine', vol: 0.35, slideTo: 1100, rel: 0.04, bus }); break;
       case 'chime': [0, 4, 7, 12].forEach((n, i) => tone(t + i * 0.07, hz(M.root + 24 + n), 0.25, { type: 'sine', vol: 0.12, rel: 0.3, bus })); break;
       case 'caption': tone(t, hz(M.root + 24), 0.3, { type: 'sine', vol: 0.1, rel: 0.4, bus }); tone(t + 0.05, hz(M.root + 31), 0.3, { type: 'sine', vol: 0.08, rel: 0.4, bus }); break;
+      case 'engine': case 'siren': {
+        // 引擎：低沉的鋸齒波加濾過的噪音，進場時漸弱（減速停下）、離場時漸強再遠去；聲道從一邊移到另一邊
+        const d = Math.min(e.dur ?? 2, dur - t), f0 = e.big ? 42 : 58;
+        if (d <= 0.05) break;
+        const g = ac.createGain(), p = ac.createStereoPanner(), lp = ac.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 520;
+        p.pan.setValueAtTime(e.pan ?? 0, t); p.pan.linearRampToValueAtTime(e.pan2 ?? 0, t + d);
+        const peak = e.big ? 0.34 : 0.26;
+        g.gain.setValueAtTime(0.0001, t);
+        if (e.leaving) { g.gain.linearRampToValueAtTime(peak, t + d * 0.35); g.gain.linearRampToValueAtTime(0.0001, t + d); }
+        else { g.gain.linearRampToValueAtTime(peak, t + d * 0.25); g.gain.setValueAtTime(peak, t + d * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + d + 0.15); }
+        lp.connect(g); g.connect(p); p.connect(bus);
+        const o = ac.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f0 * (e.leaving ? 0.8 : 1.5), t); o.frequency.linearRampToValueAtTime(f0 * (e.leaving ? 1.6 : 0.75), t + d);
+        o.connect(lp); o.start(t); o.stop(t + d + 0.2);
+        const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; const ng = ac.createGain(); ng.gain.value = 0.35; n.connect(ng); ng.connect(lp); n.start(t); n.stop(t + d + 0.2);
+        if (e.kind === 'siren') for (let k = 0; t + k * 0.45 < t + d; k++) tone(t + k * 0.45, k % 2 ? 660 : 880, 0.42, { type: 'triangle', vol: 0.12, rel: 0.03, bus });
+        break;
+      }
+      case 'horn': // 兩聲喇叭：兩個音一起響的方波，公車比較低
+        for (const k of [0, 0.22]) { const b = e.big ? 233 : 349; tone(t + k, b, 0.16, { type: 'square', vol: 0.09, rel: 0.03, bus }); tone(t + k, b * 1.26, 0.16, { type: 'square', vol: 0.07, rel: 0.03, bus }); }
+        break;
+      case 'bell': // 電車的噹噹
+        for (const k of [0, 0.3]) { tone(t + k, 1568, 0.5, { type: 'sine', vol: 0.12, rel: 0.4, bus }); tone(t + k, 2349, 0.4, { type: 'sine', vol: 0.05, rel: 0.3, bus }); }
+        break;
       case 'munch': for (let i = 0; i < 4; i++) hiss(t + i * 0.22, 0.07, { vol: 0.25, type: 'bandpass', f: 1200, bus }); break;
       case 'blip': {
         const n = Math.max(2, Math.floor((e.dur ?? 1) / 0.12 * 0.6));

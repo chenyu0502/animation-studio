@@ -813,3 +813,26 @@ test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {
     assert.equal(s.actions[0].do, 'shrug', d);
   }
 });
+
+test('交通工具：arrive／leave／from 讓車開進場、停下、再開走，並有引擎聲', async () => {
+  const { driveAt } = await import('../js/engine/compile.js');
+  const { script } = normalizeScript({ title: 'x', duration: 9, characters: [{ id: 'a', name: '小明' }], actions: [],
+    props: [{ id: 'b', kind: 'bus', x: 60, arrive: 3, leave: 6 }, { id: 'c', kind: 'ambulance', x: 40, arrive: 2.5, from: '右邊' }, { id: 'd', kind: 'car', x: 20 }] });
+  const bus = script.props.find((p) => p.id === 'b'), amb = script.props.find((p) => p.id === 'c');
+  assert.deepEqual(bus.drive, { arrive: 3, leave: 6, from: 'left' });
+  assert.equal(amb.drive.from, 'right');
+  assert.equal(script.props.find((p) => p.id === 'd').drive, undefined, '沒寫 arrive／leave 的車照舊停著');
+  const m = compile(script);
+  const at = (id, t) => groundProps(m, t).find((p) => p.id === id);
+  assert.ok(at('b', 0.2).wx < -500, '進場前在畫面左邊外面');
+  assert.ok(at('b', 2).wx < at('b', 2.6).wx, '往右開');
+  assert.equal(at('b', 4).wx, at('b', 5).wx, '停著');
+  assert.equal(at('b', 4).bob, 0);
+  assert.ok(at('b', 8.9).wx > 2400, '開出畫面右邊');
+  assert.equal(at('b', 2).facing, 1); assert.equal(at('c', 2).facing, -1);
+  assert.ok(at('c', 0.2).wx > 2000, '救護車從右邊進來');
+  assert.equal(at('d', 1).facing, undefined);
+  assert.equal(driveAt(bus, 3).moving, false);
+  const kinds = m.sfx.map((e) => e.kind);
+  assert.ok(kinds.includes('engine') && kinds.includes('siren') && kinds.includes('horn'));
+});
