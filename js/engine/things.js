@@ -231,7 +231,7 @@ export function heartPts(x, y, r) {
   return P;
 }
 
-const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.8, confetti: 2.4, question: 1.6, exclaim: 1.2, zzz: 2.5, sweat: 1.2, smoke: 0.8, fireworks: 2.6, rainbow: 3, lightning: 1.4 };
+const FX_DUR = { impact: 0.45, sparkle: 1.2, hearts: 1.8, confetti: 2.4, question: 1.6, exclaim: 1.2, zzz: 2.5, sweat: 1.2, smoke: 0.8, flash: 0.4, fireworks: 2.6, rainbow: 3, lightning: 1.4 };
 export const fxDuration = (e) => e.dur ?? FX_DUR[e.kind] ?? (EMOTE_FX[e.kind] ? 2 : 1);
 
 /**
@@ -295,6 +295,22 @@ export function drawEffect(pt, e, at, u, t) {
     c.restore();
     if (e.kind !== 'hearts') return;
   } else if (EMOTE_FX[e.kind]) { drawEmote(pt.ctx, e.kind, at, u, t - e.t); if (e.kind !== 'hearts') return; }
+  if (e.kind === 'flash') {
+    // 相機閃光：相機的位置一團白光、四道光芒，很快消失
+    const c = pt.ctx, a = (1 - u) ** 2, r = 40 + EZ.o(u) * 120;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(at.x, at.y, 0, at.x, at.y, r * 2);
+    g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.35, `rgba(255,250,220,${a * 0.6})`); g.addColorStop(1, 'rgba(255,250,220,0)');
+    c.fillStyle = g; c.fillRect(at.x - r * 2, at.y - r * 2, r * 4, r * 4);
+    c.fillStyle = `rgba(255,255,255,${a})`;
+    for (let i = 0; i < 4; i++) {
+      const ang = i * Math.PI / 2 + Math.PI / 4, L = r * 2.2, w = 7;
+      c.beginPath(); c.moveTo(at.x + Math.cos(ang) * L, at.y + Math.sin(ang) * L); c.lineTo(at.x + Math.cos(ang + Math.PI / 2) * w, at.y + Math.sin(ang + Math.PI / 2) * w);
+      c.lineTo(at.x - Math.cos(ang) * L, at.y - Math.sin(ang) * L); c.lineTo(at.x - Math.cos(ang + Math.PI / 2) * w, at.y - Math.sin(ang + Math.PI / 2) * w); c.fill();
+    }
+    c.restore();
+    return;
+  }
   if (particleEffect(pt, e, at, u, t, R)) return;
   switch (e.kind) {
     case 'impact': {

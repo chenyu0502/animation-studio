@@ -184,6 +184,10 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
       case 'whoosh': hiss(t, 0.3, { vol: 0.35, type: 'bandpass', f: 600, f2: 3000, q: 2, bus }); break;
       case 'hit': hiss(t, 0.18, { vol: 0.6, type: 'lowpass', f: 2500, bus }); tone(t, 160, 0.15, { type: 'sine', vol: 0.6, slideTo: 50, rel: 0.05, bus }); break;
       case 'thud': tone(t, 110, 0.2, { type: 'sine', vol: 0.6, slideTo: 40, rel: 0.05, bus }); hiss(t, 0.1, { vol: 0.2, type: 'lowpass', f: 900, bus }); break;
+      case 'shutter': // 相機快門：兩下很短的喀嚓
+        hiss(t, 0.035, { vol: 0.5, type: 'highpass', f: 2500, bus }); tone(t, 1900, 0.02, { type: 'square', vol: 0.08, rel: 0.01, bus });
+        hiss(t + 0.07, 0.05, { vol: 0.4, type: 'bandpass', f: 3200, q: 1.5, bus });
+        break;
       case 'boing': tone(t, 220, 0.22, { type: 'sine', vol: 0.3, slideTo: 660, rel: 0.05, bus }); break;
       case 'pop': tone(t, 500, 0.08, { type: 'sine', vol: 0.35, slideTo: 1100, rel: 0.04, bus }); break;
       case 'chime': [0, 4, 7, 12].forEach((n, i) => tone(t + i * 0.07, hz(M.root + 24 + n), 0.25, { type: 'sine', vol: 0.12, rel: 0.3, bus })); break;

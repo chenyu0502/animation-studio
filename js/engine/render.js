@@ -142,6 +142,7 @@ export function renderFrame(ctx, model, style, tReal) {
     let at = { x: W / 2, y: GROUND - 260 };
     if (typeof e.at === 'string' && anchors[e.at]) at = { x: anchors[e.at].head[0], y: anchors[e.at].head[1] };
     else if (typeof e.at === 'number') at = { x: 170 + e.at * 15.8, y: GROUND - 200 * CHAR_SCALE };
+    if (e.kind === 'flash' && anchors[e.at]?.hand) at = { x: anchors[e.at].hand[0], y: anchors[e.at].hand[1] };
     if (e.kind === 'confetti') { c.setTransform(k, 0, 0, k, 0, 0); at = { x: W / 2, y: 0 }; }
     drawEffect(pt, e, at, (t - e.t) / d, t);
     setM(camMatrix(cam, 1));
@@ -149,6 +150,8 @@ export function renderFrame(ctx, model, style, tReal) {
   // 天氣與時間色調（螢幕座標）
   c.setTransform(k, 0, 0, k, 0, 0);
   weatherParticles(pt, s.weather, t, s.scene);
+  // 相機閃光：整個畫面亮一下
+  for (const e of model.effects) if (e.kind === 'flash' && t >= e.t && t < e.t + 0.25) { c.save(); c.fillStyle = `rgba(255,255,255,${0.45 * (1 - (t - e.t) / 0.25)})`; c.fillRect(0, 0, W, H); c.restore(); }
   if (sky.tint) { c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = sky.tint[1]; c.fillStyle = sky.tint[0]; c.fillRect(0, 0, W, H); c.restore(); }
   // 對話框與字幕：低解析度的畫風（像素）在放大後才畫，文字才看得清楚
   const texts = (g) => {

@@ -264,6 +264,48 @@ export function compile(script) {
         if (Math.abs(g.x - ox) > 4) facing = g.x > ox ? 1 : -1;
       }
     }
+    // 拍照：被拍的人（沒在做別的事的）走過來聚在一起，拍照的人走到隊伍另一端、面向大家；
+    // 走路的時間從這段的前半扣，後面留至少 1.1 秒舉相機、按快門
+    if (a.do === 'photo') {
+      const busy = (id) => script.actions.some((b) => b !== a && b.who === id && b.t < t1 - 0.05 && b.t + b.dur > a.t + 0.05);
+      const subj = (a.targets ?? chars.map((c) => c.id)).filter((id) => id !== a.who && byId[id] && placeAt(id, t0).x > 0 && placeAt(id, t0).x < W)
+        .map((id) => ({ id, x: placeAt(id, t0).x, free: !busy(id) })).sort((p, q) => p.x - q.x);
+      if (subj.length) {
+        const gaps = subj.slice(1).map((o, i) => minGap(byId[subj[i].id], byId[o.id]) * 1.1);
+        const span = gaps.reduce((s, g) => s + g, 0), half = span / 2;
+        const fixed = subj.filter((o) => !o.free);
+        let cx = (fixed.length ? fixed : subj).reduce((s, o) => s + o.x, 0) / (fixed.length || subj.length);
+        // 拍照的人和隊伍保持一段距離（像拿相機退後幾步），站在原本靠近的那一邊；那邊放不下就換邊，兩邊都放不下就把隊伍往旁邊挪
+        let D = half + 330 * CHAR_SCALE, side = Math.sign(here.x - cx) || 1;
+        const fits = (sd) => cx + sd * D >= MIN_X && cx + sd * D <= MAX_X;
+        if (!fits(side)) side = fits(-side) ? -side : side;
+        if (!fits(side)) {
+          if (!fixed.length) cx = side > 0 ? Math.max(MIN_X + half, MAX_X - D) : Math.min(MAX_X - half, MIN_X + D);
+          D = Math.max(half + 150 * CHAR_SCALE, Math.min(D, side > 0 ? MAX_X - cx : cx - MIN_X));
+        }
+        const px = clamp(cx + side * D, MIN_X, MAX_X), lead = Math.max(0.45, a.dur - 1.1);
+        const walk = (id, from, to, tt) => {
+          const d = Math.abs(to - from);
+          if (d <= 6) return tt;
+          const w = clamp(d / 280, 0.45, lead), f = to > from ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+          segs[id].push({ t0: tt, t1: tt + w, act, x0: from, x1: to, move: true, facing: f, text: null, target: null, dist0: 0 });
+          if (byId[id].kind === 'person') for (let t = tt + 0.2; t < tt + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(from, to, (t - tt) / w) - 960) / 1400, -0.6, 0.6) });
+          return tt + w;
+        };
+        // 隊伍：依原本的左右順序排好、肩並肩；不能動的人留在原地
+        let sx = cx - half;
+        subj.forEach((o, i) => {
+          if (i) sx += gaps[i - 1];
+          if (!o.free) return;
+          const tx = clamp(sx, MIN_X, MAX_X), arrive = walk(o.id, o.x, tx, t0);
+          segs[o.id].push({ t0: arrive, t1, act: 'idle', x0: tx, x1: tx, move: false, facing: px > tx ? 1 : -1, text: null, target: null, dist0: 0 });
+        });
+        t0 = walk(a.who, here.x, px, t0);
+        x1 = here.x = px; facing = cx > px ? 1 : -1;
+        sfx.push({ t: t1 - 0.45, kind: 'shutter' });
+        autoFx.push({ t: t1 - 0.45, kind: 'flash', at: a.who, auto: true });
+      }
+    }
     const move = Math.abs(x1 - here.x) > 4;
     segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
@@ -399,6 +441,17 @@ export function compile(script) {
     autoFx.push({ t, kind: 'sparkle', at: (x - 170) / 15.8, auto: true });
     // 禮物拆開：包裝不見，只剩裡面的東西
     if (c?.kind === 'gift') propEvents[cid].push({ t, type: 'gone' });
+  }
+  // 相機：只在拍照時拿在手上（拿出來、拍完收起來）；劇本另外有用到這台相機就照劇本
+  for (const p of script.props) {
+    if (p.kind !== 'camera') continue;
+    const uses = script.actions.filter((a) => a.prop === p.id || a.targetProp === p.id);
+    if (!uses.length || uses.some((a) => a.do !== 'photo' || a.who !== uses[0].who) || (p.holder && p.holder !== uses[0].who)) continue;
+    propEvents[p.id].push({ t: -1, type: 'gone' });
+    uses.forEach((a, i) => {
+      propEvents[p.id].push({ t: a.t, type: 'hold', who: a.who });
+      if (!uses[i + 1] || uses[i + 1].t > a.t + a.dur + 0.6) propEvents[p.id].push({ t: a.t + a.dur + 0.15, type: 'gone' });
+    });
   }
   for (const [cid, t] of Object.entries(opened)) sfx.push({ t, kind: propById[cid].kind === 'chest' ? 'creak' : 'pickup' });
   for (const id of Object.keys(propEvents)) propEvents[id].sort((a, b) => a.t - b.t);

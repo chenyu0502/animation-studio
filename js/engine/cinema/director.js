@@ -29,13 +29,15 @@ export function planShots(model) {
   while (t < end - 0.6) {
     // 這段時間最重要的動作：說話、互動、移動優先
     const near = acts.filter((a) => a.t + a.dur > t + 0.2 && a.t < t + 2.2);
-    const score = (a) => (a.do === 'talk' ? 5 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
+    const score = (a) => (a.do === 'talk' ? 5 : a.do === 'photo' ? 4.6 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
     const main = near.sort((a, b) => score(b) - score(a))[0];
     let type = 'wide', on = null, other = null;
     if (main) {
       on = main.who;
       other = main.target ?? (typeof main.to === 'string' && chars.includes(main.to) ? main.to : null);
-      if (main.do === 'talk') {
+      // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
+      if (main.do === 'photo') { type = 'wide'; on = null; other = null; }
+      else if (main.do === 'talk') {
         const listener = other ?? nearest(model, main.who, main.t);
         type = listener && last !== 'ots' && R.f() < 0.6 ? 'ots' : last === 'close' ? 'medium' : 'close';
         other = listener;
@@ -43,7 +45,7 @@ export function planShots(model) {
       else if (MOVES.has(main.do)) type = 'track';
       else if (BIG.has(main.do)) type = R.f() < 0.6 ? 'low' : 'medium';
       else type = R.f() < 0.5 ? 'medium' : 'close';
-      if (type === last && on === lastOn && type !== 'track') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
+      if (type === last && on === lastOn && type !== 'track' && main.do !== 'photo') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
     }
     // 鏡頭長度：跟著主要動作，1.5～4 秒
     let len = main ? Math.max(main.t + main.dur - t, 1.5) : 2.5;

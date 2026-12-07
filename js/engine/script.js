@@ -102,6 +102,7 @@ export const ACTIONS = {
   roll: ['滾雪球（prop 填雪球；滾越久雪球越大，可以從 t=0 一直滾）', 3, false],
   lift: ['舉起（prop 填道具，大雪球也舉得起來）', 1, false],
   open: ['打開（prop 填寶箱或禮物；會先走過去，裡面的道具這時才跳出來）', 1.4, false],
+  photo: ['幫人拍照（target 填被拍的人，可以是陣列；不填就是其他所有人。拍照的人走到另一端、雙手舉相機，被拍的人聚在一起）', 2.6, false],
 };
 
 export const PROPS = {
@@ -204,6 +205,7 @@ const ACTION_ALIASES = {
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
+  photograph: 'photo', snap: 'photo', picture: 'photo', 'take photo': 'photo', take_photo: 'photo', 拍照: 'photo', 照相: 'photo', 幫忙拍照: 'photo', 合照: 'photo',
 };
 /** 可以打開的容器：裡面的道具（prop.in）打開時才跳出來 */
 export const CONTAINERS = new Set(['chest', 'gift']);
@@ -399,6 +401,15 @@ export function normalizeScript(raw) {
     const target = tl[0] ?? charRef(a?.to);
     if (target && target !== who) out.target = target;
     if (act === 'throw' && tl.length > 1) out.targets = [...new Set(tl)];
+    // 拍照：被拍的人（可以好幾個）；拍照的人手上拿相機
+    if (act === 'photo') {
+      const ps = (Array.isArray(a?.targets) ? a.targets : tl).map((v) => charRef(typeof v === 'string' ? v.trim() : v)).filter((v) => v && v !== who);
+      delete out.target;
+      if (ps.length) out.targets = [...new Set(ps)];
+      let cam = propRef(a?.prop, who);
+      if (props.find((x) => x.id === cam)?.kind !== 'camera') cam = propRef('camera', who);
+      if (cam) out.prop = cam;
+    }
     // 丟雪人（或其他大型道具）：對象是道具
     if (act === 'throw' && !out.target) {
       const tp = [a?.target, a?.to].map((v) => str(Array.isArray(v) ? v[0] : v, 20)).find((v) => propIds.has(v) || props.some((p) => p.kind === propOf(v) && isBigProp(p.kind)));

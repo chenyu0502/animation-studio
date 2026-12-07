@@ -1003,3 +1003,37 @@ test('寶箱、禮物：裡面的道具打開時才跳出來，之前看不到�
   assert.equal(groundProps(ap, 2).length, 0);
   assert.equal(groundProps(ap, 4).length, 1);
 });
+
+test('拍照：拍照的人站到隊伍另一端、面向大家、手上拿相機；其他人聚在一起；有快門聲與閃光；重新正規化結果一樣', () => {
+  const raw = {
+    title: '拍照', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '小明', x: 50 }, { id: 'b', name: '小美', x: 15 }, { id: 'c', name: '阿華', x: 85 }, { id: 'd', name: '小芳', x: 40 }],
+    actions: [{ t: 1, who: 'a', do: '拍照' }, { t: 1, who: 'd', do: 'wave', dur: 3.5 }],
+  };
+  const { script } = normalizeScript(raw);
+  const ph = script.actions.find((x) => x.do === 'photo');
+  assert.ok(ph && ph.prop && script.props.find((p) => p.id === ph.prop).kind === 'camera');
+  assert.deepEqual(normalizeScript(script).script, script);
+  const m = compile(script);
+  const end = ph.t + ph.dur - 0.1, xs = ['b', 'c', 'd'].map((id) => charState(m, id, end).x);
+  const lo = Math.min(...xs), hi = Math.max(...xs), me = charState(m, 'a', end);
+  // 被拍的人聚在一起（原本分散在兩邊），拍照的人在隊伍外面一段距離、面向隊伍
+  assert.ok(hi - lo < 700, `${xs}`);
+  assert.ok(me.x < lo - 300 || me.x > hi + 300, `${me.x} ${xs}`);
+  assert.equal(me.facing, me.x < lo ? 1 : -1);
+  assert.equal(me.act, 'photo');
+  assert.equal(me.hold?.kind, 'camera');
+  // 在做別的事的人（d 在揮手）留在原地
+  assert.equal(charState(m, 'd', end).x, charState(m, 'd', 0.5).x);
+  assert.ok(m.sfx.some((s) => s.kind === 'shutter'));
+  assert.ok(m.effects.some((e) => e.kind === 'flash'));
+  // 相機只在拍照時出現
+  const cam = (t) => groundProps(m, t).some((p) => p.kind === 'camera') || !!charState(m, 'a', t).hold;
+  assert.equal(cam(0.5), false);
+  assert.equal(cam(end), true);
+  // 指定被拍的人：只有他們會走過來
+  const t2 = normalizeScript({ ...raw, actions: [{ t: 1, who: 'a', do: 'photo', target: ['b'] }] }).script;
+  assert.deepEqual(t2.actions[0].targets, ['b']);
+  const m2 = compile(t2);
+  assert.equal(charState(m2, 'c', 3.5).x, charState(m2, 'c', 0).x);
+});

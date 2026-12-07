@@ -634,7 +634,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     if (t < e.t || t >= e.t + d) continue;
     let at = { x: W / 2, y: H * 0.3 }, sc = 1;
     const A = typeof e.at === 'string' ? anchors[e.at] : null;
-    if (A) { const [x, y, ok] = project(A.head); if (!ok) continue; at = { x, y }; sc = scaleAt(A.head); }
+    if (A) { const P = e.kind === 'flash' && A.hand ? A.hand : A.head, [x, y, ok] = project(P); if (!ok) continue; at = { x, y }; sc = scaleAt(P); }
     else if (typeof e.at === 'number') { const p3 = new THREE.Vector3(toX(stageX(e.at)), 1.3, 0); const [x, y] = project(p3); at = { x, y }; sc = scaleAt(p3); }
     if (e.kind === 'confetti') { at = { x: W / 2, y: 0 }; sc = 1; }
     sc = clamp(sc, 0.4, e.kind === 'confetti' ? 1 : 1.8);
@@ -643,6 +643,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     drawEffect(pt, e, at, (t - e.t) / d, t);
     ctx.restore();
   }
+  // 相機閃光：整個畫面亮一下
+  for (const e of model.effects) if (e.kind === 'flash' && t >= e.t && t < e.t + 0.25) { ctx.fillStyle = `rgba(255,255,255,${0.45 * (1 - (t - e.t) / 0.25)})`; ctx.fillRect(0, 0, W, H); }
   // 暗角
   const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 1.05);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.42)');

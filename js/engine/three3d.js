@@ -148,6 +148,7 @@ const PEOPLE_CLIPS = {
   surprised: { clip: 'RecieveHit', hold: true },
   think: { clip: 'Idle', loop: true, tilt: true },
   shrug: { clip: 'Idle', loop: true, shrug: true },
+  photo: { clip: 'Idle', loop: true, camera: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   sit: { clip: 'SitDown', hold: true },
   sleep: { clip: 'Death', hold: true },
@@ -985,6 +986,20 @@ function shrugArms(inst, k) {
     aimBone(inst, lo, v.set(side * 0.8, 0.12, 0.7).normalize().clone(), k);
   }
 }
+/** 拍照：雙手平抬，上臂往前、手肘稍微往外，前臂往上往內折，兩手在臉前面拿著相機 */
+export const CAMERA_AIM = { up: [0.3, -0.3, 0.9], lo: [-0.75, 0.5, 0.25] };
+function cameraArms(inst, k) {
+  if (!k) return;
+  const B = inst.bones, { THREE } = T, v = new THREE.Vector3();
+  inst.root.updateMatrixWorld(true);
+  for (const s of ['L', 'R']) {
+    const up = B['UpperArm' + s], lo = B['LowerArm' + s];
+    if (!up || !lo) continue;
+    const side = Math.sign(inst.root.worldToLocal(up.getWorldPosition(v)).x) || (s === 'L' ? 1 : -1), A = CAMERA_AIM;
+    aimBone(inst, up, v.set(side * A.up[0], A.up[1], A.up[2]).normalize().clone(), k);
+    aimBone(inst, lo, v.set(side * A.lo[0], A.lo[1], A.lo[2]).normalize().clone(), k);
+  }
+}
 /** 把上一格疊加過的骨頭放回動畫算出來的值 */
 function undoTurns(inst) {
   if (!inst.turned?.size) return;
@@ -1039,6 +1054,7 @@ export function applyPose(inst, st, t, height) {
       shrugArms(inst, k);
       if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
     }
+    if (C.camera) cameraArms(inst, EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3))));
     // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
     if (C.wave && B.UpperArmR) {
       const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3)));

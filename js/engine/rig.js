@@ -93,6 +93,12 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(0.1, 0.2, k), lerp(0.2, 1.7, k)]; p.armB = [lerp(-0.1, 0.1, k), lerp(0.2, 1.6, k)];
       p.bodyY = 5 * k; p.head = -0.16 * k; p.expr = 'think'; p.mouth = 0.15; break;
     }
+    case 'photo': {
+      // 拍照：雙手平抬、把相機舉到眼前（前臂往上折），按快門時身體往前一點；最後放下
+      const k = EZ.io(seg(tau, 0, 0.35)) * (1 - EZ.io(seg(u, 0.9, 1)));
+      p.armF = [lerp(0.14, 1.3, k), lerp(0.2, 1.45, k)]; p.armB = [lerp(-0.12, 1.2, k), lerp(0.2, 1.55, k)];
+      p.lean = 0.06 * k; p.head = 0.04 * k; p.expr = 'focus'; p.mouth = 0.1; break;
+    }
     case 'point':
       p.armF = [Math.PI / 2 - 0.05, 0]; p.lean = 0.05; p.expr = 'focus'; p.mouth = 0.3; break;
     case 'sit': case 'sleep': {
