@@ -87,6 +87,12 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'think':
       p.armF = [1.0, 2.5]; p.armB = [0.6, 1.6]; p.head = -0.12; p.expr = 'think'; break;
+    case 'shrug': {
+      // 攤手：手肘貼著身體、前臂往前攤開，肩膀聳起、頭歪一邊；開頭攤開、結尾放下
+      const k = EZ.io(seg(u, 0, 0.25)) * (1 - EZ.io(seg(u, 0.85, 1)));
+      p.armF = [lerp(0.1, 0.2, k), lerp(0.2, 1.7, k)]; p.armB = [lerp(-0.1, 0.1, k), lerp(0.2, 1.6, k)];
+      p.bodyY = 5 * k; p.head = -0.16 * k; p.expr = 'think'; p.mouth = 0.15; break;
+    }
     case 'point':
       p.armF = [Math.PI / 2 - 0.05, 0]; p.lean = 0.05; p.expr = 'focus'; p.mouth = 0.3; break;
     case 'sit': case 'sleep': {
@@ -248,7 +254,7 @@ export function animalPose(act, tau, u, ctx) {
     case 'cry': p.head = 0.35; p.tail = -0.4; p.expr = 'cry'; p.mouth = 0.4; break;
     case 'angry': p.tilt = -0.08; p.bodyY -= 6; p.tail = 1.5; p.expr = 'angry'; p.mouth = 0.7; break;
     case 'surprised': p.bodyY = s(seg(u, 0, 0.5) * Math.PI) * 50; p.tail = 1.6; p.expr = 'wow'; p.mouth = 0.8; break;
-    case 'think': p.head = -0.3; p.expr = 'think'; break;
+    case 'think': case 'shrug': p.head = -0.3; p.expr = 'think'; if (act === 'shrug') p.tilt = 0.1; break;
     case 'point': case 'look': case 'give': p.head = -0.1; p.expr = 'focus'; p.wag = 0.3; break;
     case 'sit': p.sit = EZ.io(seg(u, 0, 0.3)); p.wag = 0.3; p.expr = 'happy'; break;
     case 'sleep': p.lie = EZ.io(seg(u, 0, 0.3)); p.expr = 'sleep'; p.tail = -0.2; break;

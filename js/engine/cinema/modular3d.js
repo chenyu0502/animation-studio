@@ -82,6 +82,7 @@ export const REAL_CLIPS = {
   angry: { clip: 'Idle_No_Loop', loop: true },
   surprised: { clip: 'Hit_Chest', hold: true },
   think: { clip: 'Idle_FoldArms_Loop', loop: true, tilt: true },
+  shrug: { clip: 'Idle_Loop', loop: true, shrug: true },
   point: { clip: 'Idle_Gun_Pointing', loop: true },
   sit: { clip: 'Sitting_Enter', hold: true, seat: true },
   sleep: { clip: 'LayToIdle', still: 0.02 },

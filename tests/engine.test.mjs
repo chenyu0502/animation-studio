@@ -739,3 +739,10 @@ test('背景音樂：每種情緒都有錄音檔，同一份劇本固定同一�
   const off = normalizeScript({ title: 'x', music: 'none', characters: [], actions: [] }).script;
   assert.equal(off.music, 'none'); assert.equal(pickBgm(off), null);
 });
+
+test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {
+  for (const d of ['shrug', '攤手', '聳肩', 'shrugs']) {
+    const s = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '哥哥' }], actions: [{ t: 1, who: 'a', do: d, dur: 1.5 }] }).script;
+    assert.equal(s.actions[0].do, 'shrug', d);
+  }
+});

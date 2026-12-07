@@ -71,7 +71,7 @@ function snowScale(rolls, pid, t) {
 export const propScale = (model, pid, t) => (model.rolls?.length ? snowScale(model.rolls, pid, t) : 1);
 
 /** 坐著也能做的動作：坐下後接著笑、說話、歡呼，要繼續坐著 */
-const SEATED_OK = new Set(['laugh', 'talk', 'cheer', 'cry', 'look', 'think', 'wave', 'eat', 'idle']);
+const SEATED_OK = new Set(['laugh', 'talk', 'cheer', 'cry', 'look', 'think', 'shrug', 'wave', 'eat', 'idle']);
 /** 這一段是不是接在坐下後面（中間沒有站起來）；是的話回傳那段坐下 */
 function seatedFrom(list, i) {
   for (let j = i - 1; j >= 0; j--) {

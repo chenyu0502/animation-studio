@@ -116,6 +116,7 @@ const PEOPLE_CLIPS = {
   angry: { clip: 'Punch', loop: true },
   surprised: { clip: 'RecieveHit', hold: true },
   think: { clip: 'Idle', loop: true, tilt: true },
+  shrug: { clip: 'Idle', loop: true, shrug: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   sit: { clip: 'SitDown', hold: true },
   sleep: { clip: 'Death', hold: true },
@@ -743,6 +744,40 @@ function turnEuler(inst, bone, axis, a) {
   if (!inst.turned.has(bone)) inst.turned.set(bone, bone.quaternion.clone());
   bone.rotation[axis] += a;
 }
+/**
+ * 把骨頭轉到指定方向（模型座標：+Y 上、+Z 前），k 是轉過去的比例。骨頭的 +Y 是骨頭本身的方向（Blender 匯出的慣例），
+ * 兩種人物骨架（卡通、寫實）都一樣，所以不用管每塊骨頭的軸怎麼擺。
+ */
+let aimTmp = null;
+function aimBone(inst, bone, target, k) {
+  const { THREE } = T;
+  aimTmp ??= { inv: new THREE.Quaternion(), pq: new THREE.Quaternion(), bq: new THREE.Quaternion(), d: new THREE.Quaternion(), v: new THREE.Vector3(), id: new THREE.Quaternion() };
+  const A = aimTmp;
+  (inst.turned ??= new Map());
+  if (!inst.turned.has(bone)) inst.turned.set(bone, bone.quaternion.clone());
+  inst.root.getWorldQuaternion(A.inv).invert();
+  bone.getWorldQuaternion(A.bq).premultiply(A.inv); // 骨頭在模型座標的朝向
+  A.v.set(0, 1, 0).applyQuaternion(A.bq).normalize();
+  A.d.setFromUnitVectors(A.v, target);
+  A.d.slerp(A.id, 1 - k);
+  bone.parent.getWorldQuaternion(A.pq).premultiply(A.inv); // 父骨頭在模型座標的朝向
+  // 新的區域旋轉 = 父^-1 × 轉動 × 父 × 舊的
+  bone.quaternion.premultiply(A.pq).premultiply(A.d).premultiply(A.pq.invert());
+  bone.updateMatrixWorld(true);
+}
+/** 攤手：上臂垂在身體兩側稍微往外，前臂往前、往外攤開，肩膀聳起 */
+function shrugArms(inst, k) {
+  if (!k) return;
+  const B = inst.bones, { THREE } = T, v = new THREE.Vector3();
+  inst.root.updateMatrixWorld(true);
+  for (const s of ['L', 'R']) {
+    const up = B['UpperArm' + s], lo = B['LowerArm' + s];
+    if (!up || !lo) continue;
+    const side = Math.sign(inst.root.worldToLocal(up.getWorldPosition(v)).x) || (s === 'L' ? 1 : -1);
+    aimBone(inst, up, v.set(side * 0.28, -1, 0.12).normalize().clone(), k);
+    aimBone(inst, lo, v.set(side * 0.8, 0.12, 0.7).normalize().clone(), k);
+  }
+}
 /** 把上一格疊加過的骨頭放回動畫算出來的值 */
 function undoTurns(inst) {
   if (!inst.turned?.size) return;
@@ -774,6 +809,11 @@ export function applyPose(inst, st, t, height) {
     // 頭部用四元數疊加（骨頭自己的軸）：直接加 Euler 角在某些姿勢會換算成另一組角度，頭整個轉一圈
     if (C.nod && B.Head) turnBone(inst, B.Head, 1, 0, 0, Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3));
     if (C.tilt && B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.25 * EZ.io(clamp(tau / 0.4)));
+    if (C.shrug) {
+      const k = EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
+      shrugArms(inst, k);
+      if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
+    }
     // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
     if (C.wave && B.UpperArmR) {
       const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
