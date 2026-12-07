@@ -926,3 +926,15 @@ test('城市建築模型的檔案都存在', async () => {
   assert.equal(list.length, 7);
   for (const n of list) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/buildings/${n}.glb`, import.meta.url)), n);
 });
+
+test('整理過的劇本再整理一次不變（「我的作品」重新打開時動物、恐龍不會變成小狗）', async () => {
+  const { SAMPLES } = await import('../js/samples.js');
+  const raw = { title: '動物園', scene: 'park', characters: [
+    { id: 'a', kind: 't-rex', name: '暴暴' }, { id: 'b', kind: 'velociraptor', name: '迅迅' }, { id: 'c', species: '三角龍', name: '角角' },
+    { id: 'd', kind: 'rabbit', name: '兔兔' }, { id: 'e', kind: 'penguin', name: '企企' }, { id: 'f', kind: '巴哥', name: '豬豬' }, { id: 'g', kind: 'shiba', name: '柴柴' }, { id: 'h', kind: 'cat', name: '咪咪' }],
+    props: [{ id: 'p', kind: 'cake', x: 50 }], actions: [{ t: 0.5, who: 'a', do: 'walk', to: 60 }], effects: [{ t: 1, kind: 'sparkle' }] };
+  for (const r of [raw, ...SAMPLES.map((s) => s.script ?? s)]) {
+    const a = normalizeScript(r).script;
+    assert.deepStrictEqual(normalizeScript(a).script, a, a.title);
+  }
+});

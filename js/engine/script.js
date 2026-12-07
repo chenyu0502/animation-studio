@@ -227,7 +227,9 @@ export function normalizeScript(raw) {
     // 19 種動物（兔子、熊、熊貓…）：用狗的身體，頭換成該動物（rig.js 依 species 畫）
     // 26 種全身動物（鳥、魚、烏龜…）：整張 Fluent 圖，用跳動、搖擺、擠壓伸展來動（rig.js 的 drawCritter）
     // 兩邊都對得到時取比對到比較長的名稱（「蝸牛」是蝸牛，不是名字裡有「牛」的乳牛）
-    const animal = kind ? {} : whichAnimal(c?.species) ?? whichAnimal(c?.kind) ?? {};
+    // 已經整理過的劇本（「我的作品」存的就是這份）再整理一次時：kind 已是 dog，動物種類記在 critter、species，照原樣保留
+    const known = CRITTERS[c?.critter] ? { critter: c.critter } : SPECIES[c?.species] ? { species: c.species } : null;
+    const animal = known ?? (kind ? {} : whichAnimal(c?.species) ?? whichAnimal(c?.kind) ?? {});
     const species = animal.species ?? null, critter = animal.critter ?? null;
     if (species || critter) kind = 'dog';
     if (!kind) {
@@ -257,7 +259,7 @@ export function normalizeScript(raw) {
     }
     if (critter) me.critter = critter;
     // 動物保留劇本寫的原文（哈士奇、狐狸、驢子…），3D 動畫風用來挑更接近的模型
-    if (me.kind !== 'person') { const b = str(c?.species || c?.kind, 20).toLowerCase(); if (b && b !== me.kind) me.breed = b; }
+    if (me.kind !== 'person') { const b = str(c?.breed || c?.species || c?.kind, 20).toLowerCase(); if (b && b !== me.kind) me.breed = b; }
     // 海底場景：會游的動物（魚、章魚、鯊魚…）浮在水中，不貼著沙地
     if (critter && scene === 'sea' && CRITTERS[critter].move === 'swim') me.swimY = 110;
     const v = str(c?.voice).toLowerCase();
@@ -421,7 +423,7 @@ export function normalizeScript(raw) {
     .map((c) => ({ t: Math.min(duration - 0.3, Math.max(0, num(c?.t, 0))), dur: Math.max(0.8, num(c?.dur, 2.2)), text: str(c?.text, 24), pos: ['top', 'bottom', 'center'].includes(c?.pos) ? c.pos : 'top' }))
     .filter((c) => c.text);
   const effects = (Array.isArray(r.effects) ? r.effects : []).slice(0, 30)
-    .map((e) => ({ t: Math.min(duration - 0.2, Math.max(0, num(e?.t, 0))), kind: pickKey(e?.kind, EFFECTS, null), at: charRef(e?.at) ?? (Number.isFinite(Number(e?.at)) ? Number(e.at) : null) }))
+    .map((e) => ({ t: Math.min(duration - 0.2, Math.max(0, num(e?.t, 0))), kind: pickKey(e?.kind, EFFECTS, null), at: charRef(e?.at) ?? (e?.at != null && e.at !== '' && Number.isFinite(Number(e.at)) ? Number(e.at) : null) }))
     .filter((e) => e.kind);
 
   return {
