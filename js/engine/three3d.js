@@ -3,11 +3,14 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
-import { SEAT_H, sizeK } from './script.js';
+import { SEAT_H, SIZES, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
 import { CRITTERS } from './critters.js';
+import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
+import { makeCat } from './cinema/cat3d.js';
+import { SPECIES } from './species.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -234,11 +237,25 @@ export function want(file, look) {
   }).catch((e) => { console.warn('3D 模型載入失敗', file, e); return false; }));
 }
 
+/**
+ * 沒有現成模型的動物（3D 動畫風）：和 3D 電影風一樣，用程式組成的低多邊形 3D 動物（cinema/beasts3d.js）與 3D 貓（cinema/cat3d.js）。
+ * 全身動物（小鳥、鴨子、企鵝…）、19 種動物裡沒有 Quaternius 模型的（熊、熊貓、大象…）、貓。回傳 { beast } 或 { cat }，有現成模型或不是動物回傳 null
+ */
+export function standInFor(ch) {
+  if (ch.kind === 'person') return null;
+  if (ch.kind === 'cat' && !ch.species && !ch.critter) return { cat: true, animal: true, fur: ch.color ?? '#f0a040' };
+  const b = beastOf(ch);
+  return b ? { beast: b, animal: true } : null;
+}
+/** 人 200 ＝ 1.55 公尺：程式組的動物照 3D 電影風的真實身高換算（物種預設大小已經算在 BEASTS 的高度裡，不再乘一次） */
+const PX_M = PERSON_H / 1.55;
+const standInPx = (ch, a) => (a.cat ? 0.62 * sizeK(ch) : (BEASTS[a.beast].h * sizeK(ch)) / (SIZES[SPECIES[ch.species]?.size] ?? 1)) * PX_M * CHAR_SCALE;
+
 /** 這個角色是否由 3D 畫（模型還沒載入就先開始載，載入前仍畫 2D） */
 export function owns3d(ch, cast) {
   if (!T) return false;
   const a = assign(cast ?? [ch]).get(ch.id);
-  if (!a) return false;
+  if (!a) return !!standInFor(ch);
   if (modelLoaded(a.file, a.look)) return true;
   want(a.file, a.look);
   return false;
@@ -247,6 +264,7 @@ export function owns3d(ch, cast) {
 export function height3d(ch, cast) {
   if (!owns3d(ch, cast)) return null;
   const a = assign(cast ?? [ch]).get(ch.id);
+  if (!a) return standInPx(ch, standInFor(ch));
   return (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
 }
 /** 匯出前：等劇本用到的模型都載入 */
@@ -273,9 +291,9 @@ function setup(w, h) {
 }
 
 function instance(ch, a, toon) {
-  const key = ch.id + '|' + a.file + (a.lookKey ?? '') + (toon ? '|toon' : '');
+  const key = ch.id + '|' + (a.cat ? 'cat' : a.beast ? 'beast:' + a.beast : a.file) + (a.lookKey ?? '') + (toon ? '|toon' : '');
   if (pool.has(key)) return pool.get(key);
-  const inst = makeInstance(a);
+  const inst = a.cat ? { ...makeCat(T.THREE, a.fur, a.seed ?? 1), animal: true } : a.beast ? { ...makeBeast(T.THREE, a.beast, a.seed ?? 1), animal: true } : makeInstance(a);
   if (toon) toonify(inst.root);
   scene.add(inst.root);
   pool.set(key, inst);
@@ -945,9 +963,12 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   if (!T || !states.length) return anchors;
   const { THREE } = T;
   const roles = assign(cast ?? states.map((s) => s.ch));
-  const list = states.map((s) => ({ ...s, a: roles.get(s.ch.id) })).filter((s) => s.a && lib.models[s.a.file]);
+  const list = states.map((s, i) => {
+    const a = roles.get(s.ch.id), b = a ? null : standInFor(s.ch);
+    return { ...s, a: b ? { ...b, seed: i + 1 } : a };
+  }).filter((s) => s.a && (s.a.beast || s.a.cat || lib.models[s.a.file]));
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => a.beast || a.cat ? standInPx(ch, a) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多
@@ -977,7 +998,8 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
     const sk = st.seat && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height) : null;
-    applyPose(inst, st, t, height);
+    if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
+    else applyPose(inst, st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
