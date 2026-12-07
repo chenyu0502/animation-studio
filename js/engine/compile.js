@@ -438,7 +438,8 @@ export function charState(model, id, t) {
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
   if (seat) {
     // 3D：坐著做的動作，骨架維持坐下的動畫
-    return { x, facing, pose, hold, talking, act: 'sit', ...anim, tau: t - seat.t0, dur: seat.t1 - seat.t0, seatedAct: cur.act };
+    // seatTau、seatLeft：坐著做的這個動作開始多久、還剩多久（3D 換成坐著說話的動畫時交叉淡入、淡出用）
+    return { x, facing, pose, hold, talking, act: 'sit', ...anim, tau: t - seat.t0, dur: seat.t1 - seat.t0, seatedAct: cur.act, seatTau: t - cur.t0, seatLeft: cur.t1 - t };
   }
   if (cur) {
     Object.assign(anim, { tau: t - cur.t0, dur: cur.t1 - cur.t0 });

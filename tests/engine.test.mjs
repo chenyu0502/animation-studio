@@ -836,3 +836,15 @@ test('交通工具：arrive／leave／from 讓車開進場、停下、再開走�
   const kinds = m.sfx.map((e) => e.kind);
   assert.ok(kinds.includes('engine') && kinds.includes('siren') && kinds.includes('horn'));
 });
+
+test('坐著說話：坐下後接著說話、揮手，3D 用的狀態維持坐姿並帶坐著做的動作與時間', () => {
+  const { script } = normalizeScript({ title: 'x', scene: 'room', duration: 8, characters: [{ id: 'a', name: '小明' }],
+    actions: [{ t: 0.3, who: 'a', do: 'sit', dur: 1.5 }, { t: 1.8, who: 'a', do: 'talk', text: '好累喔', dur: 3 }, { t: 4.8, who: 'a', do: 'wave', dur: 1.5 }] });
+  const m = compile(script);
+  const st = charState(m, 'a', 3);
+  assert.equal(st.act, 'sit'); assert.equal(st.seatedAct, 'talk');
+  assert.ok(Math.abs(st.seatTau - 1.2) < 1e-6 && Math.abs(st.seatLeft - 1.8) < 1e-6);
+  assert.ok(st.talking, '對話框照常出現');
+  assert.equal(charState(m, 'a', 5).seatedAct, 'wave');
+  assert.equal(charState(m, 'a', 1).seatedAct, undefined, '坐下的過程本身不是坐著做的動作');
+});

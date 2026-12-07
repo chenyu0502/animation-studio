@@ -85,6 +85,10 @@ export const REAL_CLIPS = {
   shrug: { clip: 'Idle_Loop', loop: true, shrug: true },
   point: { clip: 'Idle_Gun_Pointing', loop: true },
   sit: { clip: 'Sitting_Enter', hold: true, seat: true },
+  // 坐著做的動作（compile.js 的 seatedAct）：說話、笑換成坐著說話的動畫；揮手只取左手臂（這套的揮手是舉左手）那幾根骨頭的揮手動畫，疊在坐姿上
+  'seat:talk': { clip: 'Sitting_Talking_Loop', loop: true },
+  'seat:laugh': { clip: 'Sitting_Talking_Loop', loop: true },
+  'seat:wave': { clip: 'Wave', loop: true, mask: 'armL' },
   sleep: { clip: 'LayToIdle', still: 0.02 },
   fall: { clip: 'Death01', hold: true },
   spin: { clip: 'Idle_Loop', loop: true, spin: true },

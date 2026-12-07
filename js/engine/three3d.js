@@ -752,6 +752,23 @@ function clipTime(inst, act, tau, dur, dist, height) {
   return [name, Math.min(len - 1e-3, tau)];
 }
 
+/** 動畫遮罩：只保留這些骨頭的軌道（three.js 載入時骨頭名稱的「.」會去掉，UpperArm.R → UpperArmR） */
+const MASKS = { armL: /^(Shoulder|UpperArm|LowerArm|Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)L\./ };
+/** 坐著做的動作要用的片段（有 mask 時第一次用到才做出只含那幾根骨頭的版本） */
+function seatAction(inst, SC) {
+  if (!SC.mask) return inst.actions[SC.clip];
+  const key = SC.clip + '@' + SC.mask;
+  if (!inst.actions[key]) {
+    const src = inst.clips[SC.clip];
+    if (!src) return null;
+    const clip = src.clone(); clip.name = key;
+    clip.tracks = clip.tracks.filter((tr) => MASKS[SC.mask].test(tr.name));
+    const ac = inst.mixer.clipAction(clip); ac.play(); ac.enabled = false;
+    inst.actions[key] = ac;
+  }
+  return inst.actions[key];
+}
+
 /** 依角色狀態（compile.js 的 charState）設定骨架：目前動作與前一個動作交叉淡入，再加程式補的頭、手動作 */
 let turnQ = null;
 /**
@@ -816,7 +833,8 @@ function undoTurns(inst) {
 
 export function applyPose(inst, st, t, height) {
     // 動畫：目前動作與前一個動作交叉淡入
-    const tau = st.tau ?? 0, dist = st.dist ?? 0;
+    let tau = st.tau ?? 0;
+    const dist = st.dist ?? 0;
     const [name, time] = clipTime(inst, st.act, tau, st.dur ?? 1, dist, height);
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
     const cur = inst.actions[name];
@@ -829,23 +847,40 @@ export function applyPose(inst, st, t, height) {
       else w = 1;
     }
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
+    // 坐著做的動作：動畫表有 seat:動作（寫實人物）時，在這個動作期間交叉淡入那段，做完淡回坐姿。
+    // 整段（坐著說話）取代坐姿；有 mask 的（揮手）只動那幾根骨頭，腿維持坐姿
+    const sa = st.seatedAct, SC = sa && inst.table['seat:' + sa];
+    if (cur && SC) {
+      const ta = seatAction(inst, SC);
+      if (ta && ta !== cur) {
+        const len = ta.getClip().duration, tt = SC.loop ? (st.seatTau ?? 0) % len : Math.min(len - 1e-3, st.seatTau ?? 0);
+        const k = EZ.io(clamp((st.seatTau ?? 0) / BLEND)) * EZ.io(clamp((st.seatLeft ?? 1) / BLEND));
+        ta.enabled = true; ta.time = tt;
+        // 同一根骨頭上的權重會互相平均：疊加的那段給 k/(1-k)，比例就是 k
+        if (SC.mask) ta.setEffectiveWeight(k / Math.max(1 - k, 1e-3));
+        else { ta.setEffectiveWeight(k); cur.setEffectiveWeight(w * (1 - k)); }
+      }
+    }
     undoTurns(inst);
     inst.mixer.update(0);
     if (inst.look) shapeBody(inst, inst.look.gender);
     fixShoes(inst);
     // 程式補的動作：說話點頭、思考歪頭、揮手、轉圈、跳舞擺動
-    const C = inst.table[st.act] ?? inst.table.idle, B = inst.bones;
+    // 坐著做的動作（說話、笑、思考、揮手、攤手）：骨架維持坐姿，頭和手照那個動作補
+    const C = inst.table[sa ?? st.act] ?? inst.table.idle, B = inst.bones;
+    const dur = sa ? (st.seatTau ?? 0) + (st.seatLeft ?? 1) : st.dur ?? 1;
+    if (sa) tau = st.seatTau ?? tau;
     // 頭部用四元數疊加（骨頭自己的軸）：直接加 Euler 角在某些姿勢會換算成另一組角度，頭整個轉一圈
     if (C.nod && B.Head) turnBone(inst, B.Head, 1, 0, 0, Math.sin(t * 9) * 0.08 * (st.talking || st.act === 'eat' ? 1 : 0.3));
     if (C.tilt && B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.25 * EZ.io(clamp(tau / 0.4)));
     if (C.shrug) {
-      const k = EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
+      const k = EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3)));
       shrugArms(inst, k);
       if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
     }
     // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
     if (C.wave && B.UpperArmR) {
-      const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - (st.dur ?? 1) + 0.3) / 0.3)));
+      const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3)));
       turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
