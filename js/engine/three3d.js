@@ -11,6 +11,8 @@ import { CRITTERS } from './critters.js';
 import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
+import { PROPS3D } from './cinema/props3d.js';
+import { EXTRA_PROPS } from './fluent.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -1032,6 +1034,86 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   // 手上的道具畫在角色前面
   for (const { ch, st } of list) if (st.hold && anchors[ch.id]) drawHeld(st.hold, anchors[ch.id].hand[0], anchors[ch.id].hand[1], anchors[ch.id].scale, st.facing);
   return anchors;
+}
+
+// ---------------------------------------------------------------- 3D 動畫風的立體道具
+// 和 3D 電影風同一套 Quaternius 模型（cinema/props3d.js 的 PROPS3D）。每個道具各自用正交鏡頭算一張小圖，貼回 2D 畫面上
+// 原本畫 2D 圖的位置；地上的道具底部貼地，拿在手上的握在手的位置，飛行中的以中心旋轉。模型還沒載入時回傳 false，照舊畫 2D 圖。
+const PROP_ART_H = { fish: 64, apple: 46, icecream: 70 };
+let propGL = null;
+const propCache = new Map(); // kind → 一份複製的模型（縮放到高 1 或最長邊 1，底部中心在原點）
+function propObject(kind) {
+  if (propCache.has(kind)) return propCache.get(kind);
+  const { THREE } = T, P = PROPS3D[kind];
+  const src = modelScene(P.m).clone();
+  const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  src.position.set(-c.x, -box.min.y, -c.z);
+  const inner = new THREE.Group(); inner.add(src);
+  inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
+  const o = new THREE.Group(); o.add(inner);
+  // 看實際的外框（轉過、傾斜後），算圖時才知道要留多大
+  o.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(o);
+  o.userData.box = b2;
+  propCache.set(kind, o);
+  return o;
+}
+/** 劇本用到、有模型的道具先載入（匯出前） */
+export async function prepareProps3d(props = []) {
+  if (!(await load3d())) return;
+  await Promise.all([...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))].map((f) => want(f)));
+}
+/**
+ * 畫一個立體道具。mode：'ground' 地上（x, y 是底部中心）、'hold' 拿在手上（x, y 是手）、'fly' 飛行中（x, y 是中心，spin 旋轉）。
+ * s：2D 圖的縮放（地上的一般道具是 1，跟角色一樣大的是 CHAR_SCALE）。回傳 true 表示已經畫好
+ */
+export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'ground') {
+  const P = PROPS3D[p.kind];
+  if (!T || !P) return false;
+  if (!modelLoaded(P.m)) { want(P.m); return false; }
+  const { THREE } = T;
+  if (!propGL) {
+    const canvas = document.createElement('canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    renderer.setClearColor(0x000000, 0);
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-300, 600, 800); sc.add(sun);
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100); cam.position.set(0, 0, 50);
+    propGL = { renderer, scene: sc, camera: cam, holder: new THREE.Group() };
+    sc.add(propGL.holder);
+  }
+  const o = propObject(p.kind);
+  // 大小（世界座標的像素）：大型道具照真實高度（3D 人物 200 ＝ 1.55 公尺），其他照 2D 圖的高度（最長邊）
+  const eat = 1 - 0.65 * clamp(p.eatK ?? 0);
+  const H = P.hM ? P.hM * (PERSON_H / 1.55) * CHAR_SCALE : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 : 1.3);
+  if (H < 2) return true;
+  // 方向：車這類有車頭的照行進方向（模型車頭預設朝右，nose：-1 朝左）；拿在手上的跟著角色面向
+  const f = mode === 'ground' ? (p.facing ? p.facing * (P.nose ?? 1) : 1) : facing;
+  const g = propGL.holder;
+  g.clear(); g.add(o);
+  g.rotation.set(0, f < 0 ? Math.PI : 0, mode === 'fly' ? -spin : 0);
+  g.scale.setScalar(1);
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g);
+  // 算圖範圍（模型座標，1 ＝ H 像素）→ 畫布像素：照目前的 2D 轉換，邊緣多留一點
+  const m = ctx.getTransform(), ppu = H * Math.abs(m.a);
+  const pad = 0.04;
+  const L = box.min.x - pad, R = box.max.x + pad, B = box.min.y - pad, Tp = box.max.y + pad;
+  const wPx = Math.max(4, Math.ceil((R - L) * ppu)), hPx = Math.max(4, Math.ceil((Tp - B) * ppu));
+  if (wPx > 4096 || hPx > 4096) return false;
+  const { renderer, camera } = propGL;
+  if (renderer.domElement.width !== wPx || renderer.domElement.height !== hPx) renderer.setSize(wPx, hPx, false);
+  camera.left = L; camera.right = R; camera.top = Tp; camera.bottom = B; camera.updateProjectionMatrix();
+  renderer.render(propGL.scene, camera);
+  // 錨點（模型座標的原點＝底部中心）放到畫面上：地上的貼地、手上的底部略低於手、飛行中的以中心對齊
+  const cy = mode === 'fly' ? (box.min.y + box.max.y) / 2 : mode === 'hold' ? 0.3 : 0;
+  const ox = x * m.a + m.e, oy = y * m.d + m.f;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(renderer.domElement, ox + L * ppu, oy - (Tp - cy) * ppu, wPx, hPx);
+  ctx.restore();
+  return true;
 }
 
 /** 描邊：把算好的圖整個塗成墨色，往四周錯開幾個像素先畫，再把原圖疊上去，外圍就多一圈線（2D 畫風的描邊） */

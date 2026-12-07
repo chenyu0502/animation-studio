@@ -99,6 +99,8 @@ export function renderFrame(ctx, model, style, tReal) {
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };
   const setM = (m) => c.setTransform(m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[5] * k);
   const pt = makePainter(c, style, env);
+  // 畫風可以用立體模型畫道具（3D 動畫風）：沒有模型或還沒載入時照舊畫 2D 圖
+  const prop = (p, x, y, S, f, spin, mode) => { if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, S, f, spin); };
 
   c.save();
   c.setTransform(k, 0, 0, k, 0, 0);
@@ -111,7 +113,7 @@ export function renderFrame(ctx, model, style, tReal) {
   }
   setM(camMatrix(cam, 1));
   // 地上的道具
-  for (const p of groundProps(model, t)) drawProp(pt, p, p.wx, GROUND - 6 - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
+  for (const p of groundProps(model, t)) prop(p, p.wx, GROUND - 6 - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
   // 角色（影子先畫）
   const anchors = {};
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
@@ -123,16 +125,16 @@ export function renderFrame(ctx, model, style, tReal) {
   const owns = (ch) => (dino2d ? ownsDino(ch, cast) : !!style.ownsCharacter(ch, cast));
   const draw3d = dino2d ? (cc, st, tt, held, cs) => drawDinos(cc, st, tt, held, cs, style) : style.drawPeople;
   const mine = states.filter(({ ch }) => owns(ch));
-  const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f), cast)); };
+  const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'), cast)); };
   // 2D 畫風的恐龍又大又長（尾巴、脖子），先畫在後面，人和小動物才不會被蓋住
   if (dino2d) draw3dNow();
   for (const { ch, st } of states) {
     if (owns(ch)) continue;
-    anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f));
+    anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
   }
   if (!dino2d) draw3dNow();
   // 飛行中的道具
-  for (const f of flying(model, t)) drawProp(pt, f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin);
+  for (const f of flying(model, t)) prop(f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin, 'fly');
   // 特效
   for (const e of model.effects) {
     const d = fxDuration(e);
