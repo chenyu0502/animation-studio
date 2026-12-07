@@ -69,12 +69,16 @@ const n5 = (base, n = 5) => Array.from({ length: n }, (_, i) => `${base}_${i + 1
 export const SCENERY = [
   ...n5('nature/commontree'), ...n5('nature/commontree_snow', 3), ...n5('nature/pinetree'), ...n5('nature/pinetree_snow'),
   ...n5('nature/palmtree', 4), ...n5('nature/cactus'), ...n5('nature/bush', 2), ...n5('nature/bush_snow', 2), ...n5('nature/rock', 4), ...n5('nature/rock_snow', 3),
-  'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single',
+  'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single', 'oga/bench',
 ];
+/** 模型檔：oga/ 開頭的在 vendor/oga/（OpenGameArt），其他在 vendor/quaternius/；YAW：正面不是朝 +z 的先轉正 */
+export const sceneryUrl = (n) => (n.startsWith('oga/') ? `../../../vendor/${n}.glb` : `../../../vendor/quaternius/${n}.glb`);
+const SCENERY_YAW = { 'oga/bench': Math.PI / 2 };
 const scenery = new Map();
 async function loadScenery() {
   const { THREE, loader } = three();
-  await Promise.all(SCENERY.map((n) => loader.loadAsync(`../../../vendor/quaternius/${n}.glb`).then((g) => {
+  await Promise.all(SCENERY.map((n) => loader.loadAsync(sceneryUrl(n)).then((g) => {
+    if (SCENERY_YAW[n]) { const inner = g.scene; g.scene = new THREE.Group(); g.scene.add(inner); inner.rotation.y = SCENERY_YAW[n]; g.scene.updateMatrixWorld(true); }
     const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
     g.scene.position.set(-c.x, -box.min.y, -c.z);
     const o = new THREE.Group(); o.add(g.scene);
@@ -83,7 +87,7 @@ async function loadScenery() {
     o.traverse((m) => {
       if (!m.isMesh) return;
       m.userData.shared = true; m.castShadow = true; m.receiveShadow = true;
-      for (const t of [m.material].flat()) if (t && !seen.has(t)) { seen.add(t); t.color?.multiplyScalar(1.45); t.metalness = 0; t.roughness = 0.9; t.flatShading = true; t.needsUpdate = true; }
+      for (const t of [m.material].flat()) if (t && !seen.has(t)) { seen.add(t); if (!n.startsWith('oga/')) t.color?.multiplyScalar(1.45); t.metalness = 0; t.roughness = 0.9; t.flatShading = true; t.needsUpdate = true; }
     });
     o.userData.h = box.max.y - box.min.y;
     scenery.set(n.split('/')[1], o);
@@ -179,16 +183,17 @@ function actor3d(ch, a) {
 
 /**
  * 椅子、沙發、長椅（script.js 的 SEATS）：和 2D 一樣寬（座位間距一樣），椅面高度是 SEAT_TOP，正面朝鏡頭，放在角色後面一點（SEAT_Z）。
- * 椅子、沙發用室內家具模型（top：椅面在模型高度的比例，量過的），長椅用程式組成（和 world.js 公園的長椅一樣）。
+ * 椅子、沙發用室內家具模型，長椅用 OpenGameArt 的「Lowpoly Park Bench」（vendor/oga/bench.glb，CC0）；top：椅面在模型高度的比例（量過的）。
+ * 長椅模型載入失敗時用程式組成的長椅。
  */
 const SEAT_Z = -0.55, SEAT_TOP = (SEAT_H * CHAR_SCALE) / U;
-const SEAT3D = { chair: { m: 'chair_1', top: 0.44, w: 0.62 }, sofa: { m: 'couch_medium1', top: 0.42, w: (2 * 228 * CHAR_SCALE) / U } };
+const SEAT3D = { chair: { m: 'chair_1', top: 0.44, w: 0.62 }, sofa: { m: 'couch_medium1', top: 0.42, w: (2 * 228 * CHAR_SCALE) / U }, bench: { m: 'bench', top: 0.36, w: (2 * 160 * CHAR_SCALE) / U, kit: 'scenery' } };
 function seat3d(p, X, groundY) {
   const { THREE } = three();
-  const S = SEAT3D[p.kind];
+  const S0 = SEAT3D[p.kind], S = S0?.kit && !scenery.has(S0.m) ? null : S0;
   const o = solid('seat:' + p.id, () => {
     if (S) {
-      const src = interior.get(S.m);
+      const src = (S.kit ? scenery : interior).get(S.m);
       if (!src) return new THREE.Group();
       const c = src.clone(), size = new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3());
       const k = SEAT_TOP / (S.top * size.y);
@@ -207,7 +212,8 @@ function seat3d(p, X, groundY) {
   });
   o.position.set(X, groundY, SEAT_Z);
   o.rotation.set(0, 0, 0);
-  if (S && p.color) o.traverse((m) => { if (m.isMesh && !m.userData.tinted) { m.material = m.material.clone(); m.material.color.set(p.color); m.userData.tinted = true; } });
+  // 指定顏色：長椅只換木頭的顏色，椅子、沙發整個換
+  if (S && p.color) o.traverse((m) => { if (m.isMesh && !m.userData.tinted && (!S.kit || m.material.name === 'Wood')) { m.material = m.material.clone(); m.material.color.set(p.color); m.userData.tinted = true; } });
 }
 
 function beastActor(ch, a, i) {

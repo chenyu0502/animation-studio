@@ -1,0 +1,8 @@
+OpenGameArt.org 的 3D 模型
+
+bench.glb：「Lowpoly Park Bench」，作者 Covalent Bonds
+  來源：https://opengameart.org/content/lowpoly-park-bench
+  授權：CC0 1.0 Universal（公眾領域，可商用，不需標示作者）https://creativecommons.org/publicdomain/zero/1.0/
+  處理方式：原檔 bench_1.blend 的材質是預設灰色，用 Blender（bpy）把椅面木條設成木頭色（#9a6a3f，材質名 Wood）、
+  鐵腳設成深灰（#3c3f46，材質名 Iron），匯出 glb，再用 gltf-transform 合併重複資料、焊接頂點、量化。
+  模型正面原本朝 -x，載入時轉成朝鏡頭。

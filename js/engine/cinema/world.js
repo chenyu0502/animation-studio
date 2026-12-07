@@ -203,6 +203,8 @@ export function buildWorld(THREE, script, kit = {}) {
   // 劇本自己放了長椅（坐的那張）：背景的長椅不放
   const bench = (x, z) => {
     if (benchProp) return;
+    // 有載入長椅模型（OpenGameArt「Lowpoly Park Bench」）就用模型：正面朝鏡頭，椅面約 0.45 公尺
+    if (kit.scenery?.has('bench')) { const o = model('bench', 0, 0.45 / 0.36, x, z); if (o) { o.rotation.y = 0; return; } }
     const b = new THREE.Group(), wood = mat('#9a6a3f'), iron = mat('#3c3f46');
     for (let i = 0; i < 3; i++) mesh(new THREE.BoxGeometry(1.8, 0.06, 0.16), wood, 0, 0.48, -0.2 + i * 0.18, b);
     for (let i = 0; i < 2; i++) mesh(new THREE.BoxGeometry(1.8, 0.14, 0.05), wood, 0, 0.72 + i * 0.18, -0.3, b);

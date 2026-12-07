@@ -1091,8 +1091,9 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
 }
 
 // 雪人、雪人帽子、雪球、椅子、沙發、長椅：和 3D 電影風一樣是立體的，大小、位置對齊 2D 的畫法（things.js 的 drawSnowman、drawSeat）。
-// 物件用 2D 的像素單位做（s = 1 時的大小），算圖時再乘上 s。椅子、沙發用 Quaternius 室內家具，長椅、雪人用程式組的低多邊形
-const SEAT_MODEL = { chair: { m: 'interior/chair_1', top: 0.44, w: 64 }, sofa: { m: 'interior/couch_medium1', top: 0.42, w: 2 * 228 } };
+// 物件用 2D 的像素單位做（s = 1 時的大小），算圖時再乘上 s。椅子、沙發用 Quaternius 室內家具，長椅用 OpenGameArt 的長椅模型，雪人用程式組的低多邊形
+const SEAT_MODEL = { chair: { m: 'interior/chair_1', top: 0.44, w: 64 }, sofa: { m: 'interior/couch_medium1', top: 0.42, w: 2 * 228 },
+  bench: { m: '../oga/bench', top: 0.36, w: 2 * 160, yaw: Math.PI / 2, wood: true } }; // 長椅：vendor/oga/bench.glb（OpenGameArt，CC0），正面原本朝 -x
 const SEAT_TOP_PX = 47; // 2D 的椅面在地面上 47（drawSeat；地面是道具的 y + 6）
 const SNOW_PX = (200 * SNOWMAN_K) / 2.25; // 雪人：3D 高 2.25 公尺 ↔ 2D 高 200 × SNOWMAN_K
 const solidMats = new Map();
@@ -1102,28 +1103,20 @@ const SOLIDS = {
   snowman: () => { const { group, hat } = makeSnowman(T.THREE, solidMat); group.scale.setScalar(SNOW_PX); group.userData.hat = hat; return group; },
   snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
   snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
-  chair: (p) => seatModel(p), sofa: (p) => seatModel(p),
-  bench: (p) => {
-    const { THREE } = T, g = new THREE.Group(), wood = solidMat(p.color ?? '#9a6a3f'), iron = solidMat('#3c3f46');
-    const w = 2 * 160, top = SEAT_TOP_PX;
-    const box = (sx, sy, sz, m, bx, by, bz) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(bx, by, bz); g.add(b); };
-    for (let i = 0; i < 3; i++) box(w, 5, 14, wood, 0, top - 2.5, -16 + i * 16);
-    for (let i = 0; i < 2; i++) box(w, 12, 5, wood, 0, top + 20 + i * 16, -26);
-    for (const bx of [-1, 1]) { box(5, top, 44, iron, bx * (w / 2 - 10), top / 2, -5); box(5, 44, 5, iron, bx * (w / 2 - 10), top + 18, -26); }
-    return g;
-  },
+  chair: (p) => seatModel(p), sofa: (p) => seatModel(p), bench: (p) => seatModel(p),
 };
 function seatModel(p) {
   const S = SEAT_MODEL[p.kind], src = modelScene(S.m);
   if (!src) return null;
-  const { THREE } = T, c = src.clone();
+  const { THREE } = T, c0 = src.clone(), c = new THREE.Group(); c.add(c0);
+  c0.rotation.y = S.yaw ?? 0; c.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(c), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   // 椅面高度對齊 2D 的椅面，寬度至少和 2D 一樣（座位間距一樣）
   const k = SEAT_TOP_PX / (S.top * size.y);
   c.position.set(-mid.x, -box.min.y, -mid.z);
   const inner = new THREE.Group(); inner.add(c); inner.scale.set(Math.max(k, S.w / size.x), k, k);
   const g = new THREE.Group(); g.add(inner);
-  if (p.color) g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.set(p.color); } });
+  if (p.color) g.traverse((m) => { if (m.isMesh && (!S.wood || m.material.name === 'Wood')) { m.material = m.material.clone(); m.material.color.set(p.color); } });
   return g;
 }
 function drawSolid(ctx, p, x, y, s, facing, spin, mode) {

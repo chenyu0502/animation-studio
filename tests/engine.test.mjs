@@ -916,5 +916,5 @@ test('戶外場景模型清單的檔案都存在', async () => {
   const n5 = (base, n = 5) => Array.from({ length: n }, (_, i) => `${base}_${i + 1}`);
   const list = eval(src.match(/export const SCENERY = (\[[\s\S]*?\]);/)[1]);
   assert.ok(list.length > 30);
-  for (const n of list) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${n}.glb`, import.meta.url)), n);
+  for (const n of list) assert.ok(fs.existsSync(new URL(n.startsWith('oga/') ? `../vendor/${n}.glb` : `../vendor/quaternius/${n}.glb`, import.meta.url)), n);
 });
