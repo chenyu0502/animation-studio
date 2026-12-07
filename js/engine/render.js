@@ -1,6 +1,6 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
 import { critterLift } from './critters.js';
-import { drawDinos, ownsDino } from './dino2d.js';
+import { drawCritters, ownsCritter } from './critter2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { NOSE, SEATS, sizeK } from './script.js';
 import { charState, flying, groundProps } from './compile.js';
@@ -118,19 +118,19 @@ export function renderFrame(ctx, model, style, tReal) {
   for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;
-  // 2D 畫風的恐龍用 3D 模型算圖（dino2d.js）
-  const dino2d = !style.ownsCharacter;
-  const owns = (ch) => (dino2d ? ownsDino(ch, cast) : !!style.ownsCharacter(ch, cast));
-  const draw3d = dino2d ? (cc, st, tt, held, cs) => drawDinos(cc, st, tt, held, cs, style) : style.drawPeople;
+  // 2D 畫風有 3D 模型的全身動物用模型算圖（critter2d.js）
+  const critter2d = !style.ownsCharacter;
+  const owns = (ch) => (critter2d ? ownsCritter(ch, cast) : !!style.ownsCharacter(ch, cast));
+  const draw3d = critter2d ? (cc, st, tt, held, cs) => drawCritters(cc, st, tt, held, cs, style) : style.drawPeople;
   const mine = states.filter(({ ch }) => owns(ch));
   const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f), cast)); };
-  // 2D 畫風的恐龍又大又長（尾巴、脖子），先畫在後面，人和小動物才不會被蓋住
-  if (dino2d) draw3dNow();
+  // 3D 算圖的動物先畫在後面（恐龍又大又長），人和小動物才不會被蓋住
+  if (critter2d) draw3dNow();
   for (const { ch, st } of states) {
     if (owns(ch)) continue;
     anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => drawProp(pt, hold, x, y, S, f));
   }
-  if (!dino2d) draw3dNow();
+  if (!critter2d) draw3dNow();
   // 飛行中的道具
   for (const f of flying(model, t)) drawProp(pt, f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin);
   // 特效

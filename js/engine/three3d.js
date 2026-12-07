@@ -7,6 +7,7 @@ import { SEAT_H, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
+import { CRITTERS } from './critters.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -364,7 +365,7 @@ function toonify(root) {
     if (!m) return m;
     // 顏色調亮、飽和一點，接近 2D 畫風的平塗色
     const col = m.color.clone(); col.offsetHSL(0, 0.08, 0.06);
-    if (!made.has(m)) made.set(m, new THREE.MeshToonMaterial({ color: col, map: m.map ?? null, gradientMap: toonRamp, transparent: m.transparent, opacity: m.opacity, side: m.side }));
+    if (!made.has(m)) made.set(m, new THREE.MeshToonMaterial({ color: col, map: m.map ?? null, vertexColors: m.vertexColors, gradientMap: toonRamp, transparent: m.transparent, opacity: m.opacity, side: m.side }));
     return made.get(m);
   };
   root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); });
@@ -953,7 +954,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const s of list) {
     const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9, pad = opt.outline ? opt.outline * 2 / m.a : 0;
-    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - (s.ch.swimY ?? 0) - pad);
+    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - pad);
   }
   const Q = 64;
   const px0 = clamp(Math.floor((x0 * m.a + m.e) / Q) * Q, 0, cw), px1 = clamp(Math.ceil((x1 * m.a + m.e) / Q) * Q, 0, cw);
@@ -981,7 +982,10 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
     inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
-    inst.root.position.set(st.x, -(GROUND - (ch.swimY ?? 0) * S), 0);
+    // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、跌倒時落回地面
+    const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
+    const up = ((C?.lift ?? 0) + (ch.swimY ?? 0) + (flier ? Math.sin(t * 2.4) * 12 : 0)) * (1 - clamp((st.pose?.lie ?? 0) + (st.pose?.sit ?? 0)) * 0.85);
+    inst.root.position.set(st.x, -(GROUND - up * S), 0);
     if (pel) {
       inst.root.updateMatrixWorld(true);
       const now = inst.root.localToWorld(pel.clone());

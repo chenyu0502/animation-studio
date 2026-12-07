@@ -18,7 +18,7 @@ import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
 import real3d from './styles/real3d.js';
 import { onModelLoaded } from './engine/three3d.js';
-import { onDinoLoaded, prepareDinos } from './engine/dino2d.js';
+import { onCritterLoaded, prepareCritters } from './engine/critter2d.js';
 import { onRealLoaded } from './engine/cinema/modular3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
@@ -312,7 +312,7 @@ $('mp4').onclick = async () => {
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
   await loadPixelArt();
   if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
-  else await prepareDinos(state.model.script.characters); // 2D 畫風的恐龍也是 3D 模型算圖
+  else await prepareCritters(state.model.script.characters); // 2D 畫風的全身動物也有 3D 模型算圖的
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
   const t0 = performance.now();
@@ -443,8 +443,8 @@ route();
 Promise.all([loadFluent(), sketch.ready()]).then(() => { renderThumbs(); draw(state.frame, true); });
 /** 3D 動畫風：選到這個畫風才下載 three.js 與動畫（約 1 MB），角色模型依劇本再載；每載完一個就重畫 */
 onEmoteLoaded(() => draw(state.frame, true));
-onModelLoaded(() => draw(state.frame, true)); // 3D 畫風的角色、2D 畫風的恐龍模型
-onDinoLoaded(() => draw(state.frame, true));
+onModelLoaded(() => draw(state.frame, true)); // 3D 畫風的角色、2D 畫風的全身動物模型
+onCritterLoaded(() => draw(state.frame, true));
 onRealLoaded(() => { if (state.style === real3d) draw(state.frame, true); });
 function load3dStyle() { return state.style.ready(state.model?.script.characters, state.model?.script.props).then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (is3d(state.style)) load3dStyle();
