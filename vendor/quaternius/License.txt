@@ -44,7 +44,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
    改用 Blender 5.0（bpy）開 .blend，把 Diffuse BSDF 換成帶原色的 Principled BSDF 再匯出 glb。
    全部再用 gltf-transform 去掉多餘關鍵格、合併重複資料、焊接頂點、量化；動畫名稱去掉「Armature|」前綴。
    - Animated Cute Fish Pack（fish/，52 個）：https://quaternius.com/packs/cutefish.html
-     魚 40 種（動畫：Swimming_Normal／Fast／Impulse、Attack、Death、Out_Of_Water），另有船、碼頭 5 種、釣竿 5 種、魚餌 6 種、蟲。
+     魚 35 種（動畫：Swimming_Normal／Fast／Impulse、Attack、Death、Out_Of_Water），另有船、碼頭 4 種、釣竿 5 種、魚餌 6 種、蟲。
    - Animated Dinosaur Pack（dinosaurs/，6 種）：https://quaternius.com/packs/animateddinosaurs.html
      暴龍、迅猛龍、三角龍、劍龍、副櫛龍、迷惑龍（動畫：Idle、Walk、Run、Jump、Attack、Death）。
    - Easy Enemy Pack（enemies/，6 個）：https://quaternius.com/packs/easyenemy.html
