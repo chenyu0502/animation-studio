@@ -29,6 +29,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       break;
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
+    case 'chair': case 'sofa': case 'bench': drawSeat(pt, p, k, x, y + 6, s, facing); break;
     case 'snowhat': drawSnowHat(pt, k, x, y, s, R); break;
     case 'fish': {
       const col = c ?? '#7fb6d8', f = facing;
@@ -93,6 +94,39 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
 /** 雪人的大小（倍數）；compile.js 算帽子、打中的高度也用它 */
 export const SNOWMAN_K = 1.05;
 /** 雪人：三顆雪球、紅蘿蔔鼻子、笑咪咪的眼睛與嘴；hat 為 false 時帽子已經被打飛 */
+/**
+ * 椅子、沙發、長椅（gy 是地面）。椅面在 SEAT_H 下面一點，坐下的人骨盆在 SEAT_H，屁股剛好壓在椅面上。
+ * 椅子是側面（椅背在 facing 的反方向），沙發、長椅是正面，坐的位子見 script.js 的 SEATS。
+ */
+function drawSeat(pt, p, k, x, gy, s, facing) {
+  const top = gy - 47 * s, R = (X, Y, w, h, r) => roundRectPts(X, Y, w, h, r);
+  if (p.kind === 'chair') {
+    const wood = p.color ?? '#a8703f', dark = shade(wood, -0.22), f = facing || 1, back = x - 30 * s * f;
+    // 後腳、椅背（在人的背後），前腳、椅面
+    pt.fill(rectPts(back - 3.5 * s, top - 64 * s, 7 * s, 64 * s + (gy - top)), dark, { key: k + 'b' });
+    pt.fill(R(back - (f > 0 ? 2 : 10) * s, top - 60 * s, 12 * s, 40 * s, 4 * s), wood, { key: k + 'bp' });
+    pt.fill(rectPts(x + 22 * s * f - 3.5 * s, top, 7 * s, gy - top), dark, { key: k + 'f' });
+    pt.fill(R(x - 34 * s, top - 3 * s, 64 * s, 9 * s, 3 * s).map(([X, Y]) => [x + (X - x) * f, Y]), wood, { key: k + 's' });
+    return;
+  }
+  if (p.kind === 'sofa') {
+    const col = p.color ?? '#5a7ac4', dark = shade(col, -0.18), hw = 228 * s;
+    for (const dx of [-hw + 14 * s, hw - 20 * s]) pt.fill(rectPts(x + dx, gy - 8 * s, 6 * s, 8 * s), '#4a3a30', { key: k + 'l' + Math.sign(dx) });
+    pt.fill(R(x - hw + 18 * s, top - 58 * s, 2 * hw - 36 * s, 64 * s, 16 * s), dark, { key: k + 'bk' });
+    pt.fill(R(x - hw + 18 * s, top - 4 * s, 2 * hw - 36 * s, gy - 8 * s - top + 4 * s, 8 * s), col, { key: k + 'base' });
+    for (let i = 0; i < 3; i++) pt.fill(R(x - hw + 24 * s + i * (2 * hw - 48 * s) / 3, top - 8 * s, (2 * hw - 48 * s) / 3 - 4 * s, 14 * s, 6 * s), shade(col, 0.1), { key: k + 'c' + i });
+    for (const sx of [-1, 1]) pt.fill(R(sx < 0 ? x - hw : x + hw - 30 * s, top - 26 * s, 30 * s, gy - 8 * s - top + 26 * s, 12 * s), dark, { key: k + 'a' + sx });
+    return;
+  }
+  // 長椅：木條椅面、椅背，兩端鐵腳
+  const wood = p.color ?? '#9a6a3f', iron = '#3c3f46', hw = 160 * s;
+  for (const sx of [-1, 1]) {
+    pt.fill(rectPts(x + sx * (hw - 12 * s) - 4 * s, top - 50 * s, 8 * s, 50 * s + (gy - top)), iron, { key: k + 'leg' + sx });
+  }
+  for (let i = 0; i < 2; i++) pt.fill(R(x - hw, top - 50 * s + i * 20 * s, 2 * hw, 12 * s, 3 * s), wood, { key: k + 'bk' + i });
+  pt.fill(R(x - hw, top - 2 * s, 2 * hw, 10 * s, 3 * s), wood, { key: k + 's' });
+}
+
 function drawSnowman(pt, k, x, y, s, hat) {
   const S = s * SNOWMAN_K;
   const ball = (cy, r, i) => pt.fill(circlePts(x, y - cy * S, r * S, 30), '#ffffff', { key: k + 'b' + i });

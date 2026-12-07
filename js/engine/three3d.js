@@ -3,7 +3,7 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
-import { sizeK } from './script.js';
+import { SEAT_H, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
@@ -886,6 +886,20 @@ export function applyPose(inst, st, t, height) {
     }
 }
 
+/**
+ * 坐下動畫最後一格的骨盆位置（模型自己的座標，還沒縮放、旋轉；每個角色只算一次）：坐上椅子時把骨盆對準椅面。
+ * 量的時候會動到骨架與根節點，要在這一格擺姿勢、定位置之前呼叫。
+ */
+export function seatPelvis(inst, height) {
+  if (inst.seat !== undefined) return inst.seat;
+  const pelvis = inst.bones.Body ?? inst.bones.Hips;
+  if (!pelvis || !inst.table?.sit) return (inst.seat = null);
+  applyPose(inst, { act: 'sit', tau: 30, dur: 30, facing: 1, pose: {} }, 0, height);
+  inst.root.position.set(0, 0, 0); inst.root.rotation.set(0, 0, 0); inst.root.scale.setScalar(1);
+  inst.root.updateMatrixWorld(true);
+  return (inst.seat = inst.root.worldToLocal(pelvis.getWorldPosition(new T.THREE.Vector3())));
+}
+
 /** 角色的朝向（繞 y 軸）：side 是側面偏離正面的角度；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面；轉圈、跳舞另外加 */
 export function poseYaw(inst, st, side) {
   const sx = st.pose?.sx ?? 1, tau = st.tau ?? 0, C = inst.table[st.act] ?? inst.table.idle;
@@ -935,12 +949,21 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
     const S = sizeK(ch) * CHAR_SCALE;
     const height = heightOf(s);
     const k = height * inst.unit;
+    // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
+    const sk = st.seat && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
+    const pel = sk > 0 ? seatPelvis(inst, height) : null;
     applyPose(inst, st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
     inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
     inst.root.position.set(st.x, -(GROUND - (ch.swimY ?? 0) * S), 0);
+    if (pel) {
+      inst.root.updateMatrixWorld(true);
+      const now = inst.root.localToWorld(pel.clone());
+      inst.root.position.x += (st.x - now.x) * sk;
+      inst.root.position.y += (-(GROUND - SEAT_H * CHAR_SCALE) - now.y) * sk;
+    }
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);
     const head = B.Head ? world(B.Head) : [st.x, GROUND - height * 0.8];

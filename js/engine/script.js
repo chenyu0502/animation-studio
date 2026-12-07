@@ -98,10 +98,20 @@ export const PROPS = {
   ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
   snowman: '雪人（大型，放在地上；被雪球打中帽子會飛掉）',
+  chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => kind === 'snowman' || !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'snowman' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
+/**
+ * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
+ * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
+ */
+export const SEATS = { chair: { slots: [0] }, sofa: { slots: [-150, 0, 150] }, bench: { slots: [-86, 86] } };
+/** 椅面高度（2D 像素，乘上 CHAR_SCALE）：大人坐下時大腿水平、小腿垂直，腳剛好踩在地上 */
+export const SEAT_H = 56;
+/** 這個場景自動放的座位 */
+export const seatKindFor = (scene) => (scene === 'room' ? 'sofa' : 'bench');
 
 export const EFFECTS = {
   impact: '撞擊', sparkle: '閃亮', hearts: '愛心', confetti: '彩帶', question: '問號', exclaim: '驚嘆號', zzz: '睡覺 Z', sweat: '汗滴', smoke: '一陣煙',
@@ -181,6 +191,7 @@ const ACTION_ALIASES = {
 };
 
 const PROP_ALIASES = {
+  椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
   snow: 'snowball', present: 'gift', 雪人: 'snowman', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
@@ -277,6 +288,8 @@ export function normalizeScript(raw) {
       if (arrive !== null && leave !== null && leave < arrive + 0.5) leave = Math.min(duration, arrive + 0.5);
       if (arrive !== null || leave !== null) prop.drive = { arrive: arrive === null ? null : Math.max(DRIVE_SEC * 0.5, arrive), leave, from: /right|右/i.test(str(p?.from)) ? 'right' : 'left' };
     }
+    // 椅子是側面：椅背在後面，人坐上去面向 facing（預設朝畫面中間）
+    if (kind === 'chair') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
     props.push(prop);
   });
   const propIds = new Set(props.map((p) => p.id));
@@ -319,6 +332,9 @@ export function normalizeScript(raw) {
   const unknown = new Set();
   let cur = null;
   const thrown = new Set();
+  // 每個角色大概在哪裡（0～100）：坐下時挑最近的座位、沒有座位時放在這裡
+  const est = Object.fromEntries(chars.map((c) => [c.id, c.x]));
+  const seatProps = () => props.filter((p) => SEATS[p.kind]);
   rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
@@ -350,6 +366,23 @@ export function normalizeScript(raw) {
       else if (Number.isFinite(Number(to))) out.to = stagePos(Number(to));
       else if (out.target) out.to = out.target;
       else out.to = null;
+    }
+    if (ACTIONS[act][2] && out.to !== null) {
+      const p = props.find((q) => q.id === out.to);
+      est[who] = typeof out.to === 'number' ? Math.min(95, Math.max(5, out.to)) : p ? p.x : est[out.to] ?? est[who];
+    }
+    // 人坐下：坐在椅子、沙發、長椅上（劇本指定的，或最近的；都沒有就在這裡放一張這個場景的座位）
+    if (act === 'sit' && chars.find((c) => c.id === who)?.kind === 'person') {
+      const ref = [a?.prop, a?.to, a?.target, a?.seat].map((v) => str(v, 20)).find((v) => v && (SEATS[props.find((p) => p.id === v)?.kind] || SEATS[propOf(v)]));
+      const near = (list) => list.sort((p, q) => Math.abs(p.x - est[who]) - Math.abs(q.x - est[who]))[0]?.id ?? null;
+      let seat = ref && propIds.has(ref) ? ref : ref ? near(seatProps().filter((p) => p.kind === propOf(ref))) : near(seatProps());
+      if (!seat && props.length < LIMITS.maxProps) {
+        const kind = (ref && propOf(ref)) || seatKindFor(scene), x = Math.min(90, Math.max(10, est[who]));
+        seat = `${kind}${props.length + 1}`;
+        props.push({ id: seat, kind, x, holder: null, color: null, ...(kind === 'chair' ? { facing: x > 50 ? -1 : 1 } : {}) });
+        propIds.add(seat);
+      }
+      if (seat) { out.seat = seat; est[who] = props.find((p) => p.id === seat).x; } else { out.do = 'idle'; notes.push('道具太多，沒有地方放座位，坐下改成站著'); }
     }
     if (a?.text) out.text = str(a.text, 40);
     if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {

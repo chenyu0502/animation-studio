@@ -1,6 +1,6 @@
 // 把劇本整理成「任何時間點都查得到狀態」的時間軸：角色位置與動作、道具在誰手上或飛在空中、
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
-import { ACTIONS, DRIVE_SEC, sizeK } from './script.js';
+import { ACTIONS, DRIVE_SEC, SEATS, SEAT_H, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
 import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -163,10 +163,37 @@ export function compile(script) {
     return best;
   };
 
+  // ---- 座位：坐下的人坐在哪一個位子（同一張沙發、長椅的人錯開，坐著的時間重疊時不坐同一個位子）
+  const taken = [];
+  /** 坐下這段一直坐到什麼時候（後面接著坐著說話、笑…也算） */
+  const seatedUntil = (a) => {
+    let end = a.t + a.dur;
+    for (const b of script.actions) {
+      if (b.who !== a.who || b.t <= a.t || b === a) continue;
+      if (b.t > end + 0.05 || !SEATED_OK.has(b.do) || ACTIONS[b.do][2]) break;
+      end = Math.max(end, b.t + b.dur);
+    }
+    return end;
+  };
+  const slotOf = new Map();
+  /** 這次坐下的位子（2D 世界座標 x）：挑沒人坐、離 nearX 最近的位子 */
+  const seatX = (a, nearX) => {
+    if (slotOf.has(a)) return slotOf.get(a);
+    const p = propById[a.seat], cx = stageX(p.x), end = seatedUntil(a);
+    const xs = SEATS[p.kind].slots.map((o) => clamp(cx + o * CHAR_SCALE, MIN_X, MAX_X));
+    const free = xs.map((x, i) => i).filter((i) => !taken.some((o) => o.seat === a.seat && o.slot === i && o.t0 < end && a.t < o.t1));
+    const pool = free.length ? free : xs.map((x, i) => i);
+    const i = pool.sort((m, n) => Math.abs(xs[m] - nearX) - Math.abs(xs[n] - nearX))[0];
+    taken.push({ seat: a.seat, slot: i, t0: a.t, t1: end });
+    slotOf.set(a, xs[i]);
+    return xs[i];
+  };
+
   for (const a of script.actions) {
     const ch = byId[a.who];
     if (!ch) continue;
-    const t0 = a.t, t1 = a.t + a.dur;
+    let t0 = a.t;
+    const t1 = a.t + a.dur;
     const here = placeAt(a.who, t0);
     let facing = here.facing, x1 = here.x;
     // 移動
@@ -194,8 +221,10 @@ export function compile(script) {
         dest = a.do === 'flee' ? other - side * 3 * minGap(ch, byId[a.to]) : other + side * touchGap(ch, byId[a.to]);
       } else if (a.to && propById[a.to]) { propX = propPlaceAt(a.to, t0).x; dest = propX + (here.x < propX ? -1 : 1) * reach(ch); }
       else dest = here.x + facing * (a.do === 'flee' ? 500 : 320);
+      // 走過去之後馬上坐下：直接走到要坐的位子
+      const sitSoon = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'sit' && b.seat && propById[b.seat]);
       // 走到畫面外（離場）：直接走出去，不用找落腳點
-      x1 = typeof a.to === 'number' && isOff(dest) ? dest : placeFor(clamp(dest, MIN_X, MAX_X), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX);
+      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : placeFor(clamp(dest, MIN_X, MAX_X), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX);
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
@@ -205,8 +234,22 @@ export function compile(script) {
       const xs = chars.filter((c) => c.id !== a.who).map((c) => placeAt(c.id, t0).x).filter((x) => x > 0 && x < W);
       if (xs.length) { const ox = xs.reduce((s, x) => s + x, 0) / xs.length; if (Math.abs(ox - here.x) > 40) facing = ox > here.x ? 1 : -1; }
     }
+    // 坐下：不在位子上就先走過去（走路的時間從坐下這段扣，太遠就用跑的），椅子照椅子的方向坐
+    let seatOn = null;
+    if (a.do === 'sit' && a.seat && propById[a.seat]) {
+      const sx = seatX(a, here.x), d = Math.abs(sx - here.x);
+      seatOn = a.seat;
+      if (d > 6) {
+        const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.9)), f = sx > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+        segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: sx, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(here.x, sx, (t - t0) / w) - 960) / 1400, -0.6, 0.6) });
+        t0 += w; facing = f;
+      }
+      x1 = here.x = sx;
+      if (propById[a.seat].kind === 'chair') facing = propById[a.seat].facing ?? facing;
+    }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0 });
+    segs[a.who].push({ t0, t1, act: a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -223,7 +266,7 @@ export function compile(script) {
     }
     // 衣服摩擦、椅子吱嘎（人才有）：坐下（客廳是椅子吱嘎聲）、躺下睡覺、擁抱、舉起東西
     if (ch.kind === 'person') {
-      if (a.do === 'sit') sfx.push({ t: t0 + 0.3, kind: script.scene === 'room' ? 'creak' : 'cloth' });
+      if (a.do === 'sit') sfx.push({ t: t0 + 0.3, kind: seatOn || script.scene === 'room' ? 'creak' : 'cloth' });
       if (a.do === 'sleep' || a.do === 'hug' || a.do === 'lift') sfx.push({ t: t0 + 0.15, kind: 'cloth' });
     }
     // 道具
@@ -371,10 +414,13 @@ export function charState(model, id, t) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
     pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t) });
     if (seat) {
-      // 坐在地上做動作：下半身維持坐姿，上半身做原本的動作
+      // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
       pose = { ...pose, legF: sp.legF, legB: sp.legB, bodyY: sp.bodyY + Math.min(0, (pose.bodyY ?? 0)) * 0, sitK: sp.sitK, lean: (pose.lean ?? 0) * 0.6 };
     }
+    // 坐在椅子、沙發、長椅上：屁股在椅面的高度（rig.js 依 seatH 放骨盆）
+    const on = cur.act === 'sit' ? cur : seat;
+    if (on?.seat) pose = { ...pose, seatH: SEAT_H * CHAR_SCALE };
     // 剛開始的 0.18 秒從前一個姿勢（或站姿）過渡
     if (tau < BLEND) {
       const before = prev && prev.t1 > cur.t0 - 0.05
@@ -439,7 +485,7 @@ export function charState(model, id, t) {
   if (seat) {
     // 3D：坐著做的動作，骨架維持坐下的動畫
     // seatTau、seatLeft：坐著做的這個動作開始多久、還剩多久（3D 換成坐著說話的動畫時交叉淡入、淡出用）
-    return { x, facing, pose, hold, talking, act: 'sit', ...anim, tau: t - seat.t0, dur: seat.t1 - seat.t0, seatedAct: cur.act, seatTau: t - cur.t0, seatLeft: cur.t1 - t };
+    return { x, facing, pose, hold, talking, act: 'sit', ...anim, tau: t - seat.t0, dur: seat.t1 - seat.t0, seatedAct: cur.act, seatTau: t - cur.t0, seatLeft: cur.t1 - t, seat: seat.seat ?? null };
   }
   if (cur) {
     Object.assign(anim, { tau: t - cur.t0, dur: cur.t1 - cur.t0 });
@@ -450,7 +496,7 @@ export function charState(model, id, t) {
     const last = list.filter((s) => s.t1 <= t).pop();
     if (last) Object.assign(anim, { tau: t - last.t1, dur: 1, prevAct: last.act, prevTau: last.t1 - last.t0, prevDur: last.t1 - last.t0 });
   }
-  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim };
+  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */

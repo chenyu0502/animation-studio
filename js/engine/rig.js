@@ -388,7 +388,8 @@ function drawPerson(pt, ch, st, drawProp) {
   const reach = Math.max(legEnd(p.legF), legEnd(p.legB));
   const sitDrop = (p.sitK ?? 0) * 0;
   let hipY = GROUND - reach - p.bodyY * S - sitDrop;
-  if (p.sitK) hipY = GROUND - lerp(reach, 36 * S, p.sitK) - p.bodyY * 0;
+  // 坐在椅子上（seatH：椅面高度）時屁股落在椅面；沒有椅子（動物以外不會發生）時坐在地上
+  if (p.sitK) hipY = GROUND - lerp(reach, p.seatH ?? 36 * S, p.sitK) - p.bodyY * 0;
   const X = st.x;
   // 局部座標（面向右），最後依 facing 鏡射、依 rot 繞腳底旋轉
   const pivot = [X, GROUND];

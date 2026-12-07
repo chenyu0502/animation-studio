@@ -769,7 +769,7 @@ test('RPG 音效：客廳進出開關門、坐下、拿書；錄音檔都在', a
     return compile(s).sfx.map((e) => e.kind).filter((k) => k !== 'step');
   };
   assert.deepEqual(mk('room'), ['door-open', 'creak', 'book', 'door-close']);
-  assert.deepEqual(mk('park'), ['cloth', 'book']);
+  assert.deepEqual(mk('park'), ['creak', 'book'], '公園坐在長椅上也是吱嘎聲');
 });
 
 test('像素風：背景零件與表情泡泡的對應都有圖檔', async () => {
@@ -847,4 +847,31 @@ test('坐著說話：坐下後接著說話、揮手，3D 用的狀態維持坐�
   assert.ok(st.talking, '對話框照常出現');
   assert.equal(charState(m, 'a', 5).seatedAct, 'wave');
   assert.equal(charState(m, 'a', 1).seatedAct, undefined, '坐下的過程本身不是坐著做的動作');
+});
+
+test('坐下要有座位：先走到椅子、沙發、長椅再坐；沒有座位時一開始就放一張，不會憑空坐下', async () => {
+  const { SEAT_H } = await import('../js/engine/script.js');
+  const { CHAR_SCALE } = await import('../js/engine/core.js');
+  // 客廳：劇本有沙發，兩個人坐同一張沙發要坐不同的位子；指定椅子的人坐椅子
+  const r = normalizeScript({ title: 'x', scene: 'room', duration: 8, characters: [{ id: 'a', name: '小明', x: 10 }, { id: 'b', name: '小美', x: 90 }, { id: 'c', name: '阿華', x: 50 }],
+    props: [{ id: 'so', kind: '沙發', x: 50 }, { id: 'ch', kind: 'chair', x: 80 }],
+    actions: [{ t: 0.5, who: 'a', do: 'sit', dur: 3 }, { t: 0.5, who: 'c', do: 'sit', dur: 3 }, { t: 0.5, who: 'b', do: 'sit', to: 'ch', dur: 3 }] });
+  assert.deepEqual(r.script.actions.map((a) => a.seat), ['so', 'so', 'ch']);
+  const m = compile(r.script);
+  const segA = m.segs.a;
+  assert.equal(segA[0].act, 'walk', '離沙發遠：先走過去');
+  assert.equal(segA[1].act, 'sit'); assert.equal(segA[1].seat, 'so');
+  assert.notEqual(charState(m, 'a', 3).x, charState(m, 'c', 3).x, '同一張沙發坐不同位子');
+  const st = charState(m, 'a', 3);
+  assert.equal(st.pose.seatH, SEAT_H * CHAR_SCALE, '屁股在椅面的高度');
+  assert.equal(st.seat, 'so');
+  // 公園：劇本沒有座位，自動放一張長椅，從第 0 秒就在
+  const p = normalizeScript({ title: 'x', scene: 'park', duration: 6, characters: [{ id: 'a', name: '小明', x: 30 }], actions: [{ t: 1, who: 'a', do: 'sit', dur: 2 }] });
+  const bench = p.script.props.find((q) => q.kind === 'bench');
+  assert.ok(bench, '自動放長椅');
+  assert.equal(p.script.actions[0].seat, bench.id);
+  assert.ok(groundProps(compile(p.script), 0).some((q) => q.id === bench.id), '一開始就在場景裡');
+  // 動物坐下不用椅子
+  const d = normalizeScript({ title: 'x', duration: 5, characters: [{ id: 'd', name: '小狗', kind: 'dog' }], actions: [{ t: 1, who: 'd', do: 'sit' }] });
+  assert.equal(d.script.props.length, 0); assert.equal(d.script.actions[0].seat, undefined);
 });

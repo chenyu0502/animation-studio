@@ -3,12 +3,12 @@
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg } from '../core.js';
-import { NOSE, SIZES, sizeK } from '../script.js';
+import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyPose, assign, load3d, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
 import { buildWorld, makeSnowman } from './world.js';
@@ -151,34 +151,38 @@ function actor3d(ch, a) {
   return inst;
 }
 
-/** 寫實人物坐下時的椅子：先算坐好時骨盆在模型裡的位置（只算一次），椅面放在骨盆下方 */
-function seatOf(inst) {
-  if (inst.seat) return inst.seat;
-  const C = REAL_CLIPS.sit, ac = inst.actions[C.clip];
-  if (!ac) return null;
-  for (const x of Object.values(inst.actions)) x.enabled = false;
-  ac.enabled = true; ac.setEffectiveWeight(1); ac.time = ac.getClip().duration - 1e-3;
-  inst.mixer.update(0);
-  inst.root.position.set(0, 0, 0); inst.root.rotation.set(0, 0, 0); inst.root.scale.setScalar(1);
-  inst.root.updateMatrixWorld(true);
-  return (inst.seat = inst.root.worldToLocal(inst.bones.Body.getWorldPosition(new (three().THREE.Vector3)())));
-}
-function chair3d(id, inst, seat, groundY) {
-  const src = interior.get('chair_1');
-  if (!src) return;
+/**
+ * 椅子、沙發、長椅（script.js 的 SEATS）：和 2D 一樣寬（座位間距一樣），椅面高度是 SEAT_TOP，正面朝鏡頭，放在角色後面一點（SEAT_Z）。
+ * 椅子、沙發用室內家具模型（top：椅面在模型高度的比例，量過的），長椅用程式組成（和 world.js 公園的長椅一樣）。
+ */
+const SEAT_Z = -0.55, SEAT_TOP = (SEAT_H * CHAR_SCALE) / U;
+const SEAT3D = { chair: { m: 'chair_1', top: 0.44, w: 0.62 }, sofa: { m: 'couch_medium1', top: 0.42, w: (2 * 228 * CHAR_SCALE) / U } };
+function seat3d(p, X, groundY) {
   const { THREE } = three();
-  const o = solid('chair:' + id, () => src.clone());
-  const p = inst.root.localToWorld(seat.clone());
-  // 椅面高度 = 骨盆高度減一點；chair_1 的椅面約在整張椅子高度的 CHAIR_SEAT
-  const h = (p.y - groundY) * 0.86 / CHAIR_SEAT;
-  if (!o.userData.h) o.userData.h = new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3()).y;
-  o.scale.setScalar(h / o.userData.h);
-  // 椅子往後放一點，椅背在人的背後
-  const back = new THREE.Vector3(0, 0, -0.06 * h).applyEuler(inst.root.rotation);
-  o.position.set(p.x + back.x, groundY, p.z + back.z);
-  o.rotation.set(0, inst.root.rotation.y + CHAIR_YAW, 0);
+  const S = SEAT3D[p.kind];
+  const o = solid('seat:' + p.id, () => {
+    if (S) {
+      const src = interior.get(S.m);
+      if (!src) return new THREE.Group();
+      const c = src.clone(), size = new THREE.Box3().setFromObject(src).getSize(new THREE.Vector3());
+      const k = SEAT_TOP / (S.top * size.y);
+      c.scale.set(Math.max(k, S.w / size.x), k, k);
+      const g = new THREE.Group(); g.add(c);
+      return g;
+    }
+    // 長椅：木條椅面與椅背、兩端鐵腳
+    const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: p.color ?? '#9a6a3f', roughness: 0.8 }), iron = new THREE.MeshStandardMaterial({ color: '#3c3f46', roughness: 0.6 });
+    const w = (2 * 160 * CHAR_SCALE) / U, T = SEAT_TOP;
+    const box = (sx, sy, sz, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); };
+    for (let i = 0; i < 3; i++) box(w, 0.06, 0.16, wood, 0, T - 0.03, -0.18 + i * 0.18);
+    for (let i = 0; i < 2; i++) box(w, 0.14, 0.05, wood, 0, T + 0.24 + i * 0.18, -0.3);
+    for (const bx of [-1, 1]) { box(0.06, T, 0.5, iron, bx * (w / 2 - 0.12), T / 2, -0.06); box(0.06, 0.5, 0.06, iron, bx * (w / 2 - 0.12), T + 0.2, -0.3); }
+    return g;
+  });
+  o.position.set(X, groundY, SEAT_Z);
+  o.rotation.set(0, 0, 0);
+  if (S && p.color) o.traverse((m) => { if (m.isMesh && !m.userData.tinted) { m.material = m.material.clone(); m.material.color.set(p.color); m.userData.tinted = true; } });
 }
-const CHAIR_SEAT = 0.5, CHAIR_YAW = 0;
 
 function beastActor(ch, a, i) {
   const k = ch.id + '|' + a.beast;
@@ -402,14 +406,22 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const a = r;
       const inst = a.cat ? catActor(ch, a) : a.beast ? beastActor(ch, a, i) : actor3d(ch, a);
       const hm = heightM(ch, a);
-      const seat = a.real && REAL_CLIPS[st.act]?.seat ? seatOf(inst) : null;
+      // 坐在椅子上：先量好坐下時骨盆的位置（量的時候會動到骨架與根節點，要在擺姿勢、定位置之前）
+      const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
+      const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
+      // 坐在椅子、沙發、長椅上：轉向鏡頭，骨盆對準椅面（坐下、站起來的過程跟著 sitK 移過去）
+      if (pel) {
+        inst.root.rotation.y = lerp(inst.root.rotation.y, st.facing * 0.35, sk);
+        inst.root.updateMatrixWorld(true);
+        const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + SEAT_TOP, SEAT_Z + 0.08);
+        inst.root.position.add(want.sub(now).multiplyScalar(sk));
+      }
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);
-      if (seat) chair3d(ch.id, inst, seat, Y);
       const B = inst.bones;
       const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
@@ -488,6 +500,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.rotation.set(0, 0, -(p.spin ?? 0));
       continue;
     }
+    if (SEATS[p.kind]) { seat3d(p, X, stage.world.heightAt(X, SEAT_Z)); continue; }
     const o3 = prop3d('ground:' + p.id, p, 1);
     if (o3) {
       const P = PROPS3D[p.kind], Z = P.z ?? -0.15;

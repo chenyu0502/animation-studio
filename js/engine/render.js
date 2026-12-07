@@ -1,7 +1,7 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
 import { critterLift } from './critters.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
-import { NOSE, sizeK } from './script.js';
+import { NOSE, SEATS, sizeK } from './script.js';
 import { charState, flying, groundProps } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
@@ -159,4 +159,4 @@ export function renderFrame(ctx, model, style, tReal) {
 export { W, H, FPS };
 
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
-const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || (p.scale ?? 1) > 1.05;
+const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
