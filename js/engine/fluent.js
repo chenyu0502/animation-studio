@@ -32,6 +32,16 @@ export const EXTRA_PROPS = {
   camera: ['camera', '相機', ['照相機'], 50, 1, 4], gem: ['gem-stone', '寶石', ['diamond', '鑽石'], 46, 1, 4], trophy: ['trophy', '獎盃', ['cup'], 64, 1, 4],
   popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],
   skateboard: ['skateboard', '滑板', [], 70, 1, 4],
+  // 3D 用 Ultimate Food Pack 的模型（汽水、蘑菇、起司、荷包蛋、餐具、辣椒、罐子、瓶子、南瓜）
+  soda: ['cup-with-straw', '汽水', ['可樂', '飲料', '果汁', '奶茶', '珍珠奶茶', 'soda', 'cola', 'juice'], 50, 1, 4], mushroom: ['mushroom', '蘑菇', ['香菇', 'mushroom'], 46, 1, 4],
+  cheese: ['cheese-wedge', '起司', ['乳酪', '起士', 'cheese'], 44, 1, 4], friedegg: ['cooking', '荷包蛋', ['煎蛋', 'fried egg'], 46, 1, 4],
+  chopsticks: ['chopsticks', '筷子', [], 50, 1, 4], fork: ['fork-and-knife', '刀叉', ['叉子', '餐具', 'fork', 'knife'], 50, 1, 4], spoon: ['spoon', '湯匙', ['勺子', '湯勺'], 46, 1, 4],
+  chili: ['hot-pepper', '辣椒', ['紅辣椒', '紅椒', 'chili'], 46, 1, 4], jar: ['jar', '罐子', ['果醬', '花生醬', 'jam'], 48, 1, 4],
+  bottle: ['bottle-with-popping-cork', '瓶子', ['香檳', '酒瓶', 'bottle'], 56, 1, 4], pumpkin: ['jack-o-lantern', '南瓜', ['萬聖節南瓜', 'pumpkin'], 50, 1, 4],
+  // 家具（大型，3D 用 Ultimate House Interior Pack 的模型）
+  bed: ['bed', '床', ['床鋪', '單人床'], 330, 1, 4, true], plant: ['potted-plant', '盆栽', ['植物', '盆景', '花盆', 'plant'], 200, 1, 4, true],
+  door: ['door', '門', ['大門', '房門'], 420, 1, 4, true], toilet: ['toilet', '馬桶', ['廁所'], 200, 1, 4, true],
+  bathtub: ['bathtub', '浴缸', ['澡盆'], 240, 1, 4, true], trashcan: ['wastebasket', '垃圾桶', ['垃圾', 'trash can', 'trash'], 150, 1, 4, true],
   // 釣魚（3D 用 Animated Cute Fish Pack 的釣竿、蟲、小船）
   fishingrod: ['fishing-pole', '釣竿', ['釣魚竿', '魚竿', 'fishing rod', 'fishing pole', 'rod'], 110, 1, 10], worm: ['worm', '蟲', ['魚餌', '蚯蚓', '毛毛蟲', 'bait', 'lure'], 44, 1, 4],
   car: ['automobile', '汽車', ['車', '車子', 'automobile'], 470, 1, 4, true], bus: ['bus', '公車', ['巴士', '公共汽車'], 620, 1, 4, true],

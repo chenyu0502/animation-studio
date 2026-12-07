@@ -22,6 +22,14 @@ export const PROPS3D = {
   // 釣魚（Animated Cute Fish Pack，fish/）：釣竿、蟲拿在手上；小船、碼頭側面朝鏡頭，放在角色後面
   fishingrod: { m: 'fish/fishingrod_lvl1', k: 3.2, lean: 0.75 }, worm: { m: 'fish/worm', k: 0.9 },
   boat: { m: 'fish/boat', hM: 0.95, yaw: Math.PI / 2, z: -1.6 }, dock: { m: 'fish/dock_long', hM: 1.6, yaw: Math.PI / 2, z: -2.2 },
+  // 其他食物與餐具（Ultimate Food Pack）
+  soda: { m: 'food/soda' }, mushroom: { m: 'food/mushroom' }, cheese: { m: 'food/cheese_singles', tilt: 0.8 }, friedegg: { m: 'food/egg_fried', tilt: 1.0 },
+  chopsticks: { m: 'food/chopsticks', yaw: 0.5, tilt: 0.4 }, fork: { m: 'food/fork', tilt: 0.6 }, spoon: { m: 'food/spoon', tilt: 0.6 }, chili: { m: 'food/pepper_red', yaw: 0.4 },
+  jar: { m: 'food/jar_large' }, bottle: { m: 'food/bottle1' }, pumpkin: { m: 'food/pumpkin' },
+  // 家具（Ultimate House Interior Pack）：正面朝鏡頭，放在角色後面
+  bed: { m: 'interior/bed_single', hM: 0.8, yaw: Math.PI / 2, z: -1.4 }, plant: { m: 'interior/houseplant_1', hM: 1.0, z: -0.9 },
+  door: { m: 'interior/door_1', hM: 2.1, z: -1.2 }, toilet: { m: 'interior/bathroom_toilet', hM: 0.75, z: -0.9 },
+  bathtub: { m: 'interior/bathroom_bathtub', hM: 0.6, z: -1.2 }, trashcan: { m: 'interior/trashcan_small1', hM: 0.55, z: -0.7 },
 };
 /** 劇本用到、有 3D 模型的道具檔案（匯出前先載入） */
 export const props3dFiles = (props = []) => [...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))];

@@ -884,3 +884,10 @@ test('釣魚道具：釣竿、蟲拿得起來；小船、碼頭是大型道具�
   assert.ok(isBigProp('boat') && isBigProp('dock') && !isBigProp('fishingrod') && !isBigProp('worm'));
   assert.equal(script.props[3].holder, null, '碼頭拿不起來');
 });
+
+test('素材包新道具：食物、餐具（拿得起來）與家具（大型）都認得中文名', () => {
+  const { script } = normalizeScript({ title: 'x', scene: 'room', duration: 5, characters: [{ id: 'a', name: '小明' }],
+    props: [{ id: '1', kind: '可樂' }, { id: '2', kind: '香菇' }, { id: '3', kind: '筷子' }, { id: '4', kind: '南瓜' }, { id: '5', kind: '床' }, { id: '6', kind: '盆栽' }, { id: '7', kind: '垃圾桶' }], actions: [] });
+  assert.deepEqual(script.props.map((p) => p.kind), ['soda', 'mushroom', 'chopsticks', 'pumpkin', 'bed', 'plant', 'trashcan']);
+  assert.ok(isBigProp('bed') && isBigProp('door') && !isBigProp('soda') && !isBigProp('fork'));
+});
