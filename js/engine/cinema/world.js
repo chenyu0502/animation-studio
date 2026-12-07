@@ -422,7 +422,7 @@ export function buildWorld(THREE, script, kit = {}) {
       for (const sx of [-14, 14]) mesh(new THREE.BoxGeometry(0.3, 7, 20), wallM, sx, 3.5, 6);
       mesh(new THREE.BoxGeometry(40, 0.25, 0.1), trim, 0, 0.12, -3.82);
       // 窗：外面的天空（依時段）
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), new THREE.MeshBasicMaterial({ color: night ? '#1b2c58' : time === 'sunset' ? '#ffb784' : '#bfe3ff' }));
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), new THREE.MeshBasicMaterial({ color: night ? '#1b2c58' : weather === 'rain' || weather === 'snow' ? '#a7b2bf' : time === 'sunset' ? '#ffb784' : '#bfe3ff' }));
       win.position.set(4.5, 3.2, -3.83); root.add(win);
       for (const [w, h, x, y] of [[3.8, 0.12, 4.5, 4.46], [3.8, 0.12, 4.5, 1.94], [0.12, 2.6, 2.6, 3.2], [0.12, 2.6, 6.4, 3.2], [0.08, 2.4, 4.5, 3.2]]) mesh(new THREE.BoxGeometry(w, h, 0.08), trim, x, y, -3.78);
       // 家具：有載入 Quaternius 的室內家具模型就用模型（kit.interior，render3d.js 載入），沒有就用程式畫的
@@ -499,8 +499,19 @@ export function buildWorld(THREE, script, kit = {}) {
 
   // ---------------------------------------------------------------- 天氣（會跟著時間動）
   const wrap = (v, a, b) => a + ((((v - a) % (b - a)) + (b - a)) % (b - a));
-  if (weather === 'snow') particles(1200, '#ffffff', 0.06, (i, t, b) => [b[0] + Math.sin(t * 0.8 + i) * 0.3, wrap(b[1] - t * 0.9, -0.2, 10), b[2]], [-16, 16], [0, 10], [-10, 8]);
-  if (weather === 'rain') {
+  // 室內（客廳）不下雨、不下雪：只在窗外看得到（窗框裡的雨絲、雪花）
+  const indoor = sceneId === 'room';
+  if (indoor && (weather === 'rain' || weather === 'snow')) {
+    const rain = weather === 'rain', n = rain ? 70 : 50, pos = new Float32Array(n * 6), base = [];
+    for (let i = 0; i < n; i++) base.push([rr(2.75, 6.25), rr(2.05, 4.35)]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: rain ? '#e8eef6' : '#ffffff', transparent: true, opacity: rain ? 0.7 : 0.95 }));
+    lines.frustumCulled = false; root.add(lines);
+    const len = rain ? 0.22 : 0.035;
+    updaters.push((t) => { base.forEach(([x, y], i) => { const yy = 2.05 + len + wrap(y - t * (rain ? 3.2 : 0.4) - 2.05, 0, 2.3 - len); const xx = rain ? x : x + Math.sin(t + i) * 0.05; pos.set([xx - (rain ? 0.03 : 0.02), yy, -3.81, xx, yy - len, -3.81], i * 6); }); g.attributes.position.needsUpdate = true; });
+  }
+  if (weather === 'snow' && !indoor) particles(1200, '#ffffff', 0.06, (i, t, b) => [b[0] + Math.sin(t * 0.8 + i) * 0.3, wrap(b[1] - t * 0.9, -0.2, 10), b[2]], [-16, 16], [0, 10], [-10, 8]);
+  if (weather === 'rain' && !indoor) {
     const n = 1500, pos = new Float32Array(n * 6), base = [];
     for (let i = 0; i < n; i++) base.push([rr(-16, 16), rr(0, 12), rr(-10, 8)]);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -508,7 +519,7 @@ export function buildWorld(THREE, script, kit = {}) {
     lines.frustumCulled = false; root.add(lines);
     updaters.push((t) => { base.forEach(([x, y, z], i) => { const yy = wrap(y - t * 9, -0.2, 12); pos.set([x - 0.04, yy, z, x, yy - 0.35, z], i * 6); }); g.attributes.position.needsUpdate = true; });
   }
-  if (weather === 'leaves' || weather === 'petals') {
+  if ((weather === 'leaves' || weather === 'petals') && !indoor) {
     const c = weather === 'leaves' ? '#e08a2c' : '#ffb3cf';
     particles(260, c, 0.09, (i, t, b) => [b[0] + Math.sin(t * 0.9 + i) * 0.8 + t * 0.3, wrap(b[1] - t * 0.7, -0.1, 7), b[2] + Math.cos(t * 0.6 + i) * 0.4], [-16, 16], [0, 7], [-8, 6]);
   }

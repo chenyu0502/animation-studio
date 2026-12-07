@@ -18,6 +18,8 @@ import { CRITTERS, critterLift } from '../critters.js';
 import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
 import { REAL_CLIPS, realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
+// 素材的網址要從這個檔案的位置算（模型載入器的相對路徑是從網頁算的：網站放在 /animate/ 底下時會差一層，抓到首頁）
+const VENDOR = new URL('../../../vendor/', import.meta.url).href;
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
 const U = (200 * CHAR_SCALE) / 1.55;
@@ -55,7 +57,7 @@ export const INTERIOR = ['couch_medium1', 'chair_1', 'table_roundlarge', 'booksh
 const interior = new Map();
 async function loadInterior() {
   const { THREE, loader } = three();
-  await Promise.all(INTERIOR.map((n) => loader.loadAsync(`../../../vendor/quaternius/interior/${n}.glb`).then((g) => {
+  await Promise.all(INTERIOR.map((n) => loader.loadAsync(VENDOR + `quaternius/interior/${n}.glb`).then((g) => {
     const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
     g.scene.position.set(-c.x, -box.min.y, -c.z);
     const o = new THREE.Group(); o.add(g.scene);
@@ -72,7 +74,7 @@ export const SCENERY = [
   'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single', 'oga/bench', 'items/mushroom',
 ];
 /** 模型檔：oga/ 開頭的在 vendor/oga/（OpenGameArt），其他在 vendor/quaternius/；YAW：正面不是朝 +z 的先轉正 */
-export const sceneryUrl = (n) => (n.startsWith('oga/') ? `../../../vendor/${n}.glb` : `../../../vendor/quaternius/${n}.glb`);
+export const sceneryUrl = (n) => VENDOR + (n.startsWith('oga/') ? `${n}.glb` : `quaternius/${n}.glb`);
 const SCENERY_YAW = { 'oga/bench': Math.PI / 2 };
 const scenery = new Map();
 async function loadScenery() {

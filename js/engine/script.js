@@ -350,6 +350,7 @@ export function normalizeScript(raw) {
   // 每個角色大概在哪裡（0～100）：坐下時挑最近的座位、沒有座位時放在這裡
   const est = Object.fromEntries(chars.map((c) => [c.id, c.x]));
   const seatProps = () => props.filter((p) => SEATS[p.kind]);
+  const sitters = new Map(); // 座位 id → 排到這個座位的人
   rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
@@ -390,14 +391,20 @@ export function normalizeScript(raw) {
     if (act === 'sit' && chars.find((c) => c.id === who)?.kind === 'person') {
       const ref = [a?.prop, a?.to, a?.target, a?.seat].map((v) => str(v, 20)).find((v) => v && (SEATS[props.find((p) => p.id === v)?.kind] || SEATS[propOf(v)]));
       const near = (list) => list.sort((p, q) => Math.abs(p.x - est[who]) - Math.abs(q.x - est[who]))[0]?.id ?? null;
-      let seat = ref && propIds.has(ref) ? ref : ref ? near(seatProps().filter((p) => p.kind === propOf(ref))) : near(seatProps());
+      // 座位坐滿了（沙發 3 人、長椅 2 人、椅子 1 人）就不再排人上去，免得人疊在一起：改找別的空位，都滿了再加一張椅子
+      const open = (p) => { const s = sitters.get(p.id); return !s || s.has(who) || s.size < SEATS[p.kind].slots.length; };
+      let seat = ref && propIds.has(ref) ? ref : ref ? near(seatProps().filter((p) => p.kind === propOf(ref) && open(p))) : near(seatProps().filter(open));
+      if (seat && !open(props.find((p) => p.id === seat))) seat = near(seatProps().filter((p) => p.kind === props.find((q) => q.id === seat).kind && open(p))) ?? near(seatProps().filter(open));
       if (!seat && props.length < LIMITS.maxProps) {
-        const kind = (ref && propOf(ref)) || seatKindFor(scene), x = Math.min(90, Math.max(10, est[who]));
+        const others = seatProps(), kind = others.length ? 'chair' : (ref && propOf(ref)) || seatKindFor(scene);
+        // 新座位放在離其他座位最遠的地方（不和沙發疊在一起）
+        let x = Math.min(90, Math.max(10, est[who]));
+        if (others.length) { let best = -1; for (let c = 12; c <= 88; c += 2) { const d = Math.min(...others.map((p) => Math.abs(p.x - c) - (p.kind === 'sofa' ? 14 : p.kind === 'bench' ? 9 : 4))); if (d > best) { best = d; x = c; } } }
         seat = `${kind}${props.length + 1}`;
         props.push({ id: seat, kind, x, holder: null, color: null, ...(kind === 'chair' ? { facing: x > 50 ? -1 : 1 } : {}) });
         propIds.add(seat);
       }
-      if (seat) { out.seat = seat; est[who] = props.find((p) => p.id === seat).x; } else { out.do = 'idle'; notes.push('道具太多，沒有地方放座位，坐下改成站著'); }
+      if (seat) { out.seat = seat; est[who] = props.find((p) => p.id === seat).x; if (!sitters.has(seat)) sitters.set(seat, new Set()); sitters.get(seat).add(who); } else { out.do = 'idle'; notes.push('道具太多，沒有地方放座位，坐下改成站著'); }
     }
     if (a?.text) out.text = str(a.text, 40);
     if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
