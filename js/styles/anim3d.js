@@ -14,7 +14,7 @@ export default {
   /** 鏡頭對焦用的身高：3D 人物比 2D 矮、頭比較小（render.js 的 cameraAt） */
   charHeight: (ch, cast) => height3d(ch, cast),
   /** cast：劇本的角色；有給就連這些角色的模型一起等 */
-  /** 有 Quaternius 模型的道具（cinema/props3d.js）用立體模型畫，其他道具與背景照 Q 版小鎮風 */
+  /** 有 Quaternius 模型的道具（cinema/props3d.js）與雪人、雪球、椅子、沙發、長椅用立體模型畫，其他道具與背景照 Q 版小鎮風 */
   prop3d: (ctx, p, x, y, S, f, spin, mode) => drawProp3d(ctx, p, x, y, S, f, spin, mode),
   ready: (cast, props) => Promise.all([cozy.ready?.(), cast ? prepare3d(cast) : load3d(), props ? prepareProps3d(props) : null]),
 };

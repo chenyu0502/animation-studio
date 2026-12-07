@@ -13,6 +13,8 @@ import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
 import { EXTRA_PROPS } from './fluent.js';
+import { makeSnowman } from './cinema/world.js';
+import { SNOWMAN_K } from './things.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -1061,28 +1063,20 @@ function propObject(kind) {
 /** 劇本用到、有模型的道具先載入（匯出前） */
 export async function prepareProps3d(props = []) {
   if (!(await load3d())) return;
-  await Promise.all([...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))].map((f) => want(f)));
+  await Promise.all([...new Set(props.map((p) => PROPS3D[p.kind]?.m ?? SEAT_MODEL[p.kind]?.m).filter(Boolean))].map((f) => want(f)));
 }
 /**
  * 畫一個立體道具。mode：'ground' 地上（x, y 是底部中心）、'hold' 拿在手上（x, y 是手）、'fly' 飛行中（x, y 是中心，spin 旋轉）。
  * s：2D 圖的縮放（地上的一般道具是 1，跟角色一樣大的是 CHAR_SCALE）。回傳 true 表示已經畫好
  */
 export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'ground') {
+  if (!T) return false;
+  if (SOLIDS[p.kind]) return drawSolid(ctx, p, x, y, s, facing, spin, mode);
   const P = PROPS3D[p.kind];
-  if (!T || !P) return false;
+  if (!P) return false;
   if (!modelLoaded(P.m)) { want(P.m); return false; }
   const { THREE } = T;
-  if (!propGL) {
-    const canvas = document.createElement('canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setClearColor(0x000000, 0);
-    const sc = new THREE.Scene();
-    sc.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-300, 600, 800); sc.add(sun);
-    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100); cam.position.set(0, 0, 50);
-    propGL = { renderer, scene: sc, camera: cam, holder: new THREE.Group() };
-    sc.add(propGL.holder);
-  }
+  propSetup();
   const o = propObject(p.kind);
   // 大小（世界座標的像素）：大型道具照真實高度（3D 人物 200 ＝ 1.55 公尺），其他照 2D 圖的高度（最長邊）
   const eat = 1 - 0.65 * clamp(p.eatK ?? 0);
@@ -1093,12 +1087,95 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   const g = propGL.holder;
   g.clear(); g.add(o);
   g.rotation.set(0, f < 0 ? Math.PI : 0, mode === 'fly' ? -spin : 0);
+  return renderHolder(ctx, x, y, H, mode === 'fly' ? 'center' : mode === 'hold' ? 0.3 : 0);
+}
+
+// 雪人、雪人帽子、雪球、椅子、沙發、長椅：和 3D 電影風一樣是立體的，大小、位置對齊 2D 的畫法（things.js 的 drawSnowman、drawSeat）。
+// 物件用 2D 的像素單位做（s = 1 時的大小），算圖時再乘上 s。椅子、沙發用 Quaternius 室內家具，長椅、雪人用程式組的低多邊形
+const SEAT_MODEL = { chair: { m: 'interior/chair_1', top: 0.44, w: 64 }, sofa: { m: 'interior/couch_medium1', top: 0.42, w: 2 * 228 } };
+const SEAT_TOP_PX = 47; // 2D 的椅面在地面上 47（drawSeat；地面是道具的 y + 6）
+const SNOW_PX = (200 * SNOWMAN_K) / 2.25; // 雪人：3D 高 2.25 公尺 ↔ 2D 高 200 × SNOWMAN_K
+const solidMats = new Map();
+const solidMat = (c) => solidMats.get(c) ?? solidMats.set(c, new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, metalness: 0 })).get(c);
+const solidCache = new Map();
+const SOLIDS = {
+  snowman: () => { const { group, hat } = makeSnowman(T.THREE, solidMat); group.scale.setScalar(SNOW_PX); group.userData.hat = hat; return group; },
+  snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
+  snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
+  chair: (p) => seatModel(p), sofa: (p) => seatModel(p),
+  bench: (p) => {
+    const { THREE } = T, g = new THREE.Group(), wood = solidMat(p.color ?? '#9a6a3f'), iron = solidMat('#3c3f46');
+    const w = 2 * 160, top = SEAT_TOP_PX;
+    const box = (sx, sy, sz, m, bx, by, bz) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(bx, by, bz); g.add(b); };
+    for (let i = 0; i < 3; i++) box(w, 5, 14, wood, 0, top - 2.5, -16 + i * 16);
+    for (let i = 0; i < 2; i++) box(w, 12, 5, wood, 0, top + 20 + i * 16, -26);
+    for (const bx of [-1, 1]) { box(5, top, 44, iron, bx * (w / 2 - 10), top / 2, -5); box(5, 44, 5, iron, bx * (w / 2 - 10), top + 18, -26); }
+    return g;
+  },
+};
+function seatModel(p) {
+  const S = SEAT_MODEL[p.kind], src = modelScene(S.m);
+  if (!src) return null;
+  const { THREE } = T, c = src.clone();
+  const box = new THREE.Box3().setFromObject(c), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  // 椅面高度對齊 2D 的椅面，寬度至少和 2D 一樣（座位間距一樣）
+  const k = SEAT_TOP_PX / (S.top * size.y);
+  c.position.set(-mid.x, -box.min.y, -mid.z);
+  const inner = new THREE.Group(); inner.add(c); inner.scale.set(Math.max(k, S.w / size.x), k, k);
+  const g = new THREE.Group(); g.add(inner);
+  if (p.color) g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.set(p.color); } });
+  return g;
+}
+function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
+  const seat = SEAT_MODEL[p.kind];
+  if (seat && !modelLoaded(seat.m)) { want(seat.m); return false; }
+  const key = p.kind + '|' + (p.color ?? '');
+  if (!solidCache.has(key)) { const o = SOLIDS[p.kind](p); if (!o) return false; solidCache.set(key, o); }
+  const o = solidCache.get(key);
+  propSetup();
+  const g = propGL.holder;
+  g.clear(); g.add(o);
+  g.rotation.set(0, 0, 0);
+  if (p.kind === 'snowman') o.userData.hat.visible = p.hat !== false;
+  if (p.kind === 'snowball') {
+    // 雪球：和 2D 一樣的半徑與位置（滾過會變大；在地上底部貼地，舉在頭上時在手的上方）
+    const r = 20 * s * (1 - 0.6 * clamp(p.eatK ?? 0)) * (p.scale ?? 1), cy = p.ground ? y - r + 8 * s : p.lift ? y - r * 0.8 : y;
+    o.scale.setScalar(1); g.rotation.set(0, 0, -(p.spin ?? spin ?? 0));
+    return renderHolder(ctx, x, cy, r, 'center');
+  }
+  if (p.kind === 'snowhat') {
+    // 帽子：地上的側躺，飛行中的跟著旋轉，戴在頭上的照原樣（底部中心在 y）
+    g.rotation.set(0, 0, mode === 'ground' ? 1.45 : -spin);
+    return renderHolder(ctx, x, y, s, mode === 'ground' ? 'side' : mode === 'fly' ? 'center' : 0);
+  }
+  // 雪人底部就在 y；座位的地面在 y + 6（drawSeat）
+  return renderHolder(ctx, x, p.kind === 'snowman' ? y : y + 6, s, 0);
+}
+function propSetup() {
+  const { THREE } = T;
+  if (propGL) return;
+  const canvas = document.createElement('canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setClearColor(0x000000, 0);
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(-300, 600, 800); sc.add(sun);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e5, 1e5); cam.position.set(0, 0, 0);
+  propGL = { renderer, scene: sc, camera: cam, holder: new THREE.Group() };
+  sc.add(propGL.holder);
+}
+/**
+ * 把 holder 裡的物件算圖、貼到畫面：物件 1 單位 ＝ unit 世界像素。anchor：0 底部（模型原點）對齊 (x, y)；
+ * 數字：物件高度 anchor 單位的地方對齊 (x, y)（拿在手上：底部略低於手）；'center'：外框中心對齊；'side'：外框底部對齊（躺著的帽子）
+ */
+function renderHolder(ctx, x, y, unit, anchor) {
+  const { THREE } = T, g = propGL.holder;
   g.scale.setScalar(1);
   g.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(g);
-  // 算圖範圍（模型座標，1 ＝ H 像素）→ 畫布像素：照目前的 2D 轉換，邊緣多留一點
-  const m = ctx.getTransform(), ppu = H * Math.abs(m.a);
-  const pad = 0.04;
+  if (box.isEmpty()) return true;
+  const m = ctx.getTransform(), ppu = unit * Math.abs(m.a);
+  const pad = (box.max.y - box.min.y) * 0.04;
   const L = box.min.x - pad, R = box.max.x + pad, B = box.min.y - pad, Tp = box.max.y + pad;
   const wPx = Math.max(4, Math.ceil((R - L) * ppu)), hPx = Math.max(4, Math.ceil((Tp - B) * ppu));
   if (wPx > 4096 || hPx > 4096) return false;
@@ -1106,8 +1183,7 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   if (renderer.domElement.width !== wPx || renderer.domElement.height !== hPx) renderer.setSize(wPx, hPx, false);
   camera.left = L; camera.right = R; camera.top = Tp; camera.bottom = B; camera.updateProjectionMatrix();
   renderer.render(propGL.scene, camera);
-  // 錨點（模型座標的原點＝底部中心）放到畫面上：地上的貼地、手上的底部略低於手、飛行中的以中心對齊
-  const cy = mode === 'fly' ? (box.min.y + box.max.y) / 2 : mode === 'hold' ? 0.3 : 0;
+  const cy = anchor === 'center' ? (box.min.y + box.max.y) / 2 : anchor === 'side' ? box.min.y : anchor;
   const ox = x * m.a + m.e, oy = y * m.d + m.f;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
