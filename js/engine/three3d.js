@@ -3,13 +3,11 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
-import { SEAT_H, SIZES, sizeK } from './script.js';
-import { SPECIES } from './species.js';
+import { SEAT_H, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
 import { CRITTERS } from './critters.js';
-import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -236,32 +234,11 @@ export function want(file, look) {
   }).catch((e) => { console.warn('3D 模型載入失敗', file, e); return false; }));
 }
 
-/** 沒有現成模型的全身動物（小鳥、鴨子、烏龜、企鵝…）→ 程式組成的 3D 動物（cinema/beasts3d.js 的物種代號）；有模型或不是全身動物回傳 null */
-export const beastFor = (ch) => (ch.kind !== 'person' && (ch.critter ? !creatureChoices(ch).length : ch.species && !animalChoices(ch).length) ? beastOf(ch) : null);
-/** 程式組的 3D 動物在畫面上的身高：沿用 2D 全身動物的身高（critters.js 的 h），大小和原本的圖一樣 */
-const beastPx = (ch, big = 1, maxH = Infinity) => {
-  if (ch.critter) return (CRITTERS[ch.critter]?.h ?? 100) * sizeK(ch) * CHAR_SCALE * Math.min(1, 2.4 / beastAspect(beastFor(ch)));
-  // 19 種動物（熊、大象、長頸鹿…）：照 3D 電影風的真實身高（BEASTS 的公尺數；人 200 ＝ 1.55 公尺），物種預設的大小已經算在裡面，不再乘一次
-  const id = beastFor(ch), m = BEASTS[id].h / (SIZES[SPECIES[ch.species]?.size] ?? 1);
-  return Math.min(m * (PERSON_H / 1.55) * big, maxH) * sizeK(ch) * CHAR_SCALE;
-};
-/** 程式組的動物的長寬比（最長的水平長度 ÷ 高度）：海豚、鯊魚這類扁長的，照身高放大會長到半個畫面，太長的就縮小 */
-const aspects = new Map();
-function beastAspect(id) {
-  if (!T || !id) return 1;
-  if (!aspects.has(id)) {
-    const { THREE } = T, b = makeBeast(THREE, id, 1), size = new THREE.Box3().setFromObject(b.root).getSize(new THREE.Vector3());
-    aspects.set(id, Math.max(size.x, size.z) / Math.max(0.01, size.y));
-    b.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); } });
-  }
-  return aspects.get(id);
-}
-
 /** 這個角色是否由 3D 畫（模型還沒載入就先開始載，載入前仍畫 2D） */
 export function owns3d(ch, cast) {
   if (!T) return false;
   const a = assign(cast ?? [ch]).get(ch.id);
-  if (!a) return !!beastFor(ch);
+  if (!a) return false;
   if (modelLoaded(a.file, a.look)) return true;
   want(a.file, a.look);
   return false;
@@ -270,7 +247,6 @@ export function owns3d(ch, cast) {
 export function height3d(ch, cast) {
   if (!owns3d(ch, cast)) return null;
   const a = assign(cast ?? [ch]).get(ch.id);
-  if (!a) return beastPx(ch);
   return (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
 }
 /** 匯出前：等劇本用到的模型都載入 */
@@ -297,9 +273,9 @@ function setup(w, h) {
 }
 
 function instance(ch, a, toon) {
-  const key = ch.id + '|' + (a.beast ? 'beast:' + a.beast : a.file) + (a.lookKey ?? '') + (toon ? '|toon' : '');
+  const key = ch.id + '|' + a.file + (a.lookKey ?? '') + (toon ? '|toon' : '');
   if (pool.has(key)) return pool.get(key);
-  const inst = a.beast ? { ...makeBeast(T.THREE, a.beast, a.seed ?? 1), animal: true, beast: a.beast } : makeInstance(a);
+  const inst = makeInstance(a);
   if (toon) toonify(inst.root);
   scene.add(inst.root);
   pool.set(key, inst);
@@ -389,7 +365,7 @@ function toonify(root) {
     if (!m) return m;
     // 顏色調亮、飽和一點，接近 2D 畫風的平塗色
     const col = m.color.clone(); col.offsetHSL(0, 0.08, 0.06);
-    if (!made.has(m)) made.set(m, new THREE.MeshToonMaterial({ color: col, map: m.map ?? null, vertexColors: m.vertexColors, gradientMap: toonRamp, transparent: m.transparent, opacity: m.opacity, side: m.side }));
+    if (!made.has(m)) made.set(m, new THREE.MeshToonMaterial({ color: col, map: m.map ?? null, gradientMap: toonRamp, transparent: m.transparent, opacity: m.opacity, side: m.side }));
     return made.get(m);
   };
   root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); });
@@ -969,12 +945,9 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   if (!T || !states.length) return anchors;
   const { THREE } = T;
   const roles = assign(cast ?? states.map((s) => s.ch));
-  const list = states.map((s, i) => {
-    const b = roles.get(s.ch.id) ? null : beastFor(s.ch);
-    return { ...s, a: b ? { beast: b, animal: true, seed: i + 1 } : roles.get(s.ch.id) };
-  }).filter((s) => s.a && (s.a.beast || lib.models[s.a.file]));
+  const list = states.map((s) => ({ ...s, a: roles.get(s.ch.id) })).filter((s) => s.a && lib.models[s.a.file]);
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => a.beast ? beastPx(ch, big, opt.maxH) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多
@@ -1004,13 +977,12 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
     const sk = st.seat && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height) : null;
-    if (inst.pose) { const hm = BEASTS[a.beast].h * sizeK(ch); inst.pose(st, t, hm, height / hm); } // 程式組的動物：動作由程式產生
-    else applyPose(inst, st, t, height);
+    applyPose(inst, st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
     inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
-    // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、跌倒時落回地面
+    // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、坐下時落回地面
     const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
     const up = ((C?.lift ?? 0) + (ch.swimY ?? 0) + (flier ? Math.sin(t * 2.4) * 12 : 0)) * (1 - clamp((st.pose?.lie ?? 0) + (st.pose?.sit ?? 0)) * 0.85);
     inst.root.position.set(st.x, -(GROUND - up * S), 0);
