@@ -162,6 +162,19 @@ export function buildWorld(THREE, script, kit = {}) {
     o.scale.setScalar(h / Math.max(0.01, src.userData.h));
     o.position.set(x, heightAt(x, z), z); o.rotation.y = rr(0, 6.28); parent.add(o); return o;
   };
+  // 蘑菇（Ultimate Platformer 的 Mushroom）：菇傘換成指定的顏色，晚上會發光
+  const capMats = new Map();
+  const shroomModel = (x, z, h, cap, lit) => {
+    const o = model('mushroom', 0, h, x, z);
+    if (o && (cap || lit)) o.traverse((m) => {
+      if (m.isMesh && m.material?.name === 'White') m.material = mat('#fff1d6', { emissive: '#fff1d6', emissiveIntensity: night ? 0.05 : 0.22 });
+      if (!m.isMesh || m.material?.name !== 'LightRed') return;
+      const k = `${cap}|${lit}`;
+      if (!capMats.has(k)) { const c = m.material.clone(); if (cap) c.color.set(cap); if (lit) { c.emissive.copy(c.color); c.emissiveIntensity = 0.6; } capMats.set(k, c); }
+      m.material = capMats.get(k);
+    });
+    return o;
+  };
   const GREENS = sceneId === 'forest' ? ['#3f8a35', '#2f7a3c', '#4f9a3a', '#356f2e'] : ['#4f9a3a', '#5fae43', '#3f8a35', '#6dbb4c', '#8cc152'];
   const snowy = sceneId === 'snow';
   function tree(x, z, s = 1, pine = false) {
@@ -230,7 +243,7 @@ export function buildWorld(THREE, script, kit = {}) {
       for (let i = 0; i < 40; i++) { const s = spot(-8, 8, 18, 0.5); if (s) bush(s[0], s[1], rr(0.5, 1.0)); }
       // 倒下的樹幹、小蘑菇、蕨類
       for (let i = 0; i < 4; i++) { const s = spot(-7, -3, 12, 1.2); if (s && !model(rnd() < 0.5 ? 'woodlog_moss' : 'treestump_moss', 0, rnd() < 0.5 ? 0.6 : 0.7, s[0], s[1])) { const l = mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.6, 7), mat('#6b4a2e'), s[0], heightAt(...s) + 0.25, s[1]); l.rotation.set(0, rr(0, 6), Math.PI / 2); } }
-      for (let i = 0; i < 25; i++) { const s = spot(-7, 6, 14, 0.2); if (s) { const g = group(s[0], s[1]); mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6), mat('#f4ead8'), 0, 0.09, 0, g); mesh(new THREE.SphereGeometry(0.11, 8, 5, 0, 6.3, 0, 1.6), night ? glow('#7fe0ff', 1.2) : mat(pick(['#d9452f', '#e0a33a', '#c25a8a'])), 0, 0.18, 0, g); } }
+      for (let i = 0; i < 25; i++) { const s = spot(-7, 6, 14, 0.2); if (s && !shroomModel(s[0], s[1], rr(0.2, 0.32), night ? '#7fe0ff' : pick(['#d9452f', '#e0a33a', '#c25a8a']), night)) { const g = group(s[0], s[1]); mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6), mat('#f4ead8'), 0, 0.09, 0, g); mesh(new THREE.SphereGeometry(0.11, 8, 5, 0, 6.3, 0, 1.6), night ? glow('#7fe0ff', 1.2) : mat(pick(['#d9452f', '#e0a33a', '#c25a8a'])), 0, 0.18, 0, g); } }
       scatter(new THREE.ConeGeometry(0.18, 0.5, 4), '#3d7d30', 260, -9, 9, 18, 0.2);
       grass('#4f8f35');
       if (night) fireflies();
@@ -290,6 +303,8 @@ export function buildWorld(THREE, script, kit = {}) {
     },
     mushroom() {
       const shroom = (x, z, s, cap) => {
+        const m = shroomModel(x, z, 1.7 * s, cap, night);
+        if (m) { m.scale.x *= 1.35; m.scale.z *= 1.35; return; }
         const g = group(x, z);
         mesh(jitter(new THREE.CylinderGeometry(0.22 * s, 0.3 * s, 1.8 * s, 8), 0.02 * s), mat('#f6ecd9'), 0, 0.9 * s, 0, g);
         const c = mesh(new THREE.SphereGeometry(1.0 * s, 14, 8, 0, 6.3, 0, 1.5), night ? glow(cap, 0.5) : mat(cap), 0, 1.75 * s, 0, g); c.scale.y = 0.62;
@@ -361,6 +376,26 @@ export function buildWorld(THREE, script, kit = {}) {
       };
       const cols = ['#e8b4a0', '#a8c8e8', '#f0d890', '#c8b8e0', '#b8d8b0', '#e0a8a8', '#d8d0c0'];
       let x = -30;
+      // 有載入 Quaternius 的建築模型（kit.city）就用模型：正面朝鏡頭、放大成真實比例（門比人高一些），沿著人行道後面排一排
+      const CK = kit.city, bnames = CK ? [...CK.keys()] : [];
+      if (bnames.length) {
+        const fit = new Map(bnames.map((n) => { const b = new THREE.Box3().setFromObject(CK.get(n)); return [n, b]; }));
+        let last = null;
+        const winGlow = night && mat('#3a3020', { emissive: '#ffcf7a', emissiveIntensity: 0.75 });
+        while (x < 30) {
+          let n = pick(bnames); if (n === last && bnames.length > 1) n = pick(bnames.filter((k) => k !== last)); last = n;
+          const b = fit.get(n), sz = b.getSize(new THREE.Vector3()), k = 1.7;
+          const o = CK.get(n).clone();
+          o.traverse((m) => {
+            if (!m.isMesh) return;
+            m.userData.shared = true; m.castShadow = true; m.receiveShadow = true;
+            if (night && m.material?.name === 'DarkGrey') m.material = winGlow; // 晚上窗戶的玻璃亮燈
+          });
+          const g = new THREE.Group(); g.add(o); o.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -b.max.z);
+          g.scale.setScalar(k); g.position.set(x + (sz.x * k) / 2, 0, -3.2); root.add(g);
+          x += sz.x * k + rr(0.1, 0.5);
+        }
+      }
       while (x < 30) {
         const w = rr(4, 7), h = rr(5, 16), d = rr(4, 7), tex = windowTex(night);
         tex.repeat.set(Math.round(w / 1.8), Math.round(h / 3.2)); tex.glow.repeat.copy(tex.repeat);

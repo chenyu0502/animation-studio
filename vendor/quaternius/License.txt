@@ -77,3 +77,6 @@ https://creativecommons.org/publicdomain/zero/1.0/
      Crown2、Key1、Crystal1、Chalice、Backpack）：https://quaternius.com/packs/ultimaterpgitems.html
    - Ultimate Platformer Pack（items/star、mushroom，原名 Star、Mushroom）：https://quaternius.com/packs/ultimateplatformer.html
    - Survival Pack（items/phone、campfire，原名 Phone、Bonfire_Fire）：https://quaternius.com/packs/survival.html
+   - Buildings Pack（buildings/，7 棟，原名 Building1_Large、Building1_Small、Building2_Large、Building2_Small、Building3_Big、
+     Building3_Small、Building4）：https://quaternius.com/packs/buildings.html
+     檔案較大，另外拿掉法線與貼圖座標（場景用平面著色，不需要）、焊接頂點，再用 meshoptimizer 簡化到一半左右的面數。

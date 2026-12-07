@@ -918,3 +918,11 @@ test('戶外場景模型清單的檔案都存在', async () => {
   assert.ok(list.length > 30);
   for (const n of list) assert.ok(fs.existsSync(new URL(n.startsWith('oga/') ? `../vendor/${n}.glb` : `../vendor/quaternius/${n}.glb`, import.meta.url)), n);
 });
+
+test('城市建築模型的檔案都存在', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../js/engine/cinema/render3d.js', import.meta.url), 'utf8');
+  const list = eval(src.match(/export const CITY_BUILDINGS = (\[[^\]]*\])/)[1]);
+  assert.equal(list.length, 7);
+  for (const n of list) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/buildings/${n}.glb`, import.meta.url)), n);
+});

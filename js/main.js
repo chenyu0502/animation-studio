@@ -311,7 +311,7 @@ $('mp4').onclick = async () => {
   if (state.voicing) { msg('exportMsg', 'AI 配音還在進行，完成後就開始產生影片…', 'ok'); await state.voicing; } // 配音好了才匯出，MP4 才有語音
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
   await loadPixelArt();
-  if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
+  if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props, state.model.script.scene); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   else await prepareDinos(state.model.script.characters); // 2D 畫風的恐龍也是 3D 模型算圖
   state.abort = new AbortController();
   $('progress').hidden = false; $('exportMsg').hidden = true;
@@ -446,7 +446,7 @@ onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => draw(state.frame, true)); // 3D 畫風的角色、2D 畫風的恐龍模型
 onDinoLoaded(() => draw(state.frame, true));
 onRealLoaded(() => { if (state.style === real3d) draw(state.frame, true); });
-function load3dStyle() { return state.style.ready(state.model?.script.characters, state.model?.script.props).then(() => { renderThumbs(); draw(state.frame, true); }); }
+function load3dStyle() { return state.style.ready(state.model?.script.characters, state.model?.script.props, state.model?.script.scene).then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）
 loadAnimalHeads().then(() => { renderThumbs(); draw(state.frame, true); });

@@ -63,13 +63,13 @@ async function loadInterior() {
     interior.set(n, o);
   }).catch((e) => console.warn('家具載入失敗', n, e))));
 }
-// 戶外場景的樹、灌木、石頭、仙人掌、路燈：Quaternius「Ultimate Nature Pack」（nature/）、「Modular Streets Pack」（streets/），CC0。
+// 戶外場景的樹、灌木、石頭、仙人掌、路燈、蘑菇：Quaternius「Ultimate Nature Pack」（nature/）、「Modular Streets Pack」（streets/）、「Ultimate Platformer Pack」（items/mushroom），CC0。
 // 一樣把底部中心移到原點，另外記下模型高度（userData.h），world.js 依名稱複製、縮放到要的高度；載入失敗時用程式畫的。
 const n5 = (base, n = 5) => Array.from({ length: n }, (_, i) => `${base}_${i + 1}`);
 export const SCENERY = [
   ...n5('nature/commontree'), ...n5('nature/commontree_snow', 3), ...n5('nature/pinetree'), ...n5('nature/pinetree_snow'),
   ...n5('nature/palmtree', 4), ...n5('nature/cactus'), ...n5('nature/bush', 2), ...n5('nature/bush_snow', 2), ...n5('nature/rock', 4), ...n5('nature/rock_snow', 3),
-  'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single', 'oga/bench',
+  'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single', 'oga/bench', 'items/mushroom',
 ];
 /** 模型檔：oga/ 開頭的在 vendor/oga/（OpenGameArt），其他在 vendor/quaternius/；YAW：正面不是朝 +z 的先轉正 */
 export const sceneryUrl = (n) => (n.startsWith('oga/') ? `../../../vendor/${n}.glb` : `../../../vendor/quaternius/${n}.glb`);
@@ -93,10 +93,13 @@ async function loadScenery() {
     scenery.set(n.split('/')[1], o);
   }).catch((e) => console.warn('場景模型載入失敗', n, e))));
 }
+// 城市的建築：Quaternius「Buildings Pack」（buildings/，CC0）。只有城市場景才載入（用 three3d.js 的 want，載入完成會重畫）；還沒載入時用程式畫的方塊大樓
+export const CITY_BUILDINGS = ['building1_large', 'building1_small', 'building2_large', 'building2_small', 'building3_big', 'building3_small', 'building4'].map((n) => 'buildings/' + n);
+const cityKit = () => new Map(CITY_BUILDINGS.filter((f) => modelLoaded(f)).map((f) => [f.slice(10), modelScene(f)]));
 /** 匯出前：等劇本用到的模型都載入 */
-export async function prepareCinema(cast, real = false, props = []) {
+export async function prepareCinema(cast, real = false, props = [], scene = null) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...[...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor), ...props3dFiles(props).map((f) => want(f))]);
+  await Promise.all([...[...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor), ...props3dFiles(props).map((f) => want(f)), ...(scene === 'city' ? CITY_BUILDINGS.map((f) => want(f)) : [])]);
   return true;
 }
 
@@ -144,7 +147,7 @@ function buildStage(model, key) {
   const { THREE } = three();
   if (stage) dispose(stage.scene);
   const scene = new THREE.Scene();
-  const world = buildWorld(THREE, model.script, { interior, scenery });
+  const world = buildWorld(THREE, model.script, { interior, scenery, city: model.script.scene === 'city' ? cityKit() : null });
   scene.add(world.root);
   scene.fog = world.fog;
   scene.background = world.background;
@@ -409,7 +412,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const frame = Math.round(tReal * FPS), t = frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / 2) };
   const s = model.script;
-  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa'), s.props.some((p) => p.kind === 'bench')]);
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa'), s.props.some((p) => p.kind === 'bench'), s.scene === 'city' && CITY_BUILDINGS.filter((f) => (want(f), modelLoaded(f))).length]);
   if (!stage || stage.key !== key || stage.model !== model) {
     if (!stage || stage.key !== key) buildStage(model, key);
     else { stage.model = model; stage.shots = planShots(model); }

@@ -234,8 +234,8 @@ export function want(file, look) {
     // 全身動物、怪物（creatures3d.js）：動畫名稱去掉物種前綴；FBX 轉檔帶了 0.4 的金屬感，場景沒有環境反射會變得很暗，改回非金屬（食物模型也一樣）
     const fbx = isCreature(file);
     for (const a of g.animations) clips[fbx ? clipKey(a.name) : a.name] = a;
-    // 植物、作物、街道的 FBX 顏色偏暗（漫射色乘了 0.64）：調亮，和 render3d.js 的場景模型一樣
-    const dim = /^(nature|crops|streets)\/|^items\/(?!cake|cookie)/.test(file), seen = new Set();
+    // 植物、作物、街道、建築的 FBX 顏色偏暗（漫射色乘了 0.64）：調亮，和 render3d.js 的場景模型一樣
+    const dim = /^(nature|crops|streets|buildings)\/|^items\/(?!cake|cookie)/.test(file), seen = new Set();
     if (fbx || dim || /^(food|items)\//.test(file)) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.metalness = 0; m.roughness = 0.7; if (dim) m.color.multiplyScalar(1.45); } });
     lib.models[file] = { scene: g.scene, clips: file.startsWith('people/') ? lib.clips : clips };
     onModel?.();
