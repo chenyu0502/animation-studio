@@ -30,6 +30,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
     case 'chair': case 'sofa': case 'bench': drawSeat(pt, p, k, x, y + 6, s, facing); break;
+    case 'chest': drawChest(pt, p, k, x, y + 6, s); break;
     case 'dock': drawDock(pt, p, k, x, y + 6, s); break;
     case 'boat': drawBoat(pt, p, k, x, y + 6, s, facing); break;
     case 'snowhat': drawSnowHat(pt, k, x, y, s, R); break;
@@ -127,6 +128,31 @@ function drawSeat(pt, p, k, x, gy, s, facing) {
   }
   for (let i = 0; i < 2; i++) pt.fill(R(x - hw, top - 50 * s + i * 20 * s, 2 * hw, 12 * s, 3 * s), wood, { key: k + 'bk' + i });
   pt.fill(R(x - hw, top - 2 * s, 2 * hw, 10 * s, 3 * s), wood, { key: k + 's' });
+}
+
+/**
+ * 寶箱：木頭箱身、金色箍條與鎖頭，弧形箱蓋。p.open 0～1：打開時箱蓋往後掀起來（畫在箱身後面），露出裡面的金光
+ */
+function drawChest(pt, p, k, x, gy, s) {
+  const wood = p.color ?? '#9a5b2e', dark = shade(wood, -0.25), gold = '#e8b93c', hw = 45 * s, bh = 34 * s, top = gy - bh, o = p.open ?? 0;
+  const R = (X, Y, w, h, r) => roundRectPts(X, Y, w, h, r);
+  if (o > 0) {
+    // 掀起來的箱蓋（背面朝前、在箱身後面），裡面的金光
+    const lh = 22 * s * o;
+    pt.fill(R(x - hw, top - lh - 4 * s, 2 * hw, lh + 6 * s, 6 * s), dark, { key: k + 'lid' });
+    pt.fill(rectPts(x - hw, top - lh - 4 * s, 2 * hw, 4 * s), gold, { key: k + 'lidg', outline: false });
+    pt.fill(ellipsePts(x, top - 2 * s, hw * 0.9, 7 * s * o, 0, 20), '#ffe27a', { key: k + 'glow', outline: false });
+  }
+  pt.fill(R(x - hw, top, 2 * hw, bh, 4 * s), wood, { key: k });
+  for (const dx of [-0.62, 0.62]) pt.fill(rectPts(x + dx * hw - 4 * s, top, 8 * s, bh), gold, { key: k + 'b' + dx, outline: false });
+  pt.fill(rectPts(x - hw, gy - 6 * s, 2 * hw, 4 * s), dark, { key: k + 'base', outline: false });
+  if (o <= 0) {
+    // 關著的弧形箱蓋與鎖頭
+    pt.fill(R(x - hw - 2 * s, top - 18 * s, 2 * hw + 4 * s, 22 * s, 11 * s), shade(wood, 0.06), { key: k + 'lid' });
+    for (const dx of [-0.62, 0.62]) pt.fill(rectPts(x + dx * hw - 4 * s, top - 17 * s, 8 * s, 21 * s), gold, { key: k + 'lb' + dx, outline: false });
+    pt.fill(R(x - 7 * s, top - 6 * s, 14 * s, 16 * s, 3 * s), gold, { key: k + 'lock' });
+    pt.fill(circlePts(x, top + 1 * s, 2.2 * s, 8), '#4a3218', { key: k + 'kh', outline: false });
+  } else pt.fill(rectPts(x - hw, top, 2 * hw, 4 * s), gold, { key: k + 'rim', outline: false });
 }
 
 /** 碼頭：木頭棧橋（木板平台、一排木樁、繫船的繩子），和 3D 的 dock_long 一樣寬 */

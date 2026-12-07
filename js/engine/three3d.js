@@ -155,6 +155,7 @@ const PEOPLE_CLIPS = {
   spin: { clip: 'Idle', loop: true, spin: true },
   throw: { clip: 'Punch', fit: true },
   pickup: { clip: 'PickUp', fit: true },
+  open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
   give: { clip: 'Walk_Carry', still: 0.3 },
   eat: { clip: 'Walk_Carry', still: 0.3, nod: true },
   hug: { clip: 'Walk_Carry', still: 0.3 },

@@ -171,4 +171,4 @@ export function renderFrame(ctx, model, style, tReal) {
 export { W, H, FPS };
 
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
-const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
+const worldSized = (p) => p.kind === 'chest' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;

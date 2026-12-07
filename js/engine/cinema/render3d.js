@@ -382,7 +382,7 @@ function propSprite(key, p, style, env, facing) {
   PROP = big ? PROP_BASE * 2 : PROP_BASE; PROP_PX = big ? PROP_PX_BASE * 2 : PROP_PX_BASE;
   key += big ? ':big' : '';
   let s = stage.props.get(key);
-  const sig = `${p.kind}|${p.color}|${Math.round((p.eatK ?? 0) * 10)}|${facing}|${Math.round((p.scale ?? 1) * 10)}|${p.hat}|${p.lift}|${Math.round((p.spin ?? 0) * 4)}`;
+  const sig = `${p.kind}|${p.color}|${Math.round((p.eatK ?? 0) * 10)}|${facing}|${Math.round((p.scale ?? 1) * 10)}|${p.hat}|${p.lift}|${Math.round((p.spin ?? 0) * 4)}|${Math.round((p.open ?? 0) * 8)}`;
   if (!s) {
     const { THREE } = three();
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = PROP_PX;
@@ -556,7 +556,9 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       continue;
     }
     const sp = propSprite('ground:' + p.id, p, style, env, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
-    sp.position.set(X, stage.world.heightAt(X, -0.15) + (6 + (p.bob ?? 0)) / U, -0.15);
+    // 寶箱放後面一點：裡面跳出來的東西落在它前面
+    const SZ = p.kind === 'chest' ? -0.55 : -0.15;
+    sp.position.set(X, stage.world.heightAt(X, SZ) + (6 + (p.bob ?? 0)) / U, SZ);
     sp.center.set(0.5, 0.5);
     sp.scale.setScalar(PROP / U);
   }
@@ -578,10 +580,12 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.rotation.set(f.spin, f.spin * 0.6, 0);
       continue;
     }
-    const o3 = prop3d('fly:' + f.prop, f, 0.85);
-    if (o3) { o3.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85 - o3.scale.y * 0.4, 0.3); o3.rotation.set(f.spin * 0.6, 0, f.spin); continue; }
+    // 從容器裡跳出來的東西：在容器前面往上彈，落點和地上的道具同一排
+    const FZ = f.pop ? -0.15 : 0.3, FK = f.pop ? 1 : 0.85;
+    const o3 = prop3d('fly:' + f.prop, f, FK);
+    if (o3) { o3.position.set(X, stage.world.heightAt(X, FZ) + (GROUND - f.wy) / U * FK - (f.pop ? 0 : o3.scale.y * 0.4), FZ); o3.rotation.set(f.pop ? 0 : f.spin * 0.6, f.pop ? f.spin : 0, f.pop ? 0 : f.spin); continue; }
     const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
-    sp.position.set(X, stage.world.heightAt(X, 0.3) + (GROUND - f.wy) / U * 0.85, 0.3);
+    sp.position.set(X, stage.world.heightAt(X, FZ) + (GROUND - f.wy) / U * FK, FZ);
     sp.material.rotation = f.spin;
     sp.scale.setScalar((PROP / U) * 0.85);
   }

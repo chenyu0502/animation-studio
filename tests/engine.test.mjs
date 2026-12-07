@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeScript, isBigProp } from '../js/engine/script.js';
-import { compile, charState, flying, groundProps, halfWidth, minGap, reach, touchGap } from '../js/engine/compile.js';
+import { compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap } from '../js/engine/compile.js';
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
 import { sceneLayers, skyColors } from '../js/engine/scene.js';
@@ -969,4 +969,37 @@ test('模型、圖片的網址從程式檔的位置算，不從網頁算（網�
     const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.ok(!/loadAsync\(\s*[`'"]\.\.?\//.test(src), f);
   }
+});
+
+test('寶箱、禮物：裡面的道具打開時才跳出來，之前看不到；沒寫 in 的寶物推斷成在箱子裡；重新正規化結果一樣', () => {
+  const raw = {
+    title: '寶箱', scene: 'forest', duration: 9,
+    characters: [{ id: 'a', name: '小明', x: 20 }],
+    props: [{ id: 'box', kind: '寶箱', x: 60 }, { id: 'gem', kind: 'gem', x: 30 }, { id: 'cup', kind: '獎盃', x: 80 }],
+    actions: [{ t: 0.5, who: 'a', do: '打開', prop: 'box', dur: 2 }, { t: 5, who: 'a', do: 'pickup', prop: 'cup' }],
+  };
+  const { script } = normalizeScript(raw);
+  assert.equal(script.props[0].kind, 'chest');
+  assert.deepEqual(script.props.filter((p) => p.in === 'box').map((p) => p.id).sort(), ['cup', 'gem']);
+  assert.equal(script.actions[0].do, 'open');
+  assert.deepEqual(normalizeScript(script).script, script);
+  const m = compile(script);
+  const kinds = (t) => groundProps(m, t).map((p) => p.kind).sort();
+  assert.deepEqual(kinds(0.2), ['chest']);
+  assert.equal(groundProps(m, 0.2)[0].open, 0);
+  assert.deepEqual(kinds(4), ['chest', 'gem', 'trophy']);
+  assert.equal(groundProps(m, 4).find((p) => p.kind === 'chest').open, 1);
+  // 開箱的人走到箱子旁邊
+  assert.ok(Math.abs(charState(m, 'a', 2.4).x - stageX(60)) < 300);
+  // 寫明 in 的禮物：拆開後禮物不見，裡面的熊出來；沒寫 open 的劇本照舊（道具一開始就在）
+  const g = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '小明' }], props: [{ id: 'g', kind: 'gift', x: 50 }, { id: 't', kind: 'teddy', in: 'g' }, { id: 'b', kind: 'ball', x: 30 }], actions: [{ t: 1, who: 'a', do: 'open', prop: 'g' }] }).script;
+  const gm = compile(g);
+  assert.deepEqual(groundProps(gm, 0.5).map((p) => p.kind).sort(), ['ball', 'gift']);
+  assert.deepEqual(groundProps(gm, 4).map((p) => p.kind).sort(), ['ball', 'teddy']);
+  const plain = compile(normalizeScript({ title: 'x', characters: [{ id: 'a', name: '小明' }], props: [{ id: 'gem', kind: 'gem', x: 50 }], actions: [{ t: 1, who: 'a', do: 'cheer' }] }).script);
+  assert.deepEqual(groundProps(plain, 0).map((p) => p.kind), ['gem']);
+  // appear：到那一秒才出現
+  const ap = compile(normalizeScript({ title: 'x', characters: [{ id: 'a', name: '小明' }], props: [{ id: 's', kind: 'star', x: 50, appear: 3 }], actions: [] }).script);
+  assert.equal(groundProps(ap, 2).length, 0);
+  assert.equal(groundProps(ap, 4).length, 1);
 });

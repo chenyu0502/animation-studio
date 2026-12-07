@@ -94,6 +94,7 @@ export const REAL_CLIPS = {
   spin: { clip: 'Idle_Loop', loop: true, spin: true },
   throw: { clip: 'OverhandThrow', fit: true },
   pickup: { clip: 'PickUp_Table', fit: true },
+  open: { clip: 'PickUp_Table', fit: true }, // 打開箱子、禮物：彎腰伸手
   give: { clip: 'Interact', still: 0.4 },
   eat: { clip: 'Consume', loop: true },
   hug: { clip: 'Interact', still: 0.4 },

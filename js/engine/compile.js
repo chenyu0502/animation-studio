@@ -248,8 +248,24 @@ export function compile(script) {
       x1 = here.x = sx;
       if (propById[a.seat].kind === 'chair') facing = propById[a.seat].facing ?? facing;
     }
+    // 打開容器：不在手上就先走到旁邊（走路的時間從這段扣），面向容器；打開的動作用撿東西的姿勢（彎腰伸手）
+    if (a.do === 'open' && a.prop && propById[a.prop]) {
+      const g = propPlaceAt(a.prop, t0);
+      if (g.holder !== a.who) {
+        const big = propById[a.prop].kind === 'chest' ? 46 * CHAR_SCALE : 0;
+        const side = here.x < g.x ? -1 : 1, ox = placeFor(clamp(g.x + side * (reach(ch) + big), MIN_X, MAX_X), a.who, t1, null, here.x, g.x), d = Math.abs(ox - here.x);
+        if (d > 6) {
+          const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.9)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+          segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+          for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(here.x, ox, (t - t0) / w) - 960) / 1400, -0.6, 0.6) });
+          t0 += w;
+        }
+        x1 = here.x = ox;
+        if (Math.abs(g.x - ox) > 4) facing = g.x > ox ? 1 : -1;
+      }
+    }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -357,6 +373,34 @@ export function compile(script) {
     let dist = 0;
     for (const s of segs[id]) { s.dist0 = dist; if (s.move) dist += Math.abs(s.x1 - s.x0); }
   }
+  // 容器打開（寶箱掀蓋、禮物拆開不見）的時間；裡面的道具（in）這時從容器裡跳出來、落在容器前面，
+  // 劇本寫 appear 的道具在那一秒從原地跳出來。之前都藏著
+  const opened = {}, opener = {};
+  for (const a of script.actions) if (a.do === 'open' && a.prop && propById[a.prop] && opened[a.prop] === undefined) { opened[a.prop] = a.t + a.dur - Math.min(0.5, a.dur * 0.4); opener[a.prop] = a.who; }
+  const reveals = {};
+  for (const p of script.props) {
+    let t = p.appear ?? (p.in ? opened[p.in] : undefined);
+    // 容器沒人打開：第一次用到這個道具前一下才出現
+    if (t === undefined && p.in) { const u = script.actions.find((a) => a.prop === p.id); if (u) t = Math.max(0.1, u.t - 0.3); }
+    if (t !== undefined) (reveals[p.in ?? '@' + p.id] ??= []).push([p, t]);
+  }
+  for (const [cid, list] of Object.entries(reveals)) {
+    const c = propById[cid];
+    list.forEach(([p, t], i) => {
+      const t0 = t + i * 0.18, t1 = t0 + 0.75, cx = c ? propPlaceAt(cid, t0).x : stageX(p.x);
+      // 落在容器另一邊（不在打開的人腳下）；禮物拿在手上拆的，落在面前
+      const who = opener[cid], ox = who ? placeAt(who, t0).x : null;
+      const side = ox === null ? 1 : Math.abs(ox - cx) < 10 ? placeAt(who, t0).facing : Math.sign(cx - ox);
+      const x1 = c ? clamp(cx + side * ((c.kind === 'chest' ? 70 : 50) + i * 62) * CHAR_SCALE, MIN_X, MAX_X) : cx;
+      propEvents[p.id].push({ t: -1, type: 'gone' }, { t: t0, type: 'fly' }, { t: t1, type: 'land', x: x1 });
+      projectiles.push({ prop: p.id, from: null, pop: true, t0, t1, x0: cx, x1, y0: GROUND - (c?.kind === 'chest' ? 42 : c ? 30 : 6) * CHAR_SCALE, facing: 1, k: 1 });
+    });
+    const t = Math.min(...list.map(([, t]) => t)), x = c ? propPlaceAt(cid, t).x : stageX(list[0][0].x);
+    autoFx.push({ t, kind: 'sparkle', at: (x - 170) / 15.8, auto: true });
+    // 禮物拆開：包裝不見，只剩裡面的東西
+    if (c?.kind === 'gift') propEvents[cid].push({ t, type: 'gone' });
+  }
+  for (const [cid, t] of Object.entries(opened)) sfx.push({ t, kind: propById[cid].kind === 'chest' ? 'creak' : 'pickup' });
   for (const id of Object.keys(propEvents)) propEvents[id].sort((a, b) => a.t - b.t);
   const effects = [...script.effects.map((e) => ({ ...e })), ...autoFx].sort((a, b) => a.t - b.t);
   // 交通工具：開動時有引擎聲（聲道跟著車的方向從一邊到另一邊），救護車鳴笛；汽車、公車停好時按兩聲喇叭，電車噹噹
@@ -380,7 +424,7 @@ export function compile(script) {
   for (const c of script.captions) sfx.push({ t: c.t, kind: 'caption' });
 
   return {
-    script, byId, segs, start, projectiles, propEvents, propById, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
+    script, byId, segs, start, projectiles, propEvents, propById, opened, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
     duration: script.duration, placeAt, propPlaceAt,
   };
 }
@@ -561,7 +605,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   // 被打飛、落在地上的雪人帽子
@@ -573,6 +617,8 @@ export function groundProps(model, t) {
 export function flying(model, t) {
   const out = model.projectiles.filter((p) => t >= p.t0 && t < p.t1).map((p) => {
     const u = seg(t, p.t0, p.t1);
+    // 從容器裡跳出來：往上彈再落在地上，轉一圈回正
+    if (p.pop) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, GROUND - 6, EZ.i(u)) - Math.sin(u * Math.PI) * 150 * CHAR_SCALE, spin: u * Math.PI * 2 };
     const dx = Math.abs(p.x1 - p.x0);
     const hi = p.high ?? 1;
     // 大雪球從頭上舉著丟出去；打雪人打在帽子的高度

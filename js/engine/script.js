@@ -101,18 +101,20 @@ export const ACTIONS = {
   duck: ['蹲下閃躲（飛過來的東西會從頭上飛過，打中後面的東西）', 0.8, false],
   roll: ['滾雪球（prop 填雪球；滾越久雪球越大，可以從 t=0 一直滾）', 3, false],
   lift: ['舉起（prop 填道具，大雪球也舉得起來）', 1, false],
+  open: ['打開（prop 填寶箱或禮物；會先走過去，裡面的道具這時才跳出來）', 1.4, false],
 };
 
 export const PROPS = {
-  ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物', cake: '蛋糕', flower: '花',
+  ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物（可以打開：裡面的道具寫 in）', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
   snowman: '雪人（大型，放在地上；被雪球打中帽子會飛掉）',
   dock: '碼頭（大型，放在地上，木頭棧橋）', boat: '小船（大型，放在地上，木頭划船）',
+  chest: '寶箱（大型，放在地上；裡面的道具寫 in，打開時才跳出來）',
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'chest' || kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
 /**
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
@@ -201,9 +203,15 @@ const ACTION_ALIASES = {
   steal: 'pickup', catch: 'pickup', kick: 'throw', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
+  unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
 };
+/** 可以打開的容器：裡面的道具（prop.in）打開時才跳出來 */
+export const CONTAINERS = new Set(['chest', 'gift']);
+/** 劇本沒寫 in 時，打開容器後才第一次用到、或像寶物的道具，當成本來就在裡面 */
+const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'letter', 'wand', 'teddy', 'popper', 'candy', 'lollipop']);
 
 const PROP_ALIASES = {
+  寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
   小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
   snow: 'snowball', present: 'gift', 雪人: 'snowman', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
@@ -307,10 +315,21 @@ export function normalizeScript(raw) {
       if (arrive !== null || leave !== null) prop.drive = { arrive: arrive === null ? null : Math.max(DRIVE_SEC * 0.5, arrive), leave, from: /right|右/i.test(str(p?.from)) ? 'right' : 'left' };
     }
     // 椅子是側面：椅背在後面，人坐上去面向 facing（預設朝畫面中間）
+    // 放在容器裡（in：容器的 id 或種類，打開時才跳出來）、或到 appear 秒才出現
+    const inRef = str(p?.in ?? p?.inside ?? p?.container, 20);
+    if (inRef && !isBigProp(kind)) prop.in = inRef;
+    if (p?.appear !== undefined && p?.appear !== null && p?.appear !== '' && Number.isFinite(Number(p.appear)) && Number(p.appear) > 0) prop.appear = Math.min(duration - 0.3, Number(p.appear));
     if (kind === 'chair') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
     props.push(prop);
   });
   const propIds = new Set(props.map((p) => p.id));
+  // in 對到容器（id 或種類），對不到就拿掉；在容器裡的道具一開始沒人拿，位置跟容器一樣
+  for (const p of props) {
+    if (!p.in) continue;
+    const c = props.find((q) => q.id === p.in && q !== p) ?? props.find((q) => q.kind === propOf(p.in) && q !== p);
+    if (!c || !CONTAINERS.has(c.kind) || c.in) { delete p.in; continue; }
+    p.in = c.id; p.holder = null; p.x = c.x;
+  }
   /** 滾雪球、舉起時寫明 id 的道具 → 做這個動作的角色 */
   const reserved = new Map();
   for (const a of Array.isArray(r.actions) ? r.actions : []) {
@@ -417,6 +436,22 @@ export function normalizeScript(raw) {
       }
       if (seat) { out.seat = seat; est[who] = props.find((p) => p.id === seat).x; if (!sitters.has(seat)) sitters.set(seat, new Set()); sitters.get(seat).add(who); } else { out.do = 'idle'; notes.push('道具太多，沒有地方放座位，坐下改成站著'); }
     }
+    // 打開：prop 是容器（寫成裡面的道具也行，改成它的容器）；劇本沒有容器時在旁邊放一個寶箱
+    if (act === 'open') {
+      const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => v && (propIds.has(v) || propOf(v)));
+      let c = ref ? props.find((p) => p.id === ref) ?? null : null;
+      if (c?.in) c = props.find((p) => p.id === c.in);
+      if (!c || !CONTAINERS.has(c.kind)) {
+        const kind = ref && CONTAINERS.has(propOf(ref)) ? propOf(ref) : null;
+        const list = props.filter((p) => CONTAINERS.has(p.kind) && (!kind || p.kind === kind));
+        c = list.sort((p, q) => Math.abs(p.x - est[who]) - Math.abs(q.x - est[who]))[0] ?? null;
+      }
+      if (!c && props.length < LIMITS.maxProps) {
+        c = { id: `chest${props.length + 1}`, kind: 'chest', x: Math.min(90, Math.max(10, est[who] + (est[who] > 50 ? -10 : 10))), holder: null, color: null };
+        props.push(c); propIds.add(c.id);
+      }
+      if (c) { out.prop = c.id; delete out.target; if (!c.holder) est[who] = c.x; } else out.do = 'idle';
+    }
     if (a?.text) out.text = str(a.text, 40);
     if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
       let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : act === 'roll' ? propRef('snowball', who) : null);
@@ -440,6 +475,26 @@ export function normalizeScript(raw) {
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);
+  // 劇本有打開容器、卻沒寫哪些道具在裡面（AI 常把寶物直接擺在地上）：打開之前沒被用到、
+  // 打開後才第一次用到或像寶物的道具，當成本來就在第一個打開的容器裡
+  const opens = actions.filter((a) => a.do === 'open');
+  if (opens.length && !props.some((p) => p.in || p.appear)) {
+    const first = opens[0], at = first.t + first.dur;
+    for (const p of props) {
+      if (isBigProp(p.kind) || CONTAINERS.has(p.kind) || p.holder || p.drive) continue;
+      const uses = actions.filter((a) => a.prop === p.id || a.targetProp === p.id);
+      if (uses.some((a) => a.t < at - 0.05)) continue;
+      if (!uses.length && !TREASURE.has(p.kind)) continue;
+      const c = props.find((q) => q.id === first.prop);
+      p.in = c.id; p.x = c.x;
+    }
+  }
+  // 容器裡的道具排在容器後面（畫在容器前面）
+  for (const c of props.filter((p) => CONTAINERS.has(p.kind))) {
+    const inside = props.filter((p) => p.in === c.id);
+    for (const p of inside) props.splice(props.indexOf(p), 1);
+    props.splice(props.indexOf(c) + 1, 0, ...inside);
+  }
   for (const p of props) { delete p.seats; if (SEATS[p.kind]?.full && (sitters.get(p.id)?.size ?? 0) > SEATS[p.kind].slots.length) p.seats = SEATS[p.kind].full.length; }
   // 書包是揹的：一開始就在人手上、或只被撿起來（沒有送人、丟出去、舉起）的書包，改成揹在那個人的背上，不畫成手上拿著
   for (const p of [...props]) {
