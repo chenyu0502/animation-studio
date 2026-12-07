@@ -103,3 +103,45 @@ export function loadBgm(name) {
     .catch(() => false);
 }
 export const bgmClip = (name) => bgmClips[name] ?? null;
+
+// ---------------------------------------------------------------- 場景環境音
+// OpenGameArt 的 CC0 錄音（vendor/opengameart/ambience/License.txt），剪成約 24 秒的無縫循環、響度統一到 -20 LUFS（風、水泡約 -25）。
+// 依場景、時間、天氣決定放哪幾層，例如公園白天是鳥叫、晚上是蟲鳴，下雨時換成雨聲。劇本寫 ambience: "none" 時不放。
+export const AMBIENCE = ['birds', 'birds-bright', 'forest', 'crickets', 'city', 'wind', 'rain', 'bubbles', 'waves'];
+/** 錄音之間的響度差補正 */
+const AMB_GAIN = { wind: 1.6, bubbles: 1.5 };
+/** 劇本 → [{ name, vol }]（vol 已含補正）；室內、不放時回傳空陣列 */
+export function pickAmbience(script) {
+  if (script.ambience === 'none') return [];
+  const { scene, time, weather } = script, night = time === 'night';
+  const L = [], add = (name, vol = 1) => L.push({ name, vol: vol * (AMB_GAIN[name] ?? 1) });
+  if (scene === 'sea') { add('bubbles'); return L; }
+  if (weather === 'rain') {
+    add('rain', scene === 'room' ? 0.45 : 1); // 室內聽到的是窗外的雨
+    if (scene === 'city') add('city', 0.5);
+    if (scene === 'beach') add('waves', 0.6);
+    return L;
+  }
+  if (scene === 'room') return L;
+  if (scene === 'beach') add('waves');
+  else if (scene === 'city') add('city', night ? 0.6 : 1);
+  else if (scene === 'snow' || scene === 'desert') add('wind');
+  else if (night) add('crickets', 0.8);
+  else if (scene === 'forest' || scene === 'mushroom') add('forest');
+  else if (scene === 'candy') add('birds-bright');
+  else add('birds', time === 'sunset' ? 0.7 : 1);
+  if (weather === 'snow' && scene !== 'snow') add('wind', 0.6);
+  return L;
+}
+const ambClips = {};
+/** 下載並解碼環境音（只抓用到的）；失敗的那層就不放 */
+export function loadAmbience(names) {
+  if (!names.length || typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return Promise.resolve(false);
+  const ac = new OfflineAudioContext(1, 1, 44100);
+  return Promise.all(names.map((n) => ambClips[n] ? true : fetch(new URL(`../../vendor/opengameart/ambience/${n}.mp3`, import.meta.url))
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+    .then((b) => ac.decodeAudioData(b))
+    .then((buf) => { ambClips[n] = { data: buf.getChannelData(0), rate: buf.sampleRate }; return true; })
+    .catch(() => false))).then((r) => r.every(Boolean));
+}
+export const ambClip = (name) => ambClips[name] ?? null;

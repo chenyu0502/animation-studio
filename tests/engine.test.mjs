@@ -740,6 +740,24 @@ test('背景音樂：每種情緒都有錄音檔，同一份劇本固定同一�
   assert.equal(off.music, 'none'); assert.equal(pickBgm(off), null);
 });
 
+test('環境音：依場景、時間、天氣挑錄音，ambience: none 不放', async () => {
+  const { AMBIENCE, pickAmbience } = await import('../js/engine/sfx.js');
+  const { existsSync } = await import('node:fs');
+  for (const n of AMBIENCE) assert.ok(existsSync(new URL(`../vendor/opengameart/ambience/${n}.mp3`, import.meta.url)), n);
+  const names = (r) => pickAmbience(normalizeScript({ title: 'x', characters: [], actions: [], ...r }).script).map((a) => a.name);
+  assert.deepEqual(names({ scene: 'park' }), ['birds']);
+  assert.deepEqual(names({ scene: 'park', time: 'night' }), ['crickets']);
+  assert.deepEqual(names({ scene: 'beach' }), ['waves']);
+  assert.deepEqual(names({ scene: 'sea' }), ['bubbles']);
+  assert.deepEqual(names({ scene: 'city', weather: 'rain' }), ['rain', 'city']);
+  assert.deepEqual(names({ scene: 'room' }), []);
+  assert.deepEqual(names({ scene: 'room', weather: 'rain' }), ['rain']);
+  assert.deepEqual(names({ scene: 'snow' }), ['wind']);
+  assert.deepEqual(names({ scene: 'park', ambience: 'none' }), []);
+  for (const scene of ['snow', 'beach', 'city', 'forest', 'park', 'room', 'sea', 'desert', 'mushroom', 'candy'])
+    for (const time of ['day', 'sunset', 'night']) for (const n of names({ scene, time })) assert.ok(AMBIENCE.includes(n), `${scene}/${time}: ${n}`);
+});
+
 test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {
   for (const d of ['shrug', '攤手', '聳肩', 'shrugs']) {
     const s = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '哥哥' }], actions: [{ t: 1, who: 'a', do: d, dur: 1.5 }] }).script;

@@ -1,6 +1,6 @@
 // 配樂與音效：全部用 Web Audio 合成（OfflineAudioContext），依劇本的情緒選曲風，
 // 角色丟東西、撞到、跳起來、說話時自動加上音效。同一份劇本每次合成的結果都一樣。
-import { STEP_SURFACE, loadSfx, sfxClip, pickJingles, loadJingles, jingleClip, pickBgm, loadBgm, bgmClip } from './sfx.js';
+import { STEP_SURFACE, loadSfx, sfxClip, pickJingles, loadJingles, jingleClip, pickBgm, loadBgm, bgmClip, pickAmbience, loadAmbience, ambClip } from './sfx.js';
 import { RNG } from './core.js';
 
 const MOODS = {
@@ -14,6 +14,8 @@ const MOODS = {
 
 /** 背景音樂錄音（-18 LUFS）在音樂匯流排上的音量，和合成旋律大致一樣大聲 */
 const BGM_LEVEL = 0.9;
+/** 環境音（-20 LUFS）的整體音量：比背景音樂小約 12 dB，聽得到但不搶戲 */
+const AMB_LEVEL = 0.18;
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
@@ -28,7 +30,8 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
   const dur = model.duration, len = Math.ceil((dur + 0.05) * sampleRate);
   const jingles = pickJingles(s, dur, opt.style);
   const bgmName = opt.synth ? null : pickBgm(s);
-  await Promise.all([loadSfx(), jingles && loadJingles([jingles.intro, jingles.outro]), loadBgm(bgmName)]); // 錄音（第一次才下載，之後直接用）
+  const amb = pickAmbience(s);
+  await Promise.all([loadSfx(), jingles && loadJingles([jingles.intro, jingles.outro]), loadBgm(bgmName), loadAmbience(amb.map((a) => a.name))]); // 錄音（第一次才下載，之後直接用）
   const ac = new OfflineAudioContext(2, len, sampleRate);
   const master = ac.createGain(); master.gain.value = 0.9;
   const comp = ac.createDynamicsCompressor();
@@ -71,6 +74,22 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
     src.buffer = b; src.loop = b.duration < dur;
     g.gain.setValueAtTime(BGM_LEVEL, 0); g.gain.setValueAtTime(BGM_LEVEL, Math.max(0, dur - 1.2)); g.gain.linearRampToValueAtTime(0.0001, dur);
     src.connect(g); g.connect(music); src.start(0); src.stop(dur + 0.05);
+  }
+  // ---- 環境音 ----
+  // 鳥叫、海浪、雨聲等循環錄音，開頭 1 秒淡入、結尾 1.2 秒淡出；不經過音樂匯流排，配音時不壓低。
+  // 每層從不同位置開始播，同一段錄音不會每部片都從同一聲鳥叫開始。
+  if (amb.length) {
+    const ambBus = ac.createGain(); ambBus.gain.value = AMB_LEVEL; ambBus.connect(master);
+    for (const { name, vol } of amb) {
+      const clip = ambClip(name);
+      if (!clip) continue;
+      const b = ac.createBuffer(1, clip.data.length, clip.rate); b.copyToChannel(clip.data, 0);
+      const src = ac.createBufferSource(), g = ac.createGain();
+      src.buffer = b; src.loop = true;
+      g.gain.setValueAtTime(0.0001, 0); g.gain.linearRampToValueAtTime(vol, Math.min(1, dur / 3));
+      g.gain.setValueAtTime(vol, Math.max(1, dur - 1.2)); g.gain.linearRampToValueAtTime(0.0001, dur);
+      src.connect(g); g.connect(ambBus); src.start(0, RNG('amb', s.title, name).r(0, b.duration)); src.stop(dur + 0.05);
+    }
   }
   const beat = 60 / M.bpm, bar = beat * 4;
   const bars = rec ? 0 : Math.ceil(dur / bar);

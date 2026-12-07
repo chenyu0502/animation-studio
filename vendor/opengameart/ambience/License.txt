@@ -1,0 +1,24 @@
+場景環境音：全部來自 OpenGameArt.org，授權都是 CC0 1.0（公眾領域，可商用、不需標示）。
+https://creativecommons.org/publicdomain/zero/1.0/
+
+每段剪成約 24 秒的無縫循環（結尾 2 秒交叉淡化回開頭），轉成單聲道 48 kbps MP3，響度統一到約 -20 LUFS。
+
+birds.mp3         AMB Morning Sounds (Perfect Loop)，kresiek-the-furry
+                  https://opengameart.org/content/amb-morning-sounds-perfect-loop
+birds-bright.mp3  Ambient Bird Sounds，isaiah658
+                  https://opengameart.org/content/ambient-bird-sounds
+forest.mp3        Park ambiences（park_ambience_birds），thimras
+                  https://opengameart.org/content/park-ambiences
+crickets.mp3      Crickets Ambient Noise - loopable，wolfgang
+                  https://opengameart.org/content/crickets-ambient-noise-loopable
+city.mp3          High traffic road sounds，ignasd
+                  https://opengameart.org/content/high-traffic-road-sounds
+wind.mp3          Mild Wind Background Noise，bashar3a（濾掉 150 Hz 以下的低頻）
+                  https://opengameart.org/content/mild-wind-background-noise
+rain.mp3          AMB Rain Loop 1，kresiek-the-furry
+                  https://opengameart.org/content/amb-rain-loop-1
+bubbles.mp3       Bubble Sound Effects（bubbles-loop1），bmaczero
+                  https://opengameart.org/content/bubble-sound-effects
+waves.mp3         Beach Ocean Waves，qubodup（原始錄音 jasinski，freesound 18363）
+                  四段浪花錄音隨機錯開疊成循環
+                  https://opengameart.org/content/beach-ocean-waves
