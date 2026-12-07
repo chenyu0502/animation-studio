@@ -2,7 +2,7 @@
 // 寫實比例（約 1.8 公尺、62 根骨頭），男女各一份共用動畫（anims_men.glb、anims_women.glb，24 段）。
 // 只給 3D 寫實風用，不和 3D 動畫風、3D 電影風的 Q 版人物混用；動物沿用 three3d.js 的模型與程式組的動物。
 import { EZ, clamp } from '../core.js';
-import { assign, modelLoaded, modelScene, three, turnBone, want } from '../three3d.js';
+import { assign, modelLoaded, modelScene, skirtRig, three, turnBone, want } from '../three3d.js';
 
 const BASE = new URL('../../../vendor/quaternius/modular/', import.meta.url).href;
 const FEMALE = ['girl', 'woman', 'old-woman'], OLD = ['old-man', 'old-woman'], KID = ['boy', 'girl'];
@@ -135,6 +135,9 @@ const BAG = 'items/backpack';
 const wantsBag = (a) => (a.wear ?? []).some((w) => w.kind === 'backpack');
 export const realLoaded = (a) => !!lib.models[a.model] && !!lib.anims[a.anims] && (!wantsBag(a) || modelLoaded(BAG));
 
+// 有裙子的模型：裙子網格的材質名稱
+const REAL_SKIRT = { women_formal: 'LimeGreen' };
+
 // 有些模型附了武器（手槍、劍），日常劇情用不到，拿掉
 const WEAPON = /^(Pistol|Sword)/;
 
@@ -179,6 +182,21 @@ export function realInstance(a) {
     bag.position.set(chest.x, chest.y - H * 0.06, (Number.isFinite(back) ? back : chest.z - H * 0.06) + H * 0.005);
     root.add(bag); bag.updateMatrixWorld(true); bones.Chest.attach(bag);
   }
+  // 洋裝的裙子是素材本身的網格，坐下時大腿會從裙子前面穿出來：和程式做的裙子一樣，坐下時改成蓋在腿上（three3d.js 的 skirtRig）
+  let rig = null;
+  const skirtMat = REAL_SKIRT[a.model], idle = actions[REAL_CLIPS.idle.clip];
+  if (skirtMat && idle && bones.Hips) {
+    let sk = null;
+    root.traverse((o) => { if (o.isSkinnedMesh && o.material?.name === skirtMat) sk = o; });
+    if (sk) {
+      idle.enabled = true; idle.setEffectiveWeight(1); idle.time = 0; mixer.update(0); root.updateMatrixWorld(true);
+      const copy = new THREE.Mesh(sk.geometry.clone(), sk.material);
+      copy.visible = false; copy.castShadow = true; copy.frustumCulled = false;
+      bones.Hips.add(copy);
+      rig = skirtRig(THREE, copy, bones.Hips, bones, box.max.y - box.min.y, sk);
+      idle.enabled = false; mixer.update(0); root.updateMatrixWorld(true);
+    }
+  }
   // spec.stride：小孩縮小了，步伐跟著縮（clipTime 依身高算步數）
-  return { look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true, spec: { stride: a.kid ? 0.74 : 1 } };
+  return { skirtRig: rig, look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true, spec: { stride: a.kid ? 0.74 : 1 } };
 }

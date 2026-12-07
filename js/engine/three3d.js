@@ -372,7 +372,15 @@ export function makeInstance(a) {
   for (const w of a.wear ?? []) if (!ex.some((e) => e[0] === w.kind)) ex.push([w.kind, w.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
-  return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: CREATURES[a.model]?.table ?? (a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS), animal: a.animal, spec: ANIMALS[a.model] };
+  // 裙子跟腿彎的基準用站著待機的姿勢量（預設姿勢兩腿角度不一樣，一腳本來就往前抬）
+  let rig = null;
+  if (skirtShape && actions.Idle) {
+    const idle = actions.Idle;
+    idle.enabled = true; idle.setEffectiveWeight(1); idle.time = 0; mixer.update(0); root.updateMatrixWorld(true);
+    rig = skirtRig(THREE, skirtShape.mesh, bones.Hips, bones, skirtShape.H);
+    idle.enabled = false; mixer.update(0); root.updateMatrixWorld(true);
+  }
+  return { skirtRig: rig, look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: CREATURES[a.model]?.table ?? (a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS), animal: a.animal, spec: ANIMALS[a.model] };
 }
 
 /**
@@ -439,10 +447,11 @@ function addSkirt(THREE, root, bones, box, spec, color, fabric) {
   const rz = waist.isEmpty() ? H * 0.11 : Math.max(rx * 0.6, (waist.max.z - waist.min.z) / 2 + H * 0.01);
   const cz = waist.isEmpty() ? hp.z : (waist.max.z + waist.min.z) / 2;
   const len = (top - ground) * spec.len, n = spec.pleats ? 24 : 16;
-  const geo = new THREE.CylinderGeometry(1, spec.flare, 1, n, 1, true);
+  const geo = new THREE.CylinderGeometry(1, spec.flare, 1, n, 8, true);
   if (spec.pleats) { // 百褶：下擺的頂點一凸一凹
     const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { const k = Math.round(Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2 / n)) % 2 ? 0.9 : 1.04; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    // 裙子分成好幾段（坐下時才彎得過去），褶子從腰往下擺越來越深
+    for (let i = 0; i < p.count; i++) { const d = 0.5 - p.getY(i), k = 1 + ((Math.round(Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2 / n)) % 2 ? -0.1 : 0.04)) * d; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
     geo.computeVertexNormals();
   }
   const mat = new THREE.MeshStandardMaterial({ color, roughness: fabric?.[1] ?? 0.85, metalness: fabric?.[2] ?? 0, flatShading: true, side: THREE.DoubleSide });
@@ -452,7 +461,108 @@ function addSkirt(THREE, root, bones, box, spec, color, fabric) {
   skirt.castShadow = true; skirt.frustumCulled = false; skirt.name = 'Skirt';
   root.add(skirt);
   hips.attach(skirt);
-  return { rx, rz, cz, x: hp.x, top, len, flare: spec.flare };
+  return { rx, rz, cz, x: hp.x, top, len, flare: spec.flare, mesh: skirt, H };
+}
+
+/**
+ * 坐下時裙子蓋在腿上：裙子原本是接在骨盆上的硬筒，大腿抬平往前就從裙子前面穿出來。
+ * 在站著待機的姿勢記下每個頂點（骨盆座標）：屬於哪條腿（中線兩邊各分一半，兩膝之間拉成一片）、
+ * 沿著腿往下多遠、離腿多遠（左右照舊，前後縮到貼著腿）。坐下時大腿那一段順著大腿鋪到膝蓋，
+ * 膝蓋以下的（長裙）從膝蓋直直垂下。腰部只跟骨盆，越往下擺越跟腿。
+ * 每一格依大腿抬起的角度決定跟多少：走路擺腿角度小，裙子照舊不動；坐下大腿抬平，裙子整片蓋在大腿上。
+ */
+export function skirtRig(THREE, skirt, hips, bones, H, skinned = null) {
+  const geo = skirt.geometry, pos = geo.attributes.position, n = pos.count, v = new THREE.Vector3(), o = new THREE.Vector3();
+  // 頂點在世界座標的位置；素材本身的裙子（寫實人物）是蒙皮網格，要先套上骨頭
+  const at = skinned ? (i) => skinned.applyBoneTransform(i, v.fromBufferAttribute(pos, i)).applyMatrix4(skinned.matrixWorld) : (i) => v.fromBufferAttribute(pos, i).applyMatrix4(skirt.matrixWorld);
+  let top = -Infinity, bot = Infinity;
+  for (let i = 0; i < n; i++) { const y = at(i).y; top = Math.max(top, y); bot = Math.min(bot, y); }
+  const len = Math.max(1e-6, top - bot);
+  const Hinv = hips.matrixWorld.clone().invert();
+  const inHips = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(Hinv);
+  const legs = [];
+  for (const s of ['L', 'R']) {
+    const up = bones['UpperLeg' + s], lo = bones['LowerLeg' + s];
+    if (!up || !lo) return null;
+    const j = inHips(up), k = inHips(lo);
+    legs.push({ up, lo, x: up.getWorldPosition(new THREE.Vector3()).x, ky: lo.getWorldPosition(new THREE.Vector3()).y, j, L: k.distanceTo(j), dir: k.clone().sub(j).normalize(),
+      upInv: Hinv.clone().multiply(up.matrixWorld).invert(), loInv: Hinv.clone().multiply(lo.matrixWorld).invert() });
+  }
+  // 骨盆座標裡的左右方向、往下方向（站著時）
+  const rot = new THREE.Matrix3().setFromMatrix4(Hinv);
+  const side = new THREE.Vector3(1, 0, 0).applyMatrix3(rot).normalize();
+  const mid = (legs[0].x + legs[1].x) / 2, gap = Math.max(Math.abs(legs[0].x - legs[1].x), H * 0.04);
+  const sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const hug = H * 0.07; // 貼著大腿時離腿中心多遠
+  // 每個頂點：骨盆座標位置、跟腿的比例 legW、跟腿 0 的比例 s0；每條腿：沿腿多遠、左右偏移、前後偏移（已縮短）
+  const base = new Float32Array(n * 3), legW = new Float32Array(n), s0 = new Float32Array(n), along = new Float32Array(n * 2), off = new Float32Array(n * 12);
+  for (let i = 0; i < n; i++) {
+    at(i);
+    legW[i] = sm(0.04, 0.35, (top - v.y) / len);
+    s0[i] = sm(-0.6, 0.6, (v.x - mid) / gap * Math.sign(legs[0].x - mid || 1));
+    v.applyMatrix4(Hinv); base[i * 3] = v.x; base[i * 3 + 1] = v.y; base[i * 3 + 2] = v.z;
+    legs.forEach((g, k) => {
+      const a = o.copy(v).sub(g.j).dot(g.dir);
+      along[i * 2 + k] = a;
+      o.copy(v).sub(g.j).addScaledVector(g.dir, -a);
+      const sx = o.dot(side);
+      o.addScaledVector(side, -sx); // 剩下前後
+      const fl = o.length();
+      if (fl > hug) o.multiplyScalar(hug / fl);
+      off.set([side.x * sx, side.y * sx, side.z * sx, o.x, o.y, o.z], i * 12 + k * 6);
+    });
+  }
+  return { skirt, skinned, hips, legs, base, legW, s0, along, off, bent: false, local: skinned ? new THREE.Matrix4() : skirt.matrix.clone().invert() };
+}
+
+const SK = {};
+/** 每一格擺好姿勢後呼叫：依大腿抬起的角度把裙子鋪到腿上（見 skirtRig） */
+function bendSkirt(inst) {
+  const R = inst.skirtRig;
+  if (!R) return;
+  const { THREE } = T;
+  if (!SK.hinv) Object.assign(SK, { dn: new THREE.Vector3(), hinv: new THREE.Matrix4(), S: new THREE.Matrix4(), r: new THREE.Matrix3(), d: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Vector3(), o: new THREE.Vector3(), legs: [0, 1].map(() => ({ j: new THREE.Vector3(), k: new THREE.Vector3(), dir: new THREE.Vector3(), rot: new THREE.Matrix3() })) });
+  inst.root.updateMatrixWorld(true);
+  SK.hinv.copy(R.hips.matrixWorld).invert();
+  const f = R.legs.map((g, k) => {
+    const c = SK.legs[k];
+    c.j.setFromMatrixPosition(g.up.matrixWorld).applyMatrix4(SK.hinv);
+    c.k.setFromMatrixPosition(g.lo.matrixWorld).applyMatrix4(SK.hinv);
+    c.dir.copy(c.k).sub(c.j).normalize();
+    c.rot.setFromMatrix4(SK.S.copy(SK.hinv).multiply(g.up.matrixWorld).multiply(g.upInv));
+    const t = clamp((Math.acos(clamp(c.dir.dot(g.dir), -1, 1)) - 0.35) / 0.45);
+    return t * t * (3 - 2 * t);
+  });
+  if (!f[0] && !f[1] && !R.bent) return;
+  R.bent = !!(f[0] || f[1]);
+  // 素材本身的裙子：沒坐下時照原本的蒙皮網格畫；坐下時換成這份複製的網格，頂點由這裡算
+  if (R.skinned) { R.skinned.visible = !R.bent; R.skirt.visible = R.bent; if (!R.bent) return; }
+  const pos = R.skirt.geometry.attributes.position, { base, legW, s0, along, off } = R;
+  const down = SK.dn.set(0, -1, 0).applyMatrix3(SK.legs[0].rot.setFromMatrix4(SK.hinv)).normalize(); // 現在的骨盆座標裡哪邊是下面
+  SK.legs[0].rot.setFromMatrix4(SK.S.copy(SK.hinv).multiply(R.legs[0].up.matrixWorld).multiply(R.legs[0].upInv));
+  for (let i = 0; i < pos.count; i++) {
+    if (R.skinned) R.skinned.applyBoneTransform(i, SK.p.fromBufferAttribute(R.skinned.geometry.attributes.position, i)).applyMatrix4(R.skinned.matrixWorld).applyMatrix4(SK.hinv);
+    else SK.p.set(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+    SK.o.set(0, 0, 0);
+    let rest = 1;
+    for (let k = 0; k < 2; k++) {
+      const w = legW[i] * (k ? 1 - s0[i] : s0[i]) * f[k];
+      if (!w) continue;
+      rest -= w;
+      const c = SK.legs[k], g = R.legs[k], a = along[i * 2 + k], b = i * 12 + k * 6;
+      SK.d.set(off[b + 3], off[b + 4], off[b + 5]);
+      if (a <= g.L) { // 大腿那一段：沿著大腿，前後偏移跟大腿一起轉（前面變成蓋在大腿上面）
+        SK.q.copy(c.j).addScaledVector(c.dir, Math.max(a, 0)).add(SK.d.applyMatrix3(c.rot));
+      } else { // 膝蓋以下：從膝蓋直直垂下
+        SK.q.copy(c.k).addScaledVector(down, a - g.L).add(SK.d);
+      }
+      SK.q.x += off[b]; SK.q.y += off[b + 1]; SK.q.z += off[b + 2];
+      SK.o.addScaledVector(SK.q, w);
+    }
+    SK.o.addScaledVector(SK.p, rest).applyMatrix4(R.local);
+    pos.setXYZ(i, SK.o.x, SK.o.y, SK.o.z);
+  }
+  pos.needsUpdate = true;
 }
 
 /**
@@ -934,6 +1044,7 @@ export function applyPose(inst, st, t, height) {
       turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
+    bendSkirt(inst);
 }
 
 /**
