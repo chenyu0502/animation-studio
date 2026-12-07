@@ -210,17 +210,22 @@ function syncVoice(text) {
   $('voiceBtn').disabled = state.voicing || !voiceLines(state.base ?? { actions: [], characters: [] }).length;
   $('voiceState').textContent = text || (has ? `已配音 ${state.model.voices.length} 句` : voiceLines(state.base).length ? '預覽時用瀏覽器語音念台詞（下載的 MP4 沒有語音）' : '這部動畫沒有台詞');
 }
-/** 整部動畫的台詞一次請 AI 配音；失敗時保留瀏覽器語音預覽 */
-async function voiceUp() {
+/** 同一份劇本（配音前）在這次開啟網頁期間只配一次音：重開作品、切換回來直接套用，省 AI 額度 */
+const voiceCache = new Map();
+/**
+ * 整部動畫的台詞一次請 AI 配音；失敗時保留瀏覽器語音預覽。
+ * 生成動畫、打開作品、套用 JSON 後自動呼叫；force（按「重新 AI 配音」）時不用快取。
+ * 進行中的配音存在 state.voicing（Promise），下載 MP4 會先等它完成。
+ */
+function voiceUp({ force = false } = {}) {
   const lines = voiceLines(state.base);
-  if (!lines.length || state.voicing) return;
-  if (!state.bridge) { syncVoice('從 Claude Flow 登入後才能用 AI 配音；預覽時先用瀏覽器語音。'); return; }
-  state.voicing = true; syncVoice('AI 配音中…（約 5～15 秒）');
-  try {
-    const res = await state.bridge.speak(lines.map(({ text, speaker, voice }) => ({ text, speaker, voice })), { mood: state.base.mood, geminiKey: readKey(state.uid) });
-    if (!res.available || !res.clips?.length) { syncVoice(res.reason ?? 'AI 配音失敗，預覽時先用瀏覽器語音。'); return; }
+  if (!lines.length) return null;
+  if (state.voicing) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
+  const base = state.base, key = JSON.stringify(base);
+  const apply = (res) => {
+    if (state.base !== base) return; // 配音期間換了別的劇本
     const secs = res.clips.map((c) => (c ? decodePcm(c.pcm).length / c.sampleRate : null));
-    const script = retimeForVoices(state.base, lines, secs);
+    const script = retimeForVoices(base, lines, secs);
     const wasPlaying = state.playing;
     setScript(script, attachVoices(script, lines, res.clips));
     seek(0);
@@ -228,15 +233,30 @@ async function voiceUp() {
     $('scriptMeta').textContent = $('scriptMeta').textContent.replace(/[\d.]+ 秒$/, `${script.duration.toFixed(1)} 秒`);
     if (state.sound && state.playing) startAudio(0);
     syncVoice(`AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}）；下載的 MP4 也有語音`);
-  } catch (e) {
-    console.error(e);
-    syncVoice('AI 配音失敗，預覽時先用瀏覽器語音。');
-  } finally {
-    state.voicing = false;
-    $('voiceBtn').disabled = false;
-  }
+  };
+  if (!force && voiceCache.has(key)) { apply(voiceCache.get(key)); return null; }
+  if (!state.bridge) { syncVoice('從 Claude Flow 登入後才能用 AI 配音；預覽時先用瀏覽器語音。'); return null; }
+  syncVoice('AI 配音中…（約 5～15 秒）');
+  $('voiceBtn').disabled = true;
+  state.voicing = (async () => {
+    try {
+      const res = await state.bridge.speak(lines.map(({ text, speaker, voice }) => ({ text, speaker, voice })), { mood: base.mood, geminiKey: readKey(state.uid) });
+      if (!res.available || !res.clips?.length) { if (state.base === base) syncVoice(res.reason ?? 'AI 配音失敗，預覽時先用瀏覽器語音。'); return; }
+      voiceCache.set(key, res);
+      apply(res);
+    } catch (e) {
+      console.error(e);
+      if (state.base === base) syncVoice('AI 配音失敗，預覽時先用瀏覽器語音。');
+    } finally {
+      state.voicing = null;
+      $('voiceBtn').disabled = false;
+      const next = state.voiceNext; state.voiceNext = null;
+      if (next && next === state.base && next !== base) voiceUp();
+    }
+  })();
+  return state.voicing;
 }
-$('voiceBtn').onclick = voiceUp;
+$('voiceBtn').onclick = () => voiceUp({ force: true });
 $('sound').onclick = () => {
   state.sound = !state.sound;
   $('sound').textContent = state.sound ? '🔊' : '🔇';
@@ -287,6 +307,7 @@ $('mp4').onclick = async () => {
   const wasPlaying = state.playing;
   state.playing = false; syncPlay(); stopAudio();
   state.exporting = true; setBusy(true);
+  if (state.voicing) { msg('exportMsg', 'AI 配音還在進行，完成後就開始產生影片…', 'ok'); await state.voicing; } // 配音好了才匯出，MP4 才有語音
   await prepareEmotes(state.model.script); // 動態表情還沒下載完就先等
   if (is3d(state.style)) await state.style.ready(state.model.script.characters, state.model.script.props); // 3D 模型還沒下載完就先等，免得匯出成 2D 的人
   state.abort = new AbortController();
@@ -343,7 +364,7 @@ $('generate').onclick = async () => {
 function screenMsg(html) { const el = $('screenMsg'); el.hidden = !html; el.innerHTML = html ?? ''; }
 
 $('applyJson').onclick = () => {
-  try { load(JSON.parse($('json').value), { prompt: '（手動編輯）' }); $('jsonMsg').textContent = '已套用'; }
+  try { load(JSON.parse($('json').value), { prompt: '（手動編輯）' }); $('jsonMsg').textContent = '已套用'; voiceUp(); }
   catch (e) { $('jsonMsg').textContent = `格式有誤：${e.message}`; }
 };
 
@@ -364,7 +385,7 @@ function renderWorks() {
   $('works').replaceChildren(...store.get(worksKey(), []).map((w, i) => {
     const li = document.createElement('li');
     const open = Object.assign(document.createElement('button'), { type: 'button', className: 'open', textContent: `${w.script.title}　${new Date(w.at).toLocaleDateString('zh-TW')}`, title: w.prompt });
-    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.script, { prompt: w.prompt, save: false }); };
+    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.script, { prompt: w.prompt, save: false }); voiceUp(); };
     const del = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ghost small', textContent: '刪除' });
     del.onclick = () => { const l = store.get(worksKey(), []); l.splice(i, 1); store.set(worksKey(), l); renderWorks(); };
     li.append(open, del);
