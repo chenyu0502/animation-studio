@@ -3,7 +3,8 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
-import { SEAT_H, sizeK } from './script.js';
+import { SEAT_H, SIZES, sizeK } from './script.js';
+import { SPECIES } from './species.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
@@ -236,9 +237,14 @@ export function want(file, look) {
 }
 
 /** 沒有現成模型的全身動物（小鳥、鴨子、烏龜、企鵝…）→ 程式組成的 3D 動物（cinema/beasts3d.js 的物種代號）；有模型或不是全身動物回傳 null */
-export const beastFor = (ch) => (ch.critter && !creatureChoices(ch).length ? beastOf(ch) : null);
+export const beastFor = (ch) => (ch.kind !== 'person' && (ch.critter ? !creatureChoices(ch).length : ch.species && !animalChoices(ch).length) ? beastOf(ch) : null);
 /** 程式組的 3D 動物在畫面上的身高：沿用 2D 全身動物的身高（critters.js 的 h），大小和原本的圖一樣 */
-const beastPx = (ch) => (CRITTERS[ch.critter]?.h ?? 100) * sizeK(ch) * CHAR_SCALE * Math.min(1, 2.4 / beastAspect(beastFor(ch)));
+const beastPx = (ch, big = 1, maxH = Infinity) => {
+  if (ch.critter) return (CRITTERS[ch.critter]?.h ?? 100) * sizeK(ch) * CHAR_SCALE * Math.min(1, 2.4 / beastAspect(beastFor(ch)));
+  // 19 種動物（熊、大象、長頸鹿…）：照 3D 電影風的真實身高（BEASTS 的公尺數；人 200 ＝ 1.55 公尺），物種預設的大小已經算在裡面，不再乘一次
+  const id = beastFor(ch), m = BEASTS[id].h / (SIZES[SPECIES[ch.species]?.size] ?? 1);
+  return Math.min(m * (PERSON_H / 1.55) * big, maxH) * sizeK(ch) * CHAR_SCALE;
+};
 /** 程式組的動物的長寬比（最長的水平長度 ÷ 高度）：海豚、鯊魚這類扁長的，照身高放大會長到半個畫面，太長的就縮小 */
 const aspects = new Map();
 function beastAspect(id) {
@@ -968,7 +974,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     return { ...s, a: b ? { beast: b, animal: true, seed: i + 1 } : roles.get(s.ch.id) };
   }).filter((s) => s.a && (s.a.beast || lib.models[s.a.file]));
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => a.beast ? beastPx(ch) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => a.beast ? beastPx(ch, big, opt.maxH) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多
