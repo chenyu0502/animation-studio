@@ -271,10 +271,11 @@ function setup(w, h) {
   if (renderer.domElement.width !== w || renderer.domElement.height !== h) renderer.setSize(w, h, false);
 }
 
-function instance(ch, a) {
-  const key = ch.id + '|' + a.file + (a.lookKey ?? '');
+function instance(ch, a, toon) {
+  const key = ch.id + '|' + a.file + (a.lookKey ?? '') + (toon ? '|toon' : '');
   if (pool.has(key)) return pool.get(key);
   const inst = makeInstance(a);
+  if (toon) toonify(inst.root);
   scene.add(inst.root);
   pool.set(key, inst);
   return inst;
@@ -345,6 +346,28 @@ export function makeInstance(a) {
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: CREATURES[a.model]?.table ?? (a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS), animal: a.animal, spec: ANIMALS[a.model] };
+}
+
+/**
+ * 2D 畫風用的平塗材質：原本的顏色只分亮、中、暗三階（卡通著色），不反光。
+ * 3D 模型在 Q 版小鎮風、手繪繪本風、像素風裡看起來像畫出來的，不會像打光的塑膠玩具。
+ */
+let toonRamp = null;
+function toonify(root) {
+  const { THREE } = T;
+  if (!toonRamp) {
+    toonRamp = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255, 215, 215, 215, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter; toonRamp.needsUpdate = true;
+  }
+  const made = new Map();
+  const conv = (m) => {
+    if (!m) return m;
+    // 顏色調亮、飽和一點，接近 2D 畫風的平塗色
+    const col = m.color.clone(); col.offsetHSL(0, 0.08, 0.06);
+    if (!made.has(m)) made.set(m, new THREE.MeshToonMaterial({ color: col, map: m.map ?? null, gradientMap: toonRamp, transparent: m.transparent, opacity: m.opacity, side: m.side }));
+    return made.get(m);
+  };
+  root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); });
 }
 
 /** 角色建立的外觀 → 材質名稱：[顏色, 衣服材質]（模型的皮膚、頭髮、眼睛、主色、輔色、點綴） */
@@ -915,21 +938,22 @@ export function poseYaw(inst, st, side) {
  * 回傳每個角色的錨點（頭、手、頭頂）給對話框與特效用。
  * ctx 的變換矩陣是目前鏡頭（世界座標 → 畫布），依它設定正交相機，讓 3D 畫面和 2D 背景完全對齊。
  */
-export function drawPeople3d(ctx, states, t, drawHeld, cast) {
+export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   const anchors = {};
+  const big = opt.scale ?? 1;
   if (!T || !states.length) return anchors;
   const { THREE } = T;
   const roles = assign(cast ?? states.map((s) => s.ch));
   const list = states.map((s) => ({ ...s, a: roles.get(s.ch.id) })).filter((s) => s.a && lib.models[s.a.file]);
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const s of list) {
-    const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9;
-    x0 = Math.min(x0, s.st.x - h * wide); x1 = Math.max(x1, s.st.x + h * wide); y0 = Math.min(y0, GROUND - h * 1.5 - (s.ch.swimY ?? 0));
+    const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9, pad = opt.outline ? opt.outline * 2 / m.a : 0;
+    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - (s.ch.swimY ?? 0) - pad);
   }
   const Q = 64;
   const px0 = clamp(Math.floor((x0 * m.a + m.e) / Q) * Q, 0, cw), px1 = clamp(Math.ceil((x1 * m.a + m.e) / Q) * Q, 0, cw);
@@ -945,7 +969,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
   const world = (bone) => { bone.getWorldPosition(v); return [v.x, -v.y]; };
   for (const s of list) {
     const { ch, st, a } = s;
-    const inst = instance(ch, a);
+    const inst = instance(ch, a, opt.toon);
     const S = sizeK(ch) * CHAR_SCALE;
     const height = heightOf(s);
     const k = height * inst.unit;
@@ -974,9 +998,37 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
   renderer.render(scene, camera);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(renderer.domElement, px0, py0);
+  if (opt.outline) outline(ctx, renderer.domElement, px0, py0, opt.outline, opt.ink ?? '#333');
+  ctx.drawImage(opt.tint ? tinted(renderer.domElement, opt.tint) : renderer.domElement, px0, py0);
   ctx.restore();
   // 手上的道具畫在角色前面
   for (const { ch, st } of list) if (st.hold && anchors[ch.id]) drawHeld(st.hold, anchors[ch.id].hand[0], anchors[ch.id].hand[1], anchors[ch.id].scale, st.facing);
   return anchors;
+}
+
+/** 描邊：把算好的圖整個塗成墨色，往四周錯開幾個像素先畫，再把原圖疊上去，外圍就多一圈線（2D 畫風的描邊） */
+let inkCanvas = null;
+function outline(ctx, src, x, y, r, ink) {
+  inkCanvas ??= document.createElement('canvas');
+  const c = inkCanvas;
+  if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'copy'; g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = ink; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-over';
+  const n = Math.max(8, Math.round(r * 4));
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ctx.drawImage(c, x + Math.cos(a) * r, y + Math.sin(a) * r); }
+}
+
+/** 整張圖蓋上一層半透明的顏色（只蓋在角色上）：手繪繪本風用紙的顏色讓顏色淡一點，像水彩 */
+let tintCanvas = null;
+function tinted(src, [color, alpha]) {
+  tintCanvas ??= document.createElement('canvas');
+  const c = tintCanvas;
+  if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; }
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'copy'; g.globalAlpha = 1; g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  return c;
 }
