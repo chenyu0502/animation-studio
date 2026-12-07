@@ -2,7 +2,7 @@
 // 寫實比例（約 1.8 公尺、62 根骨頭），男女各一份共用動畫（anims_men.glb、anims_women.glb，24 段）。
 // 只給 3D 寫實風用，不和 3D 動畫風、3D 電影風的 Q 版人物混用；動物沿用 three3d.js 的模型與程式組的動物。
 import { EZ, clamp } from '../core.js';
-import { assign, three, turnBone } from '../three3d.js';
+import { assign, modelLoaded, modelScene, three, turnBone, want } from '../three3d.js';
 
 const BASE = new URL('../../../vendor/quaternius/modular/', import.meta.url).href;
 const FEMALE = ['girl', 'woman', 'old-woman'], OLD = ['old-man', 'old-woman'], KID = ['boy', 'girl'];
@@ -43,7 +43,7 @@ function choices(ch) {
 /** 整個卡司一起分配：人物換成寫實模型（同一清單依出場順序輪流），動物照 3D 電影風的分配 */
 const casting = new Map();
 export function realAssign(cast) {
-  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}`).join('|');
+  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}:${c.wear ? JSON.stringify(c.wear) : ''}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const base = assign(cast, true), out = new Map(), used = new Map();
   let n = 0;
@@ -54,7 +54,7 @@ export function realAssign(cast) {
     used.set(pick, (used.get(pick) ?? 0) + 1);
     const f = pick.startsWith('women');
     out.set(ch.id, { real: true, file: 'modular/' + pick, model: pick, anims: f ? 'anims_women' : 'anims_men', animal: false, order: n++,
-      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, lookKey: ch.look?.skin ?? '' });
+      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, lookKey: (ch.look?.skin ?? '') + (ch.wear ? JSON.stringify(ch.wear) : ''), wear: ch.wear ?? null });
   }
   casting.set(sig, out);
   return out;
@@ -123,14 +123,17 @@ const loadGlb = (name) => (lib.pending[name] ??= three().loader.loadAsync(BASE +
 export function realWant(a) {
   if (realLoaded(a)) return Promise.resolve(true);
   if (!three()) return Promise.resolve(false);
-  return Promise.all([loadGlb(a.model), loadGlb(a.anims), loadGlb(a.anims + '_ual')]).then(([m, an, ual]) => {
+  return Promise.all([loadGlb(a.model), loadGlb(a.anims), loadGlb(a.anims + '_ual'), wantsBag(a) ? want(BAG) : null]).then(([m, an, ual]) => {
     lib.models[a.model] = m.scene;
     lib.anims[a.anims] ??= Object.fromEntries([...ual.animations, ...an.animations].map((c) => [c.name, c]));
     onLoad?.();
     return true;
   }).catch((e) => { console.warn('3D 寫實人物載入失敗', a.model, e); return false; });
 }
-export const realLoaded = (a) => !!lib.models[a.model] && !!lib.anims[a.anims];
+// 揹書包（劇本的 wear）：用 Ultimate RPG Items 的背包模型（items/backpack），綁在胸口的骨頭上
+const BAG = 'items/backpack';
+const wantsBag = (a) => (a.wear ?? []).some((w) => w.kind === 'backpack');
+export const realLoaded = (a) => !!lib.models[a.model] && !!lib.anims[a.anims] && (!wantsBag(a) || modelLoaded(BAG));
 
 // 有些模型附了武器（手槍、劍），日常劇情用不到，拿掉
 const WEAPON = /^(Pistol|Sword)/;
@@ -157,6 +160,25 @@ export function realInstance(a) {
     o.castShadow = true; o.receiveShadow = true;
     if (skin && o.material?.name === 'Skin') { o.material = o.material.clone(); o.material.color.copy(skin); }
   });
+  if (wantsBag(a) && modelLoaded(BAG) && bones.Chest) {
+    // 預設姿勢下量：背包貼在背後（模型面向 +z，背是身體的最後面），上緣在胸口骨頭附近，高約身高的 0.26
+    root.updateMatrixWorld(true);
+    const H = box.max.y - box.min.y, chest = bones.Chest.getWorldPosition(new THREE.Vector3());
+    let back = Infinity;
+    const v = new THREE.Vector3();
+    root.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      for (let i = 0; i < o.geometry.attributes.position.count; i += 3) { o.getVertexPosition(i, v); o.localToWorld(v); if (Math.abs(v.y - chest.y) < H * 0.08 && Math.abs(v.x - chest.x) < H * 0.08) back = Math.min(back, v.z); }
+    });
+    const src = modelScene(BAG).clone(), bb = new THREE.Box3().setFromObject(src), bs = bb.getSize(new THREE.Vector3());
+    const k = (H * 0.26) / bs.y, bag = new THREE.Group();
+    src.position.set(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -bb.min.z); // 背包的背面（貼身那面，模型的 -z）在原點，轉半圈後口袋朝後
+    bag.add(src); bag.rotation.y = Math.PI; bag.scale.setScalar(k);
+    const color = a.wear.find((w) => w.kind === 'backpack').color;
+    src.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; if (o.material?.name !== 'Gold' && color) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(color), 0.75); } });
+    bag.position.set(chest.x, chest.y - H * 0.06, (Number.isFinite(back) ? back : chest.z - H * 0.06) + H * 0.005);
+    root.add(bag); bag.updateMatrixWorld(true); bones.Chest.attach(bag);
+  }
   // spec.stride：小孩縮小了，步伐跟著縮（clipTime 依身高算步數）
   return { look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true, spec: { stride: a.kid ? 0.74 : 1 } };
 }

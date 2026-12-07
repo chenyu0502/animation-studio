@@ -932,9 +932,19 @@ test('整理過的劇本再整理一次不變（「我的作品」重新打開�
   const raw = { title: '動物園', scene: 'park', characters: [
     { id: 'a', kind: 't-rex', name: '暴暴' }, { id: 'b', kind: 'velociraptor', name: '迅迅' }, { id: 'c', species: '三角龍', name: '角角' },
     { id: 'd', kind: 'rabbit', name: '兔兔' }, { id: 'e', kind: 'penguin', name: '企企' }, { id: 'f', kind: '巴哥', name: '豬豬' }, { id: 'g', kind: 'shiba', name: '柴柴' }, { id: 'h', kind: 'cat', name: '咪咪' }],
-    props: [{ id: 'p', kind: 'cake', x: 50 }], actions: [{ t: 0.5, who: 'a', do: 'walk', to: 60 }], effects: [{ t: 1, kind: 'sparkle' }] };
+    props: [{ id: 'p', kind: 'cake', x: 50 }, { id: 'bag', kind: 'backpack', holder: 'h' }], actions: [{ t: 0.5, who: 'a', do: 'walk', to: 60 }], effects: [{ t: 1, kind: 'sparkle' }] };
   for (const r of [raw, ...SAMPLES.map((s) => s.script ?? s)]) {
     const a = normalizeScript(r).script;
     assert.deepStrictEqual(normalizeScript(a).script, a, a.title);
   }
+});
+
+test('書包是揹的：一開始拿著、或只被撿起來的書包改成揹在背上；送人、丟出去的照舊是道具', () => {
+  const { script } = normalizeScript({ characters: [{ id: 'a', name: '小明' }, { id: 'b', name: '小美' }, { id: 'c', name: '阿華', wear: ['書包'] }, { id: 'd', name: '小強' }],
+    props: [{ id: 'b1', kind: 'backpack', holder: 'a' }, { id: 'b2', kind: '書包', x: 40, color: 'blue' }, { id: 'b3', kind: 'backpack', holder: 'd' }],
+    actions: [{ t: 0.5, who: 'b', do: 'pickup', prop: 'b2' }, { t: 1, who: 'd', do: 'give', prop: 'b3', to: 'a' }] });
+  const wear = Object.fromEntries(script.characters.map((c) => [c.id, c.wear?.map((w) => w.kind + w.color)]));
+  assert.deepEqual(wear, { a: ['backpack#c94b4b'], b: ['backpack#3b6fd4'], c: ['backpack#c94b4b'], d: undefined });
+  assert.deepEqual(script.props.map((p) => p.id), ['b3']);
+  assert.ok(!script.actions.some((a) => a.do === 'pickup'));
 });

@@ -108,7 +108,7 @@ function animalChoices(ch, standIn) {
 const casting = new Map();
 /** standIn：3D 電影風用。貓沒有現成模型，標成 cat，由 engine/cinema/cat3d.js 用程式組一隻 3D 貓 */
 export function assign(cast, standIn = false) {
-  const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look ? JSON.stringify(c.look) : ''}`).join('|');
+  const sig = (standIn ? 'S|' : '') + cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look ? JSON.stringify(c.look) : ''}:${c.wear ? JSON.stringify(c.wear) : ''}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const out = new Map(), used = new Map();
   let n = 0;
@@ -118,7 +118,7 @@ export function assign(cast, standIn = false) {
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
     if (pick === 'cat') { out.set(ch.id, { cat: true, animal: true, model: 'cat', fur: ch.color ?? '#f0a040', order: out.size + 1 }); continue; }
-    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : CREATURES[pick] ? CREATURES[pick].dir + '/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: autoLook(ch), lookKey: autoLook(ch) ? JSON.stringify(autoLook(ch)) : '' });
+    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : CREATURES[pick] ? CREATURES[pick].dir + '/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: autoLook(ch), lookKey: (autoLook(ch) ? JSON.stringify(autoLook(ch)) : '') + (ch.wear ? JSON.stringify(ch.wear) : ''), wear: ch.wear ?? null });
   }
   casting.set(sig, out);
   return out;
@@ -368,6 +368,8 @@ export function makeInstance(a) {
   const sk = skirtOf(L), ex = L ? extrasOf(L, false) : [];
   // 身上的配件（圍巾、項鍊、背包、手錶、手提包）和服裝配件一起做
   for (const acc of accessoriesOf(L)) if (acc.where === 'body') ex.push([acc.kind, acc.color]);
+  // 劇本裡揹的書包（ch.wear）：沒有外觀的角色也揹得上
+  for (const w of a.wear ?? []) if (!ex.some((e) => e[0] === w.kind)) ex.push([w.kind, w.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
   return { look: L ?? null, root, mixer, actions, bones, shoes, unit, clips: M.clips, table: CREATURES[a.model]?.table ?? (a.animal ? ANIMAL_CLIPS : PEOPLE_CLIPS), animal: a.animal, spec: ANIMALS[a.model] };

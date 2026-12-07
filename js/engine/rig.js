@@ -2,7 +2,7 @@
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
-import { accessoriesOf, extrasOf, skirtOf } from './looks.js';
+import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
 import { CRITTERS, critterArt } from './critters.js';
@@ -450,7 +450,7 @@ function drawPerson(pt, ch, st, drawProp) {
   if (hasEx('cape')) pt.fill(T([along(0.97, 2), along(0.97, -20), [hip[0] - 44 * S, hip[1] + (thigh + shin) * 0.85], [hip[0] - 2 * S, hip[1] + (thigh + shin) * 0.85]]), hasEx('cape'), { key: key + 'cape', role: 'outfit' });
   if (hasEx('tails')) pt.fill(T([along(0.08, -10), along(0.08, -18), [hip[0] - 26 * S, hip[1] + thigh * 0.95], [hip[0] - 14 * S, hip[1] + thigh * 0.8]]), hasEx('tails'), { key: key + 'tails', role: 'outfit' });
   // 配件（looks.js 的 accessoriesOf，可以同時好幾個）：背包畫在身體後面
-  const accs = ch.look ? accessoriesOf(ch.look) : [];
+  const accs = wornOf(ch);
   const accOf = (k) => accs.find((a) => a.kind === k);
   let acc = accOf('backpack');
   if (acc) {

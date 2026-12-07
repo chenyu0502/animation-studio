@@ -176,6 +176,13 @@ export function accessoriesOf(look) {
     .map((k) => ({ kind: k, where: ACCESSORIES[k][1], color: ACCESSORIES[k][2] === 'accent' ? look.accent : ACCESSORIES[k][2] }));
 }
 
+/** 角色身上的配件：外觀選的（accessoriesOf），加上劇本裡揹的書包（ch.wear，沒有外觀的角色也有） */
+export function wornOf(ch) {
+  const out = ch.look ? accessoriesOf(ch.look) : [];
+  for (const w of ch.wear ?? []) if (ACCESSORIES[w.kind] && !out.some((a) => a.kind === w.kind)) out.push({ kind: w.kind, where: ACCESSORIES[w.kind][1], color: w.color });
+  return out;
+}
+
 export const FABRICS = {
   cotton: ['棉質', 0.85, 0], denim: ['丹寧', 0.95, 0], linen: ['亞麻', 0.9, 0], wool: ['羊毛呢', 0.8, 0], knit: ['針織', 1, 0],
   leather: ['皮革', 0.42, 0.05], silk: ['絲綢', 0.25, 0.08], metal: ['金屬', 0.32, 0.75],

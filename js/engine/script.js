@@ -8,6 +8,15 @@ import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { applyLook } from './looks.js';
 
+/** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
+export const WEARABLE = { backpack: '#c94b4b' };
+const WEAR_ALIAS = { backpack: 'backpack', schoolbag: 'backpack', bag: 'backpack', 書包: 'backpack', 背包: 'backpack', 包包: 'backpack' };
+function wearOf(w) {
+  const kind = WEAR_ALIAS[String((typeof w === 'object' ? w?.kind : w) ?? '').trim().toLowerCase()];
+  if (!kind) return null;
+  return { kind, color: colorOf(typeof w === 'object' ? w?.color : null, WEARABLE[kind]) };
+}
+
 /** 劇本寫的動物名稱 → 物種代號（英文代號、中文名、別名；先比完全相同，再比最長的別名，「熊貓」不會被當成「熊」） */
 /** 名稱比對到的長度：完全相同最高，其次是包含的最長別名 */
 function aliasLen(entry, id, v) {
@@ -266,6 +275,9 @@ export function normalizeScript(raw) {
     // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
     const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species || me.critter ? ['cat', 'dog'].includes(v) : v === me.kind;
     me.voice = VOICES[v] && okVoice ? v : guessVoice(me);
+    // 身上揹的東西（書包、背包）：劇本寫的 wear，或下面由「一開始就拿在手上的書包」轉來
+    const wear = (Array.isArray(c?.wear) ? c.wear : c?.wear ? [c.wear] : []).map((w) => wearOf(w)).filter(Boolean);
+    if (wear.length && me.kind === 'person') me.wear = wear.filter((w, k) => wear.findIndex((x) => x.kind === w.kind) === k);
     // 角色建立的外觀（演員班底）：覆蓋種類、配色、髮型、配音
     if (c?.look && typeof c.look === 'object') { applyLook(me, c.look); if (c?.castId) me.castId = str(c.castId, 40); }
   });
@@ -410,6 +422,18 @@ export function normalizeScript(raw) {
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);
+  // 書包是揹的：一開始就在人手上、或只被撿起來（沒有送人、丟出去、舉起）的書包，改成揹在那個人的背上，不畫成手上拿著
+  for (const p of [...props]) {
+    if (!WEARABLE[p.kind]) continue;
+    const uses = actions.filter((a) => a.prop === p.id);
+    const pickers = new Set(uses.filter((a) => a.do === 'pickup').map((a) => a.who));
+    const owner = p.holder ?? (pickers.size === 1 ? [...pickers][0] : null);
+    const me = chars.find((c) => c.id === owner);
+    if (!me || me.kind !== 'person' || uses.some((a) => a.do !== 'pickup' || a.who !== owner)) continue;
+    if (!(me.wear ?? []).some((w) => w.kind === p.kind)) (me.wear ??= []).push({ kind: p.kind, color: p.color ?? WEARABLE[p.kind] });
+    props.splice(props.indexOf(p), 1);
+    for (const a of uses) actions.splice(actions.indexOf(a), 1);
+  }
 
   // ---- 鏡頭 ----
   const camera = (Array.isArray(r.camera) ? r.camera : [])
