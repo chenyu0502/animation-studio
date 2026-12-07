@@ -373,7 +373,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const frame = Math.round(tReal * FPS), t = frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / 2) };
   const s = model.script;
-  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman')]);
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa')]);
   if (!stage || stage.key !== key || stage.model !== model) {
     if (!stage || stage.key !== key) buildStage(model, key);
     else { stage.model = model; stage.shots = planShots(model); }

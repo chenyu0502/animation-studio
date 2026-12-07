@@ -160,7 +160,8 @@ const gumdrop = (pt, x, y, h, i, key, dim) => {
 };
 
 /** 回傳三層：{ factor, draw(pt, t) }。factor 越小移動越慢（越遠） */
-export function sceneLayers(scene, time, title = '', weather = 'none') {
+/** opt.sofa：劇本有沙發道具，客廳背景不畫沙發（只留檯燈） */
+export function sceneLayers(scene, time, title = '', weather = 'none', opt = {}) {
   const overcast = isOvercast(weather), rainy = weather === 'rain';
   const night = time === 'night', sunset = time === 'sunset';
   // 場景的隨機（雲的位置、大樓高度、樹、地上的小花）必須每一格都一樣。
@@ -426,10 +427,13 @@ export function sceneLayers(scene, time, title = '', weather = 'none') {
       pt.fill(rectPts(280, 240, 340, 260), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG', outline: false });
       pt.fill(rectPts(445, 240, 10, 260), '#ffffff', { key: 'winM', outline: false });
       // 畫風提供圖時，沙發與檯燈、相框、盆栽改貼圖
-      if (!stamp(pt, 'couch-and-lamp', 1360, 802, 540)) {
-        pt.fill(roundRectPts(1150, 600, 520, 170, 40), dim('#5a7ac4', 0.4), { key: 'sofa' });
-        pt.fill(roundRectPts(1130, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaL' });
-        pt.fill(roundRectPts(1620, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaR' });
+      // 劇本自己放了沙發（坐的那張）：背景只畫檯燈
+      if (opt.sofa || !stamp(pt, 'couch-and-lamp', 1360, 802, 540)) {
+        if (!opt.sofa) {
+          pt.fill(roundRectPts(1150, 600, 520, 170, 40), dim('#5a7ac4', 0.4), { key: 'sofa' });
+          pt.fill(roundRectPts(1130, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaL' });
+          pt.fill(roundRectPts(1620, 560, 70, 210, 30), dim('#4a68b0', 0.4), { key: 'sofaR' });
+        }
         pt.fill(rectPts(820, 640, 16, 150), '#5a4a3a', { key: 'lampS' });
         pt.fill([[770, 650], [886, 650], [860, 560], [796, 560]], night ? '#ffe08a' : '#f4d9a0', { key: 'lampH', glow: night });
       }

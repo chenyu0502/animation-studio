@@ -89,8 +89,10 @@ export function renderFrame(ctx, model, style, tReal) {
   const t = style.onTwos ? Math.floor(frame / 2) * 2 / FPS : frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / (style.boilEvery ?? 2)) };
   const s = model.script;
-  const key = s.scene + s.time + s.weather + s.title;
-  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather)); }
+  // 劇本有沙發道具時，客廳背景不畫沙發（不然會有兩張）
+  const sofa = s.props.some((p) => p.kind === 'sofa');
+  const key = s.scene + s.time + s.weather + s.title + sofa;
+  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa })); }
   const layers = layerCache.get(key);
   const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };

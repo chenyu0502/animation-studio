@@ -21,6 +21,7 @@ export function makeSnowman(THREE, mat) {
 
 export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
+  const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
   const updaters = [];
@@ -377,7 +378,8 @@ export function buildWorld(THREE, script, kit = {}) {
       };
       if (F?.size) {
         furn('carpet_2', -1, 0.2, Math.PI / 2, 1.35);
-        furn('couch_medium1', -3.5, -3.05);
+        // 劇本自己放了沙發（坐的那張）：靠牆的沙發不放
+        if (!sofaProp) furn('couch_medium1', -3.5, -3.05);
         furn('light_floor1', -6.3, -3.3, 0, 1.3);
         furn('houseplant_6', -8.2, -3.2, 0, 1.2);
         furn('door_1', -11, -3.7, 0, 0.75);
@@ -404,7 +406,7 @@ export function buildWorld(THREE, script, kit = {}) {
         mesh(new THREE.BoxGeometry(3.4, 0.5, 1.1), fab, 0, 0.45, 0, sofa); mesh(new THREE.BoxGeometry(3.4, 0.9, 0.3), fab, 0, 0.95, -0.45, sofa);
         for (const ax of [-1.6, 1.6]) mesh(new THREE.BoxGeometry(0.3, 0.75, 1.1), fab, ax, 0.6, 0, sofa);
         for (const cx of [-0.8, 0.8]) mesh(new THREE.BoxGeometry(1.4, 0.18, 0.9), mat('#6f8fd0'), cx, 0.78, 0.05, sofa);
-        sofa.position.set(-3.5, 0, -2.9); root.add(sofa);
+        sofa.position.set(-3.5, 0, -2.9); if (!sofaProp) root.add(sofa);
         // 地毯、檯燈、畫框、盆栽、書櫃
         const rug = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), mat('#e8a87c', { flatShading: false })); rug.rotation.x = -Math.PI / 2; rug.position.set(-1, 0.01, 0.2); rug.scale.y = 0.6; rug.receiveShadow = true; root.add(rug);
         mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 8), mat('#3c3f46'), -6, 0.9, -3.2); mesh(new THREE.ConeGeometry(0.4, 0.5, 12, 1, true), glow('#ffe6b0', night ? 1.5 : 0.4), -6, 1.9, -3.2);
