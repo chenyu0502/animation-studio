@@ -1,6 +1,6 @@
 // 把劇本整理成「任何時間點都查得到狀態」的時間軸：角色位置與動作、道具在誰手上或飛在空中、
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
-import { ACTIONS, DRIVE_SEC, SEATS, SEAT_H, sizeK } from './script.js';
+import { ACTIONS, DRIVE_SEC, SEATS, SEAT_H, seatSlots, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
 import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -180,7 +180,7 @@ export function compile(script) {
   const seatX = (a, nearX) => {
     if (slotOf.has(a)) return slotOf.get(a);
     const p = propById[a.seat], cx = stageX(p.x), end = seatedUntil(a);
-    const xs = SEATS[p.kind].slots.map((o) => clamp(cx + o * CHAR_SCALE, MIN_X, MAX_X));
+    const xs = seatSlots(p).map((o) => clamp(cx + o * CHAR_SCALE, MIN_X, MAX_X));
     const free = xs.map((x, i) => i).filter((i) => !taken.some((o) => o.seat === a.seat && o.slot === i && o.t0 < end && a.t < o.t1));
     const pool = free.length ? free : xs.map((x, i) => i);
     const i = pool.sort((m, n) => Math.abs(xs[m] - nearX) - Math.abs(xs[n] - nearX))[0];

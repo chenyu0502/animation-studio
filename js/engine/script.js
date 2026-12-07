@@ -117,7 +117,10 @@ export const isBigProp = (kind) => kind === 'snowman' || kind === 'dock' || kind
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
  */
-export const SEATS = { chair: { slots: [0] }, sofa: { slots: [-150, 0, 150] }, bench: { slots: [-86, 86] } };
+export const SEATS = { chair: { slots: [0] }, sofa: { slots: [-150, 0, 150], full: [-171, -57, 57, 171] }, bench: { slots: [-86, 86] } };
+/** 座位的位子（相對座位中心的 2D x）：沙發平常 3 個位子，排到 4 個人時改成 4 個靠近一點的位子（prop.seats = 4） */
+export const seatSlots = (p) => (p.seats && SEATS[p.kind].full?.length === p.seats ? SEATS[p.kind].full : SEATS[p.kind].slots);
+const seatCap = (kind) => (SEATS[kind].full ?? SEATS[kind].slots).length;
 /** 椅面高度（2D 像素，乘上 CHAR_SCALE）：大人坐下時大腿水平、小腿垂直，腳剛好踩在地上 */
 export const SEAT_H = 56;
 /** 這個場景自動放的座位 */
@@ -351,6 +354,13 @@ export function normalizeScript(raw) {
   const est = Object.fromEntries(chars.map((c) => [c.id, c.x]));
   const seatProps = () => props.filter((p) => SEATS[p.kind]);
   const sitters = new Map(); // 座位 id → 排到這個座位的人
+  const claims = new Map(); // 座位 id → 劇本指定要坐這個座位的人
+  for (const a of rawActions) {
+    const w = charRef(a?.who);
+    if (!w || str(a?.do, 20).toLowerCase() !== 'sit') continue;
+    const id = [a?.prop, a?.to, a?.target, a?.seat].map((v) => str(v, 20)).find((v) => v && SEATS[props.find((p) => p.id === v)?.kind]);
+    if (id) { if (!claims.has(id)) claims.set(id, new Set()); claims.get(id).add(w); }
+  }
   rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
@@ -392,7 +402,8 @@ export function normalizeScript(raw) {
       const ref = [a?.prop, a?.to, a?.target, a?.seat].map((v) => str(v, 20)).find((v) => v && (SEATS[props.find((p) => p.id === v)?.kind] || SEATS[propOf(v)]));
       const near = (list) => list.sort((p, q) => Math.abs(p.x - est[who]) - Math.abs(q.x - est[who]))[0]?.id ?? null;
       // 座位坐滿了（沙發 3 人、長椅 2 人、椅子 1 人）就不再排人上去，免得人疊在一起：改找別的空位，都滿了再加一張椅子
-      const open = (p) => { const s = sitters.get(p.id); return !s || s.has(who) || s.size < SEATS[p.kind].slots.length; };
+      // 別人在劇本裡指定要坐的位子也算進去（例如弟弟指定坐椅子），多出來的人不搶
+      const open = (p) => { const u = new Set([...(sitters.get(p.id) ?? []), ...(claims.get(p.id) ?? [])]); return u.has(who) || u.size < seatCap(p.kind); };
       let seat = ref && propIds.has(ref) ? ref : ref ? near(seatProps().filter((p) => p.kind === propOf(ref) && open(p))) : near(seatProps().filter(open));
       if (seat && !open(props.find((p) => p.id === seat))) seat = near(seatProps().filter((p) => p.kind === props.find((q) => q.id === seat).kind && open(p))) ?? near(seatProps().filter(open));
       if (!seat && props.length < LIMITS.maxProps) {
@@ -429,6 +440,7 @@ export function normalizeScript(raw) {
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);
+  for (const p of props) { delete p.seats; if (SEATS[p.kind]?.full && (sitters.get(p.id)?.size ?? 0) > SEATS[p.kind].slots.length) p.seats = SEATS[p.kind].full.length; }
   // 書包是揹的：一開始就在人手上、或只被撿起來（沒有送人、丟出去、舉起）的書包，改成揹在那個人的背上，不畫成手上拿著
   for (const p of [...props]) {
     if (!WEARABLE[p.kind]) continue;

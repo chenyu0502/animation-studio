@@ -949,13 +949,18 @@ test('書包是揹的：一開始拿著、或只被撿起來的書包改成揹�
   assert.ok(!script.actions.some((a) => a.do === 'pickup'));
 });
 
-test('坐下：座位坐滿了不再排人上去（四個人只說坐下：沙發坐三個，第四個人加一張椅子，不疊在一起）', () => {
-  const { script } = normalizeScript({ scene: 'room', characters: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: id, x: 20 + i * 20 })),
-    actions: ['a', 'b', 'c', 'd'].map((who) => ({ t: 0.3, who, do: 'sit' })) });
-  const seats = script.actions.filter((a) => a.do === 'sit').map((a) => script.props.find((p) => p.id === a.seat).kind);
-  assert.deepEqual(seats, ['sofa', 'sofa', 'sofa', 'chair']);
+test('坐下：沙發最多坐 4 人、坐滿了不再排人上去；別人指定的座位不搶', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  let { script } = normalizeScript({ scene: 'room', characters: ids.map((id, i) => ({ id, name: id, x: 15 + i * 17 })), actions: ids.map((who) => ({ t: 0.3, who, do: 'sit' })) });
+  const kinds = script.actions.filter((a) => a.do === 'sit').map((a) => script.props.find((p) => p.id === a.seat).kind);
+  assert.deepEqual(kinds, ['sofa', 'sofa', 'sofa', 'sofa', 'chair']);
   const [sofa, chair] = script.props;
+  assert.equal(sofa.seats, 4);
   assert.ok(Math.abs(sofa.x - chair.x) > 20, '椅子不放在沙發上');
+  ({ script } = normalizeScript({ scene: 'room', characters: ids.map((id, i) => ({ id, name: id, x: 15 + i * 17 })),
+    props: [{ id: 's', kind: 'sofa', x: 40 }, { id: 'c', kind: 'chair', x: 85 }],
+    actions: [...['a', 'b', 'c', 'd', 'e'].map((who) => ({ t: 0.3, who, do: 'sit', to: 's' })), { t: 0.3, who: 'e', do: 'sit', to: 'c' }].slice(0, 4).concat([{ t: 0.3, who: 'e', do: 'sit', to: 'c' }]) }));
+  assert.deepEqual(script.actions.filter((a) => a.do === 'sit').map((a) => a.seat), ['s', 's', 's', 's', 'c']);
 });
 
 test('模型、圖片的網址從程式檔的位置算，不從網頁算（網站在 /animate/ 底下）', async () => {

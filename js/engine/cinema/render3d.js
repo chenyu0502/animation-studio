@@ -192,7 +192,9 @@ function actor3d(ch, a) {
  * 長椅模型載入失敗時用程式組成的長椅。
  */
 const SEAT_Z = -0.55, SEAT_TOP = (SEAT_H * CHAR_SCALE) / U;
-const SEAT3D = { chair: { m: 'chair_1', top: 0.44, w: 0.62 }, sofa: { m: 'couch_medium1', top: 0.42, w: (2 * 228 * CHAR_SCALE) / U }, bench: { m: 'bench', top: 0.36, w: (2 * 160 * CHAR_SCALE) / U, kit: 'scenery' } };
+// top：椅面（坐墊頂端）在模型高度的哪裡（沙發的坐墊量過是 0.69）；fz：骨盆往前移到坐墊中間（椅面高度的倍數）
+const propKindOf = (id) => stage?.model?.script.props.find((p) => p.id === id)?.kind;
+const SEAT3D = { chair: { m: 'chair_1', top: 0.44, w: 0.62 }, sofa: { m: 'couch_medium1', top: 0.69, w: (2 * 228 * CHAR_SCALE) / U, fz: 0.25 }, bench: { m: 'bench', top: 0.36, w: (2 * 160 * CHAR_SCALE) / U, kit: 'scenery' } };
 function seat3d(p, X, groundY) {
   const { THREE } = three();
   const S0 = SEAT3D[p.kind], S = S0?.kit && !scenery.has(S0.m) ? null : S0;
@@ -458,7 +460,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       if (pel) {
         inst.root.rotation.y = lerp(inst.root.rotation.y, st.facing * 0.35, sk);
         inst.root.updateMatrixWorld(true);
-        const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + SEAT_TOP, SEAT_Z + 0.08);
+        const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + SEAT_TOP, SEAT_Z + 0.08 + (SEAT3D[propKindOf(st.seat)]?.fz ?? 0) * SEAT_TOP);
         inst.root.position.add(want.sub(now).multiplyScalar(sk));
       }
       inst.root.visible = true;
