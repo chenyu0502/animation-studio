@@ -9,6 +9,8 @@ import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
+/** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
+const PERSON_H = 200;
 
 // ---------------------------------------------------------------- 人物：依名字找職業，依配音分男女老少
 const FEMALE = ['girl', 'woman', 'old-woman'], OLD = ['old-man', 'old-woman'];
@@ -239,6 +241,12 @@ export function owns3d(ch, cast) {
   if (modelLoaded(a.file, a.look)) return true;
   want(a.file, a.look);
   return false;
+}
+/** 3D 角色在畫面上的身高（世界座標，大小 = 1 時人物 200、動物照 ANIMALS）；沒有 3D 模型（還沒載入）回傳 null。鏡頭對焦用 */
+export function height3d(ch, cast) {
+  if (!owns3d(ch, cast)) return null;
+  const a = assign(cast ?? [ch]).get(ch.id);
+  return (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
 }
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepare3d(cast) {
@@ -865,7 +873,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast) {
   const roles = assign(cast ?? states.map((s) => s.ch));
   const list = states.map((s) => ({ ...s, a: roles.get(s.ch.id) })).filter((s) => s.a && lib.models[s.a.file]);
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => (a.animal ? ANIMALS[a.model].h : 200) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多

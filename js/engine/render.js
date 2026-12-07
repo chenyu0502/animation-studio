@@ -10,8 +10,13 @@ import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js'
 
 const ZOOM = { wide: 1, medium: 1.45, close: 2.15 };
 
-/** 鏡頭：位置（世界座標中心）與縮放 */
-export function cameraAt(model, t) {
+/**
+ * 鏡頭：位置（世界座標中心）與縮放。
+ * style.charHeight（3D 動畫風）：角色在畫面上的實際身高。3D 人物比 2D 矮（200 對 270）、頭比較小，
+ * 照 2D 的身高對焦會對到頭頂上方，頭掉到畫面最下緣；所以改用實際身高對焦，中景與特寫的放大倍數也依身高比例補回來，
+ * 人物在畫面上和 2D 一樣大。
+ */
+export function cameraAt(model, t, style = null) {
   const cams = model.script.camera;
   let i = 0;
   for (let k = 0; k < cams.length; k++) if (t >= cams[k].t) i = k;
@@ -22,7 +27,11 @@ export function cameraAt(model, t) {
   if (shot.on && model.byId[shot.on]) {
     const ch = model.byId[shot.on];
     const S = sizeK(ch) * CHAR_SCALE;
-    const tall = (ch.kind === 'person' ? 270 : 125 * ANIMAL_SCALE) * S;
+    const tall2d = (ch.kind === 'person' ? 270 : 125 * ANIMAL_SCALE) * S;
+    const real = style?.charHeight?.(ch, model.script.characters) ?? null;
+    const tall = real ?? tall2d;
+    // 3D 人物：放大到和 2D 一樣大（最多 1.5 倍）；頭的中心約在身高的 0.88，特寫讓頭落在畫面上方三分之一
+    if (real && shot.shot !== 'wide') z *= clamp(tall2d / real, 1, 1.5);
     /** 某個時間點鏡頭想對準的位置：身體位置，加上跌倒、躺下時頭偏離身體的補位 */
     const aim = (tt) => {
       const st = charState(model, shot.on, tt);
@@ -30,6 +39,10 @@ export function cameraAt(model, t) {
       // 頭的高度：躺下（rot）時頭貼近地面
       const headY = GROUND - tall * Math.cos(rot) - (st.pose.bodyY ?? 0) * S - 20;
       const x = st.x + Math.sin(rot) * tall * 0.8 * -st.facing * EZ.io(clamp((rot - 0.1) / 0.4));
+      if (real) {
+        const head = GROUND - tall * 0.88 * Math.cos(rot) - (st.pose.bodyY ?? 0) * S;
+        return [x, shot.shot === 'close' ? head + 150 / z : lerp(head, GROUND - 40, 0.5)];
+      }
       return [x, shot.shot === 'close' ? headY + 40 : lerp(headY, GROUND - 60, 0.5)];
     };
     // 跟拍：取前後 0.35 秒的加權平均。跌倒動作約 0.15 秒就倒下去，特寫若緊盯頭部，
@@ -78,7 +91,7 @@ export function renderFrame(ctx, model, style, tReal) {
   const key = s.scene + s.time + s.weather + s.title;
   if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather)); }
   const layers = layerCache.get(key);
-  const cam = cameraAt(model, t);
+  const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };
   const setM = (m) => c.setTransform(m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[5] * k);
   const pt = makePainter(c, style, env);

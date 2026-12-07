@@ -797,6 +797,16 @@ test('王室：3D 不再戴騎士頭盔，自動穿王袍或禮服並戴皇冠',
   assert.equal(a.get('k').model, 'suit_male'); assert.equal(a.get('p').model, 'oldclassy_female'); assert.equal(a.get('n').model, 'knight_golden_male');
 });
 
+test('鏡頭：畫風給實際身高（3D 動畫風）時，特寫對準較矮的 3D 人物並放大', async () => {
+  const { cameraAt } = await import('../js/engine/render.js');
+  const m = compile(normalizeScript({ title: 'x', duration: 4, characters: [{ id: 'a', name: '小明', voice: 'man' }], actions: [], camera: [{ t: 0, shot: 'close', on: 'a' }] }).script);
+  const c2 = cameraAt(m, 1), c3 = cameraAt(m, 1, { charHeight: () => 184 });
+  assert.ok(c3.z > c2.z, '3D 特寫放大');
+  assert.ok(c3.cy > c2.cy, '3D 對焦點比較低（人比較矮）');
+  const w = compile(normalizeScript({ title: 'x', duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [], camera: [{ t: 0, shot: 'wide', on: 'a' }] }).script);
+  assert.equal(cameraAt(w, 1, { charHeight: () => 180 }).z, cameraAt(w, 1).z, '全景不放大');
+});
+
 test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {
   for (const d of ['shrug', '攤手', '聳肩', 'shrugs']) {
     const s = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '哥哥' }], actions: [{ t: 1, who: 'a', do: d, dur: 1.5 }] }).script;
