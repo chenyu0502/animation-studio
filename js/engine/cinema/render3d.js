@@ -373,7 +373,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const frame = Math.round(tReal * FPS), t = frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / 2) };
   const s = model.script;
-  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa')]);
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa'), s.props.some((p) => p.kind === 'bench')]);
   if (!stage || stage.key !== key || stage.model !== model) {
     if (!stage || stage.key !== key) buildStage(model, key);
     else { stage.model = model; stage.shots = planShots(model); }
@@ -465,6 +465,9 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
       o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * 0.3, 0.1));
       o3.rotation.y = h.facing < 0 ? Math.PI : 0;
+      // 長長的東西（釣竿）：往面向的方向斜舉，握在下端（模型原點在底部，往下移一小段當握把）
+      const L = PROPS3D[h.hold.kind]?.lean;
+      if (L) { o3.rotation.set(0, 0, -h.facing * L); o3.position.copy(h.at).add(new THREE.Vector3(-h.facing * Math.sin(L) * o3.scale.y * 0.12, -Math.cos(L) * o3.scale.y * 0.12, 0.1)); }
       continue;
     }
     const sp = propSprite('hold:' + h.hold.id, h.hold, style, env, h.facing);

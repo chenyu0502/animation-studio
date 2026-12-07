@@ -160,7 +160,7 @@ const gumdrop = (pt, x, y, h, i, key, dim) => {
 };
 
 /** 回傳三層：{ factor, draw(pt, t) }。factor 越小移動越慢（越遠） */
-/** opt.sofa：劇本有沙發道具，客廳背景不畫沙發（只留檯燈） */
+/** opt.sofa、opt.bench：劇本有沙發、長椅道具，背景不畫原本的沙發（客廳只留檯燈）、長椅（城市、公園） */
 export function sceneLayers(scene, time, title = '', weather = 'none', opt = {}) {
   const overcast = isOvercast(weather), rainy = weather === 'rain';
   const night = time === 'night', sunset = time === 'sunset';
@@ -251,8 +251,10 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
     mid((pt) => {
       pt.fill([[-300, 780], [W + 300, 780], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#c8c2ba'), { key: 'walk', outline: false });
       for (const x of [260, 1000, 1700]) { pt.fill(rectPts(x - 7, 520, 14, 300), dim('#4a5060'), { key: 'lp' + x }); pt.fill(circlePts(x, 512, 24, 20), night ? '#fff0a0' : '#e8e8e8', { key: 'lpl' + x, glow: night }); }
-      pt.fill(roundRectPts(560, 690, 190, 26, 10), dim('#a0643a'), { key: 'bench' });
-      pt.fill(rectPts(575, 716, 12, 60), '#4a5060', { key: 'bl1' }); pt.fill(rectPts(723, 716, 12, 60), '#4a5060', { key: 'bl2' });
+      if (!opt.bench) {
+        pt.fill(roundRectPts(560, 690, 190, 26, 10), dim('#a0643a'), { key: 'bench' });
+        pt.fill(rectPts(575, 716, 12, 60), '#4a5060', { key: 'bl1' }); pt.fill(rectPts(723, 716, 12, 60), '#4a5060', { key: 'bl2' });
+      }
     });
   } else if (scene === 'forest') {
     far((pt) => {
@@ -274,8 +276,10 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       roundTree(pt, 150, 810, 1.2, dim('#4f9a4a'), 'pt1'); roundTree(pt, 1750, 800, 1.35, dim('#4a924a'), 'pt2');
       stamp(pt, 'bush1', 300, 812, 90); stamp(pt, 'bushAlt1', 1580, 806, 70);
       fence(pt, 380, 1300, 800, dim('#f0e6d2'), 'pf');
-      pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
-      pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
+      if (!opt.bench) {
+        pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
+        pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
+      }
     });
   } else if (scene === 'sea') {
     const water = skyColors('sea', time).bottom;

@@ -32,6 +32,8 @@ export const EXTRA_PROPS = {
   camera: ['camera', '相機', ['照相機'], 50, 1, 4], gem: ['gem-stone', '寶石', ['diamond', '鑽石'], 46, 1, 4], trophy: ['trophy', '獎盃', ['cup'], 64, 1, 4],
   popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],
   skateboard: ['skateboard', '滑板', [], 70, 1, 4],
+  // 釣魚（3D 用 Animated Cute Fish Pack 的釣竿、蟲、小船）
+  fishingrod: ['fishing-pole', '釣竿', ['釣魚竿', '魚竿', 'fishing rod', 'fishing pole', 'rod'], 110, 1, 10], worm: ['worm', '蟲', ['魚餌', '蚯蚓', '毛毛蟲', 'bait', 'lure'], 44, 1, 4],
   car: ['automobile', '汽車', ['車', '車子', 'automobile'], 470, 1, 4, true], bus: ['bus', '公車', ['巴士', '公共汽車'], 620, 1, 4, true],
   taxi: ['taxi', '計程車', ['taxi', '的士', '小黃'], 470, 1, 4, true], ambulance: ['ambulance', '救護車', [], 520, 1, 4, true],
   schoolbus: ['bus', '校車', ['school bus', '娃娃車'], 620, 1, 4, true], tram: ['tram', '電車', ['路面電車', '輕軌', '火車', 'train', '列車'], 600, 1, 4, true],

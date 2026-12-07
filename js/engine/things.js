@@ -30,6 +30,8 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
     case 'chair': case 'sofa': case 'bench': drawSeat(pt, p, k, x, y + 6, s, facing); break;
+    case 'dock': drawDock(pt, p, k, x, y + 6, s); break;
+    case 'boat': drawBoat(pt, p, k, x, y + 6, s, facing); break;
     case 'snowhat': drawSnowHat(pt, k, x, y, s, R); break;
     case 'fish': {
       const col = c ?? '#7fb6d8', f = facing;
@@ -125,6 +127,26 @@ function drawSeat(pt, p, k, x, gy, s, facing) {
   }
   for (let i = 0; i < 2; i++) pt.fill(R(x - hw, top - 50 * s + i * 20 * s, 2 * hw, 12 * s, 3 * s), wood, { key: k + 'bk' + i });
   pt.fill(R(x - hw, top - 2 * s, 2 * hw, 10 * s, 3 * s), wood, { key: k + 's' });
+}
+
+/** 碼頭：木頭棧橋（木板平台、一排木樁、繫船的繩子），和 3D 的 dock_long 一樣寬 */
+function drawDock(pt, p, k, x, gy, s) {
+  const wood = p.color ?? '#a8703f', dark = shade(wood, -0.25), hw = 240 * s, top = gy - 46 * s;
+  // 木樁：中間的比木板低，只有兩端的高出來繫繩子
+  for (let i = 0; i < 5; i++) { const up = i === 0 || i === 4 ? 34 : 0; pt.fill(rectPts(x - hw + 10 * s + i * (2 * hw - 34 * s) / 4, top - up * s, 14 * s, gy - top + up * s), dark, { key: k + 'post' + i }); }
+  pt.fill(rectPts(x - hw, top, 2 * hw, 16 * s), wood, { key: k + 'deck' });
+  for (let i = 1; i < 12; i++) pt.line([[x - hw + i * (2 * hw) / 12, top + 2 * s], [x - hw + i * (2 * hw) / 12, top + 14 * s]], dark, 2 * s, { key: k + 'pl' + i, outline: false });
+  for (const sx of [-1, 1]) pt.line([[x + sx * (hw - 17 * s), top - 26 * s], [x + sx * (hw - 60 * s), top]], '#d9c49a', 3 * s, { key: k + 'rope' + sx, outline: false });
+}
+
+/** 小船：木頭划船（和 3D 的 boat 一樣），側面，船頭朝 facing，船裡斜放一支槳 */
+function drawBoat(pt, p, k, x, gy, s, facing) {
+  const wood = p.color ?? '#8a5a3c', f = facing || 1, L = 190 * s, H = 52 * s;
+  const X = (dx) => x + dx * f;
+  pt.line([[X(-60 * s), gy - H - 30 * s], [X(70 * s), gy - 14 * s]], '#c9a060', 6 * s, { key: k + 'oar' });
+  pt.fill([[X(-L), gy - H], [X(L + 26 * s), gy - H - 14 * s], [X(L - 30 * s), gy - 6 * s], [X(-L + 24 * s), gy - 6 * s]], wood, { key: k + 'hull' });
+  pt.fill([[X(-L), gy - H], [X(L + 26 * s), gy - H - 14 * s], [X(L + 18 * s), gy - H - 2 * s], [X(-L + 4 * s), gy - H + 10 * s]], shade(wood, 0.25), { key: k + 'rim', outline: false });
+  pt.line([[X(-L + 14 * s), gy - 26 * s], [X(L - 4 * s), gy - 30 * s]], shade(wood, -0.25), 3 * s, { key: k + 'plank', outline: false });
 }
 
 function drawSnowman(pt, k, x, y, s, hat) {

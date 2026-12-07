@@ -98,11 +98,12 @@ export const PROPS = {
   ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
   snowman: '雪人（大型，放在地上；被雪球打中帽子會飛掉）',
+  dock: '碼頭（大型，放在地上，木頭棧橋）', boat: '小船（大型，放在地上，木頭划船）',
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => kind === 'snowman' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
 /**
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
@@ -191,7 +192,7 @@ const ACTION_ALIASES = {
 };
 
 const PROP_ALIASES = {
-  椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
+  小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
   snow: 'snowball', present: 'gift', 雪人: 'snowman', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),

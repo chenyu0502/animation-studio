@@ -89,10 +89,10 @@ export function renderFrame(ctx, model, style, tReal) {
   const t = style.onTwos ? Math.floor(frame / 2) * 2 / FPS : frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / (style.boilEvery ?? 2)) };
   const s = model.script;
-  // 劇本有沙發道具時，客廳背景不畫沙發（不然會有兩張）
-  const sofa = s.props.some((p) => p.kind === 'sofa');
-  const key = s.scene + s.time + s.weather + s.title + sofa;
-  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa })); }
+  // 劇本有沙發、長椅道具時，背景不畫原本那張（不然會有兩張）
+  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench');
+  const key = s.scene + s.time + s.weather + s.title + sofa + bench;
+  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench })); }
   const layers = layerCache.get(key);
   const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };
@@ -161,4 +161,4 @@ export function renderFrame(ctx, model, style, tReal) {
 export { W, H, FPS };
 
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
-const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
+const worldSized = (p) => p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;

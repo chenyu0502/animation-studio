@@ -1,6 +1,7 @@
 // 3D 電影風、3D 寫實風的立體道具：Quaternius 模型（vendor/quaternius/，CC0）。沒有對應模型的道具照舊用 2D 看板。
 // 每個道具：m 模型檔、k 大小倍數（模型最長邊對齊 2D 圖的高度，扁平的東西看起來較小時放大一點）、
-// tilt 往鏡頭傾斜（扁平的披薩、鬆餅平放看不到，立起來一點），yaw 繞垂直軸轉（側面比較好認的轉個角度）。
+// tilt 往鏡頭傾斜（扁平的披薩、鬆餅平放看不到，立起來一點），yaw 繞垂直軸轉（側面比較好認的轉個角度），
+// lean 拿在手上時往面向的方向斜舉（釣竿），握在下端。
 // 大型道具（交通工具、號誌）改用 hM：模型高度（公尺，人約 1.55），z：放在角色後面的深度（車很長，放在舞台上會擋住人）。
 export const PROPS3D = {
   // 食物（Ultimate Food Pack，food/）
@@ -18,6 +19,9 @@ export const PROPS3D = {
   tram: { m: 'transport/train', hM: 2.5, yaw: Math.PI / 2, z: -2.6 }, bicycle: { m: 'transport/squareframebicycle', hM: 0.95, yaw: Math.PI / 2, z: -0.9 },
   trafficlight: { m: 'transport/trafficlight', hM: 2.6, z: -1.2 }, stopsign: { m: 'transport/trafficsign1', hM: 2.1, yaw: Math.PI / 2, z: -1.2 },
   cone: { m: 'transport/trafficcone', hM: 0.6, z: -0.6 },
+  // 釣魚（Animated Cute Fish Pack，fish/）：釣竿、蟲拿在手上；小船、碼頭側面朝鏡頭，放在角色後面
+  fishingrod: { m: 'fish/fishingrod_lvl1', k: 3.2, lean: 0.75 }, worm: { m: 'fish/worm', k: 0.9 },
+  boat: { m: 'fish/boat', hM: 0.95, yaw: Math.PI / 2, z: -1.6 }, dock: { m: 'fish/dock_long', hM: 1.6, yaw: Math.PI / 2, z: -2.2 },
 };
 /** 劇本用到、有 3D 模型的道具檔案（匯出前先載入） */
 export const props3dFiles = (props = []) => [...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))];

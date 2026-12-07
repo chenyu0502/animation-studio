@@ -875,3 +875,12 @@ test('坐下要有座位：先走到椅子、沙發、長椅再坐；沒有座�
   const d = normalizeScript({ title: 'x', duration: 5, characters: [{ id: 'd', name: '小狗', kind: 'dog' }], actions: [{ t: 1, who: 'd', do: 'sit' }] });
   assert.equal(d.script.props.length, 0); assert.equal(d.script.actions[0].seat, undefined);
 });
+
+test('釣魚道具：釣竿、蟲拿得起來；小船、碼頭是大型道具；中文別名都認得', () => {
+  const { script } = normalizeScript({ title: 'x', scene: 'beach', duration: 5, characters: [{ id: 'a', name: '阿公' }],
+    props: [{ id: 'r', kind: '釣竿', holder: 'a' }, { id: 'w', kind: '魚餌' }, { id: 'b', kind: '船', x: 70 }, { id: 'd', kind: '碼頭', x: 40, holder: 'a' }], actions: [] });
+  assert.deepEqual(script.props.map((p) => p.kind), ['fishingrod', 'worm', 'boat', 'dock']);
+  assert.equal(script.props[0].holder, 'a');
+  assert.ok(isBigProp('boat') && isBigProp('dock') && !isBigProp('fishingrod') && !isBigProp('worm'));
+  assert.equal(script.props[3].holder, null, '碼頭拿不起來');
+});

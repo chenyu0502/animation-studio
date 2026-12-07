@@ -21,7 +21,7 @@ export function makeSnowman(THREE, mat) {
 
 export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
-  const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa');
+  const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa'), benchProp = (script.props ?? []).some((p) => p.kind === 'bench');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
   const updaters = [];
@@ -185,7 +185,9 @@ export function buildWorld(THREE, script, kit = {}) {
     mesh(new THREE.SphereGeometry(0.2, 10, 8), lit ? glow('#ffe2a0', 3) : mat('#fff1c4'), 0, 3.05, 0, g);
     if (lit) { const L = new THREE.PointLight('#ffcf80', 3, 7, 1.8); L.position.set(x, 3, z); root.add(L); }
   };
+  // 劇本自己放了長椅（坐的那張）：背景的長椅不放
   const bench = (x, z) => {
+    if (benchProp) return;
     const b = new THREE.Group(), wood = mat('#9a6a3f'), iron = mat('#3c3f46');
     for (let i = 0; i < 3; i++) mesh(new THREE.BoxGeometry(1.8, 0.06, 0.16), wood, 0, 0.48, -0.2 + i * 0.18, b);
     for (let i = 0; i < 2; i++) mesh(new THREE.BoxGeometry(1.8, 0.14, 0.05), wood, 0, 0.72 + i * 0.18, -0.3, b);
