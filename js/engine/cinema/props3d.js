@@ -17,6 +17,9 @@ export const PROPS3D = {
   bus: { m: 'transport/bus', hM: 2.3, z: -2.2, nose: -1 }, schoolbus: { m: 'transport/schoolbus', hM: 2.3, z: -2.2, nose: -1 },
   taxi: { m: 'transport/taxi', hM: 1.25, yaw: Math.PI / 2, z: -1.6 }, ambulance: { m: 'transport/ambulance', hM: 2.0, yaw: Math.PI / 2, z: -2.0 },
   tram: { m: 'transport/train', hM: 2.5, yaw: Math.PI / 2, z: -2.6 }, bicycle: { m: 'transport/squareframebicycle', hM: 0.95, yaw: Math.PI / 2, z: -0.9 },
+  // 汽車（Cars Pack，transport/）
+  car: { m: 'transport/normalcar1', hM: 1.4, yaw: Math.PI / 2, z: -1.6 }, policecar: { m: 'transport/cop', hM: 1.6, yaw: Math.PI / 2, z: -1.6 },
+  racecar: { m: 'transport/sportscar', hM: 1.15, yaw: Math.PI / 2, z: -1.6 }, suv: { m: 'transport/suv', hM: 1.7, yaw: Math.PI / 2, z: -1.7 },
   trafficlight: { m: 'transport/trafficlight', hM: 2.6, z: -1.2 }, stopsign: { m: 'transport/trafficsign1', hM: 2.1, yaw: Math.PI / 2, z: -1.2 },
   cone: { m: 'transport/trafficcone', hM: 0.6, z: -0.6 },
   // 釣魚（Animated Cute Fish Pack，fish/）：釣竿、蟲拿在手上；小船、碼頭側面朝鏡頭，放在角色後面
@@ -30,6 +33,11 @@ export const PROPS3D = {
   bed: { m: 'interior/bed_single', hM: 0.8, yaw: Math.PI / 2, z: -1.4 }, plant: { m: 'interior/houseplant_1', hM: 1.0, z: -0.9 },
   door: { m: 'interior/door_1', hM: 2.1, z: -1.2 }, toilet: { m: 'interior/bathroom_toilet', hM: 0.75, z: -0.9 },
   bathtub: { m: 'interior/bathroom_bathtub', hM: 0.6, z: -1.2 }, trashcan: { m: 'interior/trashcan_small1', hM: 0.55, z: -0.7 },
+  // 作物（Ultimate Crops Pack，crops/）
+  watermelon: { m: 'crops/watermelon' }, flower: { m: 'crops/flower', k: 1.1 }, corn: { m: 'crops/corn', yaw: 0.5, tilt: 0.3 },
+  // 植物、石頭（Ultimate Nature Pack，nature/）：放在角色後面
+  cactus: { m: 'nature/cactus_1', hM: 1.4, z: -1.0 }, palmtree: { m: 'nature/palmtree_1', hM: 4, z: -2.2 }, tree: { m: 'nature/commontree_1', hM: 3.8, z: -2.2 },
+  pinetree: { m: 'nature/pinetree_1', hM: 4.2, z: -2.2 }, rock: { m: 'nature/rock_1', hM: 0.8, z: -0.8 },
 };
 /** 劇本用到、有 3D 模型的道具檔案（匯出前先載入） */
 export const props3dFiles = (props = []) => [...new Set(props.map((p) => PROPS3D[p.kind]?.m).filter(Boolean))];

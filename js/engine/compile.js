@@ -362,13 +362,13 @@ export function compile(script) {
   // 交通工具：開動時有引擎聲（聲道跟著車的方向從一邊到另一邊），救護車鳴笛；汽車、公車停好時按兩聲喇叭，電車噹噹
   for (const p of script.props) {
     if (!p.drive) continue;
-    const dir = p.drive.from === 'right' ? -1 : 1, honk = p.kind === 'tram' ? 'bell' : p.kind === 'ambulance' ? null : 'horn';
+    const dir = p.drive.from === 'right' ? -1 : 1, honk = p.kind === 'tram' ? 'bell' : ['ambulance', 'policecar'].includes(p.kind) ? null : 'horn';
     if (p.drive.arrive !== null) {
       const t0 = Math.max(0, p.drive.arrive - DRIVE_SEC);
-      sfx.push({ t: t0, kind: p.kind === 'ambulance' ? 'siren' : 'engine', dur: p.drive.arrive - t0, pan: -0.7 * dir, pan2: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), big: p.kind !== 'car' && p.kind !== 'taxi' });
-      if (honk) sfx.push({ t: p.drive.arrive + 0.1, kind: honk, big: p.kind !== 'car' && p.kind !== 'taxi' });
+      sfx.push({ t: t0, kind: ['ambulance', 'policecar'].includes(p.kind) ? 'siren' : 'engine', dur: p.drive.arrive - t0, pan: -0.7 * dir, pan2: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind) });
+      if (honk) sfx.push({ t: p.drive.arrive + 0.1, kind: honk, big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind) });
     }
-    if (p.drive.leave !== null) sfx.push({ t: p.drive.leave, kind: p.kind === 'ambulance' ? 'siren' : 'engine', dur: DRIVE_SEC, pan: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), pan2: 0.7 * dir, big: p.kind !== 'car' && p.kind !== 'taxi', leaving: true });
+    if (p.drive.leave !== null) sfx.push({ t: p.drive.leave, kind: ['ambulance', 'policecar'].includes(p.kind) ? 'siren' : 'engine', dur: DRIVE_SEC, pan: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), pan2: 0.7 * dir, big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind), leaving: true });
   }
   for (const e of script.effects) if (e.kind === 'impact') sfx.push({ t: e.t, kind: 'hit' });
   // 特效的音效：問號、閃亮、愛心、彩帶；劇本自己寫的驚嘆號也「啵」一聲（驚訝動作自動加的已經有了）

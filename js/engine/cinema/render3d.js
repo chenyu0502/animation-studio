@@ -41,7 +41,7 @@ export function loadCinema() {
       import(base + 'postprocessing/UnrealBloomPass.js'), import(base + 'postprocessing/OutputPass.js'),
     ]);
     P = { EffectComposer, RenderPass, BokehPass, UnrealBloomPass, OutputPass };
-    await loadInterior();
+    await Promise.all([loadInterior(), loadScenery()]);
     return true;
   })().catch((e) => { console.warn('3D 電影風載入失敗', e); return false; });
   return loading;
@@ -62,6 +62,32 @@ async function loadInterior() {
     o.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 換場景時不要把共用的幾何、材質丟掉
     interior.set(n, o);
   }).catch((e) => console.warn('家具載入失敗', n, e))));
+}
+// 戶外場景的樹、灌木、石頭、仙人掌、路燈：Quaternius「Ultimate Nature Pack」（nature/）、「Modular Streets Pack」（streets/），CC0。
+// 一樣把底部中心移到原點，另外記下模型高度（userData.h），world.js 依名稱複製、縮放到要的高度；載入失敗時用程式畫的。
+const n5 = (base, n = 5) => Array.from({ length: n }, (_, i) => `${base}_${i + 1}`);
+export const SCENERY = [
+  ...n5('nature/commontree'), ...n5('nature/commontree_snow', 3), ...n5('nature/pinetree'), ...n5('nature/pinetree_snow'),
+  ...n5('nature/palmtree', 4), ...n5('nature/cactus'), ...n5('nature/bush', 2), ...n5('nature/bush_snow', 2), ...n5('nature/rock', 4), ...n5('nature/rock_snow', 3),
+  'nature/woodlog_moss', 'nature/treestump_moss', 'streets/streetlight_single',
+];
+const scenery = new Map();
+async function loadScenery() {
+  const { THREE, loader } = three();
+  await Promise.all(SCENERY.map((n) => loader.loadAsync(`../../../vendor/quaternius/${n}.glb`).then((g) => {
+    const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
+    g.scene.position.set(-c.x, -box.min.y, -c.z);
+    const o = new THREE.Group(); o.add(g.scene);
+    // FBX 轉來的顏色偏暗（漫射色乘了 0.64）、帶金屬感：調亮、拿掉金屬感
+    const seen = new Set();
+    o.traverse((m) => {
+      if (!m.isMesh) return;
+      m.userData.shared = true; m.castShadow = true; m.receiveShadow = true;
+      for (const t of [m.material].flat()) if (t && !seen.has(t)) { seen.add(t); t.color?.multiplyScalar(1.45); t.metalness = 0; t.roughness = 0.9; t.flatShading = true; t.needsUpdate = true; }
+    });
+    o.userData.h = box.max.y - box.min.y;
+    scenery.set(n.split('/')[1], o);
+  }).catch((e) => console.warn('場景模型載入失敗', n, e))));
 }
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepareCinema(cast, real = false, props = []) {
@@ -114,7 +140,7 @@ function buildStage(model, key) {
   const { THREE } = three();
   if (stage) dispose(stage.scene);
   const scene = new THREE.Scene();
-  const world = buildWorld(THREE, model.script, { interior });
+  const world = buildWorld(THREE, model.script, { interior, scenery });
   scene.add(world.root);
   scene.fog = world.fog;
   scene.background = world.background;

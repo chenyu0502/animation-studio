@@ -28,6 +28,8 @@ function table(c) {
   };
 }
 const SETS = {
+  farm: table({ idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', death: 'Death' }),
+  farmhop: table({ idle: 'Idle', walk: 'Jump', jump: 'Jump' }), // 豬、羊、巴哥只有站著和跳：用跳的前進
   dino: table({ idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', attack: 'Attack', death: 'Death' }),
   rat: table({ idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', attack: 'Attack', death: 'Death' }),
   frog: table({ idle: 'Idle', walk: 'Jump', jump: 'Jump', attack: 'Attack', death: 'Death' }), // 青蛙用跳的前進
@@ -95,6 +97,11 @@ export const CREATURES = {
   dragon: { dir: 'monsters', critter: 'dragon', h: 150, main: true, clips: 'flier' },
   skeleton: { dir: 'monsters', critter: 'skeleton', h: 180, stride: 1, main: true, clips: 'skeleton' },
   slime: { dir: 'monsters', critter: 'slime', h: 70, main: true, clips: 'slime' },
+  // 農場動物（Farm Animal Pack，animals/）：豬、斑馬對應 19 種動物；綿羊、羊駝寫明才用（山羊沒有模型）；巴哥是狗的一種
+  pig: { dir: 'animals', species: 'pig', h: 120, stride: 1.2, main: true, clips: 'farmhop' },
+  zebra: { dir: 'animals', species: 'zebra', h: 245, stride: 0.5, main: true, clips: 'farm' },
+  sheep: { dir: 'animals', species: 'goat', h: 150, stride: 1.2, clips: 'farmhop', re: /綿羊|小羊|sheep|lamb/ },
+  pug: { dir: 'animals', h: 80, stride: 1.2, clips: 'farmhop' },
   frog: { dir: 'enemies', species: 'frog', h: 70, stride: 1.5, main: true, clips: 'frog' },
 };
 for (const c of Object.values(CREATURES)) { c.table = SETS[c.clips]; c.swim = c.clips === 'fish'; }

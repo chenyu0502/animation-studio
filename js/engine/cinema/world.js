@@ -153,9 +153,20 @@ export function buildWorld(THREE, script, kit = {}) {
   }
 
   // ---------------------------------------------------------------- 常用擺設
+  // 有載入 Quaternius 的場景模型（kit.scenery，render3d.js 載入）就用模型：依名稱複製一份，縮放到 h 公尺高；沒有就回傳 null，改用程式畫的
+  const SC = kit.scenery;
+  const model = (base, n, h, x, z, parent = root) => {
+    const names = n ? Array.from({ length: n }, (_, i) => `${base}_${i + 1}`).filter((k) => SC?.has(k)) : SC?.has(base) ? [base] : [];
+    if (!names.length) return null;
+    const src = SC.get(pick(names)), o = src.clone();
+    o.scale.setScalar(h / Math.max(0.01, src.userData.h));
+    o.position.set(x, heightAt(x, z), z); o.rotation.y = rr(0, 6.28); parent.add(o); return o;
+  };
   const GREENS = sceneId === 'forest' ? ['#3f8a35', '#2f7a3c', '#4f9a3a', '#356f2e'] : ['#4f9a3a', '#5fae43', '#3f8a35', '#6dbb4c', '#8cc152'];
   const snowy = sceneId === 'snow';
   function tree(x, z, s = 1, pine = false) {
+    const m = pine ? model(snowy ? 'pinetree_snow' : 'pinetree', 5, 4.2 * s, x, z) : model(snowy ? 'commontree_snow' : 'commontree', snowy ? 3 : 5, 3.8 * s, x, z);
+    if (m) return m;
     const t = group(x, z);
     mesh(jitter(new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 1.6 * s, 6), 0.02), mat('#7a5232'), 0, 0.8 * s, 0, t);
     if (pine) {
@@ -169,8 +180,10 @@ export function buildWorld(THREE, script, kit = {}) {
     }
     return t;
   }
-  const rock = (x, z, s, c = '#a7a39a') => { const r = mesh(jitter(new THREE.DodecahedronGeometry(s, 0), s * 0.15), mat(c), x, heightAt(x, z) + s * 0.3, z); r.scale.y = 0.6; r.rotation.y = rr(0, 6); return r; };
-  const bush = (x, z, s) => { const g = group(x, z); for (let i = 0; i < 3; i++) mesh(jitter(new THREE.IcosahedronGeometry(s * rr(0.5, 0.8), 0), s * 0.08), mat(snowy ? '#e4edf6' : pick(GREENS)), rr(-0.4, 0.4) * s, s * 0.35, rr(-0.3, 0.3) * s, g); };
+  const rock = (x, z, s, c) => {
+    if (!c) { const m = model(snowy ? 'rock_snow' : 'rock', snowy ? 3 : 4, 0.9 * s, x, z); if (m) return m; c = '#a7a39a'; } const r = mesh(jitter(new THREE.DodecahedronGeometry(s, 0), s * 0.15), mat(c), x, heightAt(x, z) + s * 0.3, z); r.scale.y = 0.6; r.rotation.y = rr(0, 6); return r; };
+  const bush = (x, z, s) => {
+    if (model(snowy ? 'bush_snow' : 'bush', 2, 0.85 * s, x, z)) return; const g = group(x, z); for (let i = 0; i < 3; i++) mesh(jitter(new THREE.IcosahedronGeometry(s * rr(0.5, 0.8), 0), s * 0.08), mat(snowy ? '#e4edf6' : pick(GREENS)), rr(-0.4, 0.4) * s, s * 0.35, rr(-0.3, 0.3) * s, g); };
   const scatter = (geo, color, n, zMin, zMax, xMax, yOff, scaleRange = [0.7, 1.3], o = {}) => {
     const m = new THREE.InstancedMesh(geo, o.material ?? mat(color, o), n), d = new THREE.Object3D();
     for (let i = 0; i < n; i++) {
@@ -180,9 +193,11 @@ export function buildWorld(THREE, script, kit = {}) {
     m.receiveShadow = true; root.add(m); return m;
   };
   const lamp = (x, z, lit) => {
+    const sl = model('streetlight_single', 0, 3.4, x, z);
+    if (sl) { sl.rotation.y = 0; sl.traverse((m) => { if (m.isMesh && /light|glass/i.test(m.material?.name ?? '') && lit) { m.material = glow('#ffe2a0', 3); } }); }
     const g = group(x, z); g.rotation.y = 0;
-    mesh(new THREE.CylinderGeometry(0.05, 0.07, 3, 8), mat('#3c3f46', { roughness: 0.6, metalness: 0.3 }), 0, 1.5, 0, g);
-    mesh(new THREE.SphereGeometry(0.2, 10, 8), lit ? glow('#ffe2a0', 3) : mat('#fff1c4'), 0, 3.05, 0, g);
+    if (!sl) mesh(new THREE.CylinderGeometry(0.05, 0.07, 3, 8), mat('#3c3f46', { roughness: 0.6, metalness: 0.3 }), 0, 1.5, 0, g);
+    if (!sl) mesh(new THREE.SphereGeometry(0.2, 10, 8), lit ? glow('#ffe2a0', 3) : mat('#fff1c4'), 0, 3.05, 0, g);
     if (lit) { const L = new THREE.PointLight('#ffcf80', 3, 7, 1.8); L.position.set(x, 3, z); root.add(L); }
   };
   // 劇本自己放了長椅（坐的那張）：背景的長椅不放
@@ -212,7 +227,7 @@ export function buildWorld(THREE, script, kit = {}) {
       for (let i = 0; i < 16; i++) { const s = spot(2.6, 12, 30, 0.8); if (s && Math.abs(s[0]) > 12) tree(s[0], s[1], rr(1, 1.6), rnd() < 0.5); }
       for (let i = 0; i < 40; i++) { const s = spot(-8, 8, 18, 0.5); if (s) bush(s[0], s[1], rr(0.5, 1.0)); }
       // 倒下的樹幹、小蘑菇、蕨類
-      for (let i = 0; i < 4; i++) { const s = spot(-7, -3, 12, 1.2); if (s) { const l = mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.6, 7), mat('#6b4a2e'), s[0], heightAt(...s) + 0.25, s[1]); l.rotation.set(0, rr(0, 6), Math.PI / 2); } }
+      for (let i = 0; i < 4; i++) { const s = spot(-7, -3, 12, 1.2); if (s && !model(rnd() < 0.5 ? 'woodlog_moss' : 'treestump_moss', 0, rnd() < 0.5 ? 0.6 : 0.7, s[0], s[1])) { const l = mesh(new THREE.CylinderGeometry(0.25, 0.3, 2.6, 7), mat('#6b4a2e'), s[0], heightAt(...s) + 0.25, s[1]); l.rotation.set(0, rr(0, 6), Math.PI / 2); } }
       for (let i = 0; i < 25; i++) { const s = spot(-7, 6, 14, 0.2); if (s) { const g = group(s[0], s[1]); mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6), mat('#f4ead8'), 0, 0.09, 0, g); mesh(new THREE.SphereGeometry(0.11, 8, 5, 0, 6.3, 0, 1.6), night ? glow('#7fe0ff', 1.2) : mat(pick(['#d9452f', '#e0a33a', '#c25a8a'])), 0, 0.18, 0, g); } }
       scatter(new THREE.ConeGeometry(0.18, 0.5, 4), '#3d7d30', 260, -9, 9, 18, 0.2);
       grass('#4f8f35');
@@ -231,6 +246,7 @@ export function buildWorld(THREE, script, kit = {}) {
       updaters.push((t) => { foam.position.set(0, -0.3, -5.6 + Math.sin(t * 0.9) * 0.35); });
       // 椰子樹
       const palm = (x, z, s) => {
+        if (model('palmtree', 4, 4.6 * s, x, z)) return;
         const g = group(x, z); let px = 0, py = 0;
         for (let i = 0; i < 6; i++) { const seg = mesh(new THREE.CylinderGeometry(0.13 * s, 0.17 * s, 0.6 * s, 6), mat('#a77b4f'), px, py + 0.3 * s, 0, g); seg.rotation.z = -0.08 * i; px += 0.05 * i * s; py += 0.57 * s; }
         for (let i = 0; i < 7; i++) { const leaf = mesh(new THREE.ConeGeometry(0.3 * s, 2.4 * s, 4), mat('#3f9a3a'), px, py, 0, g); leaf.rotation.set(0, (i / 7) * 6.28, 1.9); leaf.translateY(1.0 * s); leaf.scale.z = 0.3; }
@@ -259,6 +275,7 @@ export function buildWorld(THREE, script, kit = {}) {
     },
     desert() {
       const cactus = (x, z, s) => {
+        if (model('cactus', 5, 2.4 * s, x, z)) return;
         const g = group(x, z), m = mat('#5a9a48');
         mesh(new THREE.CylinderGeometry(0.22 * s, 0.25 * s, 2.2 * s, 8), m, 0, 1.1 * s, 0, g);
         for (const side of [-1, 1]) { if (rnd() < 0.3) continue; const h = rr(0.8, 1.3) * s; mesh(new THREE.CylinderGeometry(0.13 * s, 0.13 * s, 0.5 * s, 8), m, side * 0.35 * s, h, 0, g).rotation.z = Math.PI / 2; mesh(new THREE.CylinderGeometry(0.13 * s, 0.14 * s, 0.7 * s, 8), m, side * 0.55 * s, h + 0.3 * s, 0, g); }

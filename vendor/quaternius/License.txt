@@ -55,3 +55,18 @@ https://creativecommons.org/publicdomain/zero/1.0/
      水果、蔬菜、麵包、漢堡、甜甜圈、冰淇淋、壽司、飲料、鍋碗餐具等。
    - Public Transport Pack（transport/，12 個）：https://quaternius.com/packs/publictransport.html（頁面標示 CC0，資料夾沒有附授權檔）
      救護車、公車、校車、計程車、電車、兩種腳踏車、三角錐、紅綠燈、三種交通標誌。
+
+7. 第二批下載的素材包（都是 CC0 1.0，來源是 quaternius.com 各包頁面連到的 Google Drive 資料夾，取 FBX，
+   用 FBX2glTF 轉成 glb，再用 gltf-transform 去掉多餘關鍵格、合併重複資料、焊接頂點、量化，動畫名稱去掉「Armature|」前綴）
+   - Farm Animal Pack（animals/pig、sheep、zebra、pug）：https://quaternius.com/packs/farmanimal.html
+     豬、綿羊、巴哥只有 Idle、Jump 兩段動畫；斑馬有 Idle、Walk、WalkSlow、Run、Jump、Death。
+     包裡的牛、馬、羊駝已有 Ultimate Animated Animals 的版本（動畫較多），沒有收。
+   - Cars Pack（transport/cop、normalcar1、normalcar2、sportscar、sportscar2、suv）：https://quaternius.com/packs/cars.html
+     包裡的計程車已有 Public Transport Pack 的版本，沒有收。
+   - Ultimate Crops Pack（crops/watermelon、flower、corn，原名 Watermelon_Crop、Flower_4、Corn_Crop）：
+     https://quaternius.com/packs/ultimatecrops.html
+   - Ultimate Nature Pack（nature/，樹、松樹、雪松、椰子樹、仙人掌、灌木、石頭、長青苔的木頭與樹樁）：
+     https://quaternius.com/packs/ultimatenature.html
+   - Modular Streets Pack（streets/streetlight_single、streetlight_double、sign_noparking）：
+     https://quaternius.com/packs/modularstreets.html
+

@@ -891,3 +891,30 @@ test('素材包新道具：食物、餐具（拿得起來）與家具（大型�
   assert.deepEqual(script.props.map((p) => p.kind), ['soda', 'mushroom', 'chopsticks', 'pumpkin', 'bed', 'plant', 'trashcan']);
   assert.ok(isBigProp('bed') && isBigProp('door') && !isBigProp('soda') && !isBigProp('fork'));
 });
+
+test('第二批素材包：汽車、植物道具認得中文名，3D 有模型檔；農場動物對到模型', async () => {
+  const { script } = normalizeScript({ title: 'x', scene: 'park', duration: 5,
+    characters: [{ id: 'p', kind: '豬' }, { id: 's', kind: '綿羊' }, { id: 'z', kind: '斑馬' }, { id: 'd', kind: '巴哥' }],
+    props: [{ id: '1', kind: '警車' }, { id: '2', kind: '跑車' }, { id: '3', kind: '休旅車' }, { id: '4', kind: '玉米' }, { id: '5', kind: '仙人掌' }, { id: '6', kind: '椰子樹' }, { id: '7', kind: '松樹' }, { id: '8', kind: '石頭' }], actions: [] });
+  assert.deepEqual(script.props.map((p) => p.kind), ['policecar', 'racecar', 'suv', 'corn', 'cactus', 'palmtree', 'pinetree', 'rock']);
+  assert.ok(isBigProp('policecar') && isBigProp('tree') && !isBigProp('corn'));
+  const { DRIVES } = await import('../js/engine/script.js');
+  assert.ok(DRIVES.has('policecar') && DRIVES.has('suv'));
+  const { PROPS3D } = await import('../js/engine/cinema/props3d.js');
+  const fs = await import('node:fs');
+  for (const k of ['car', 'policecar', 'racecar', 'suv', 'watermelon', 'flower', 'corn', 'cactus', 'palmtree', 'tree', 'pinetree', 'rock'])
+    assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${PROPS3D[k].m}.glb`, import.meta.url)), k);
+  const { assign } = await import('../js/engine/three3d.js');
+  const a = assign(script.characters);
+  assert.deepEqual(script.characters.map((c) => a.get(c.id)?.model), ['pig', 'sheep', 'zebra', 'pug']);
+  for (const c of script.characters) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${a.get(c.id).file}.glb`, import.meta.url)), c.id);
+});
+
+test('戶外場景模型清單的檔案都存在', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../js/engine/cinema/render3d.js', import.meta.url), 'utf8');
+  const n5 = (base, n = 5) => Array.from({ length: n }, (_, i) => `${base}_${i + 1}`);
+  const list = eval(src.match(/export const SCENERY = (\[[\s\S]*?\]);/)[1]);
+  assert.ok(list.length > 30);
+  for (const n of list) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${n}.glb`, import.meta.url)), n);
+});

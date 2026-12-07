@@ -122,10 +122,10 @@ export const EFFECTS = {
 };
 
 /** 會開的交通工具（props 可以寫 arrive、leave、from）與開進場、開走各花幾秒 */
-export const DRIVES = new Set(['car', 'bus', 'taxi', 'ambulance', 'schoolbus', 'tram']);
+export const DRIVES = new Set(['car', 'bus', 'taxi', 'ambulance', 'schoolbus', 'tram', 'policecar', 'racecar', 'suv']);
 export const DRIVE_SEC = 2.2;
 /** 交通工具圖片原本車頭朝向（-1 朝左）：開動時依行進方向翻轉 */
-export const NOSE = { car: -1, bus: -1, taxi: -1, ambulance: -1, schoolbus: -1, tram: -1 };
+export const NOSE = { car: -1, bus: -1, taxi: -1, ambulance: -1, schoolbus: -1, tram: -1, policecar: -1, racecar: -1, suv: -1 };
 export const SHOTS = { wide: '全景', medium: '中景', close: '特寫' };
 
 export const NAMED_COLORS = {
@@ -232,7 +232,7 @@ export function normalizeScript(raw) {
     if (species || critter) kind = 'dog';
     if (!kind) {
       const k = str(c?.kind).toLowerCase();
-      kind = /cat|kitten|貓|lion|tiger|fox|狐/.test(k) ? 'cat' : /dog|puppy|狗|犬|wolf|狼|husky|哈士奇|shiba|柯基|corgi|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
+      kind = /cat|kitten|貓|lion|tiger|fox|狐/.test(k) ? 'cat' : /dog|puppy|狗|犬|wolf|狼|husky|哈士奇|shiba|柯基|corgi|巴哥|pug|bear|rabbit|bunny|兔/.test(k) ? 'dog' : 'person';
       if (k && !/person|boy|girl|kid|child|man|woman|人|男|女|孩/.test(k)) notes.push(`「${str(c?.kind)}」用${KINDS[kind]}代替`);
     }
     const id = str(c?.id, 20) || `c${i + 1}`;
