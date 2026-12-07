@@ -4,7 +4,7 @@
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { sizeK } from './script.js';
-import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, skirtOf } from './looks.js';
+import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
 
@@ -23,7 +23,7 @@ const ROLES = [
   [/忍者|ninja/i, 'ninja_male', 'ninja_female'],
   [/女巫|witch/i, 'witch', 'witch'],
   [/巫師|魔法|法師|wizard|magician|mage/i, 'wizard', 'witch'],
-  [/騎士|國王|王子|公主|皇后|女王|knight|king|prince|princess|queen/i, 'knight_golden_male', 'knight_golden_female'],
+  [/騎士|knight/i, 'knight_golden_male', 'knight_golden_female'],
   [/士兵|軍人|警察|警衛|soldier|police|guard/i, 'soldier_male', 'soldier_female'],
   [/維京|viking/i, 'viking_male', 'viking_female'],
   [/殭屍|喪屍|zombie/i, 'zombie_male', 'zombie_female'],
@@ -33,8 +33,29 @@ const ROLES = [
 const CASUAL = { m: ['casual_male', 'casual2_male', 'casual3_male'], f: ['casual_female', 'casual2_female', 'casual3_female'] };
 const ELDER = { m: ['oldclassy_male', 'doctor_male_old'], f: ['oldclassy_female', 'doctor_female_old'] };
 
+// 王室：模型包沒有王室服裝（原本拿騎士盔甲代替，會戴著頭盔），改成自動套一套外觀：
+// 國王、王子穿王袍（長袍＋披風），公主、皇后、女王穿蓬蓬長裙，都戴皇冠
+const ROYAL = /國王|王子|公主|皇后|女王|王妃|皇帝|king|prince|princess|queen|emperor/i;
+const autoLooks = new Map();
+/** 劇本沒有設定外觀、名字是王室的人物 → 自動外觀（同一個角色固定同一份）；其他回傳 null */
+export function autoLook(ch) {
+  if (ch.look) return ch.look;
+  if (ch.kind !== 'person' || !ROYAL.test(ch.name ?? '')) return null;
+  const f = FEMALE.includes(ch.voice), old = OLD.includes(ch.voice), key = `${ch.name}|${ch.voice}`;
+  // 皇后、女王盤髮穿紫色禮服，公主金色長髮穿粉紅禮服；王子穿藍色王袍，國王穿紅色
+  const queen = /皇后|女王|王妃|queen/i.test(ch.name), prince = /王子|prince/i.test(ch.name);
+  if (!autoLooks.has(key)) autoLooks.set(key, normalizeLook({
+    gender: f ? 'female' : 'male', age: old ? 'elder' : 'adult', outfit: f ? 'gown' : 'royal',
+    hair: f ? (queen || old ? 'bun' : 'long') : 'short', hairColor: old ? undefined : f ? (queen ? '#3a2a24' : '#d9a441') : '#3a2a24',
+    ...(f && queen ? { main: '#7a4fb0', second: '#e8dcf4' } : {}), ...(!f && prince ? { main: '#2f4f9a', second: '#f2f0ea' } : {}),
+    accessories: ['crown'],
+  }));
+  return autoLooks.get(key);
+}
+
 function personChoices(ch) {
-  if (ch.look) return [lookModel(ch.look)]; // 角色建立的演員：照設定的服裝與髮型
+  const look = autoLook(ch);
+  if (look) return [lookModel(look)]; // 角色建立的演員、王室：照外觀的服裝與髮型
   const f = FEMALE.includes(ch.voice), old = OLD.includes(ch.voice);
   const role = ROLES.find(([re]) => re.test(ch.name ?? ''));
   if (role) {
@@ -87,7 +108,7 @@ export function assign(cast, standIn = false) {
     const pick = list.find((m) => !used.has(m)) ?? list[(used.get(list[0]) ?? 0) % list.length];
     used.set(pick, (used.get(pick) ?? 0) + 1);
     if (pick === 'cat') { out.set(ch.id, { cat: true, animal: true, model: 'cat', fur: ch.color ?? '#f0a040', order: out.size + 1 }); continue; }
-    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : CREATURES[pick] ? CREATURES[pick].dir + '/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: ch.look ?? null, lookKey: ch.look ? JSON.stringify(ch.look) : '' });
+    out.set(ch.id, { file: (ch.kind === 'person' ? 'people/' : CREATURES[pick] ? CREATURES[pick].dir + '/' : 'animals/') + pick, animal: ch.kind !== 'person', model: pick, order: ch.kind === 'person' ? n++ : 0, look: autoLook(ch), lookKey: autoLook(ch) ? JSON.stringify(autoLook(ch)) : '' });
   }
   casting.set(sig, out);
   return out;

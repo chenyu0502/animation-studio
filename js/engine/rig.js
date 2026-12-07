@@ -191,6 +191,17 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
     }
     return;
   }
+  if (acc.kind === 'crown') {
+    // 皇冠：頭頂一圈金色鋸齒（跟著頭轉），正面一顆紅寶石
+    const a = p.lean + p.head, cs = Math.cos(a), sn = Math.sin(a);
+    const rot = (P) => P.map(([x, y]) => [hc[0] + x * cs - y * sn, hc[1] + x * sn + y * cs]);
+    const w = R * 0.62, b = -R * 0.88, hh = R * 0.42, P = [[-w, b]];
+    for (let i = 0; i <= 4; i++) { const x = -w + (2 * w * i) / 4; P.push([x, b - hh]); if (i < 4) P.push([x + w / 4, b - hh * 0.45]); }
+    P.push([w, b]);
+    pt.fill(T(rot(P)), acc.color, { key: key + 'crown' });
+    pt.fill(T(rot(circlePts(0, b - hh * 0.3, R * 0.09, 10))), '#d23a4a', { key: key + 'crownG' });
+    return;
+  }
   if (acc.kind === 'earmuffs') {
     // 耳罩：細細的頭帶跨過頭頂，耳朵上一團毛毛
     const band = [];

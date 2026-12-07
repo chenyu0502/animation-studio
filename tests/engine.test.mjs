@@ -554,7 +554,7 @@ test('雲端儲存：雲端有資料時覆蓋這台電腦、沒有時把這台�
 test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機、帽子、圍巾、項鍊、背包、手錶、手提包）', async () => {
   const { normalizeLook, accessoriesOf, describeLook, ACCESSORIES } = await import('../js/engine/looks.js');
   assert.deepEqual(normalizeLook({}).accessories, []);
-  assert.deepEqual(normalizeLook({ accessories: ['crown', 'none'] }).accessories, []);
+  assert.deepEqual(normalizeLook({ accessories: ['tiara', 'none'] }).accessories, []);
   // 舊資料的單選 accessory 也認得
   assert.deepEqual(normalizeLook({ accessory: 'scarf' }).accessories, ['scarf']);
   // 多選：順序照選單、重複拿掉；眼鏡和墨鏡只留後選的
@@ -576,7 +576,7 @@ test('角色建立：配件可以同時選好幾個（眼鏡、墨鏡、耳機�
   // 2D 全部配件一起戴也畫得出來
   const { script } = normalizeScript({ duration: 5, characters: [{ id: 'a', name: '小明', look: { accessories: Object.keys(ACCESSORIES) } }], actions: [{ t: 0, who: 'a', do: 'walk', to: 70 }] });
   // 眼鏡／墨鏡、耳機／耳罩／棒球帽／毛帽各留一個，其他全戴：墨鏡、毛帽、圍巾、項鍊、背包、手錶、手提包、手套
-  assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'beanie', 'scarf', 'necklace', 'backpack', 'watch', 'handbag', 'mittens']);
+  assert.deepEqual(script.characters[0].look.accessories, ['sunglasses', 'crown', 'scarf', 'necklace', 'backpack', 'watch', 'handbag', 'mittens']);
   sweep(compile(script));
 });
 
@@ -783,6 +783,18 @@ test('像素風：背景零件與表情泡泡的對應都有圖檔', async () =>
     assert.ok(EMOTE_FX[kind] || ['zzz', 'sweat'].includes(kind), kind);
     assert.ok(existsSync(new URL(`../vendor/kenney/emotes/${n}.png`, import.meta.url)), n);
   }
+});
+
+test('王室：3D 不再戴騎士頭盔，自動穿王袍或禮服並戴皇冠', async () => {
+  const { autoLook, assign } = await import('../js/engine/three3d.js');
+  const { accessoriesOf } = await import('../js/engine/looks.js');
+  const cast = normalizeScript({ title: 'x', characters: [{ id: 'k', name: '國王', voice: 'old-man' }, { id: 'p', name: '公主', voice: 'girl' }, { id: 'n', name: '騎士', voice: 'man' }, { id: 'm', name: '小明' }], actions: [] }).script.characters;
+  const [k, p, n, m] = cast;
+  assert.equal(autoLook(k).outfit, 'royal'); assert.equal(autoLook(p).outfit, 'gown');
+  for (const c of [k, p]) assert.deepEqual(accessoriesOf(autoLook(c)).map((a) => a.kind), ['crown']);
+  assert.equal(autoLook(n), null); assert.equal(autoLook(m), null);
+  const a = assign(cast);
+  assert.equal(a.get('k').model, 'suit_male'); assert.equal(a.get('p').model, 'oldclassy_female'); assert.equal(a.get('n').model, 'knight_golden_male');
 });
 
 test('攤手：shrug 動作與別名（攤手、聳肩、無奈）', () => {

@@ -55,12 +55,15 @@ export const OUTFITS = {
   tuxedo: ['燕尾禮服', 'suit_male', 'suit_male', ['#1b1b20', '#f2f0ea', '#1b1b20'], 'wool'],
   samurai: ['武士袴', 'kimono_male', 'kimono_male', ['#e8e2d4', '#2f3a4a', '#2b2b30'], 'linen'],
   uniform: ['學生制服', 'suit_male', 'suit_male', ['#26304a', '#f2f0ea', '#a8432c'], 'wool'],
+  // 王室：國王、王子穿西裝底加長袍與披風；公主、皇后穿淑女底（高帽拿掉）加蓬蓬長裙。名字寫「國王」「公主」的角色在 3D 自動穿上（three3d.js）
+  royal: ['王袍', 'suit_male', 'suit_male', ['#8a1f2e', '#f2f0ea', '#e3b341'], 'silk'],
+  gown: ['公主禮服', 'oldclassy_female', 'oldclassy_female', ['#f08bb0', '#f6d0de', '#e3b341'], 'silk'],
 };
 /** 拿別的模型當底時要拿掉的網格（材質名稱）：紳士淑女的高帽 */
-export const OUTFIT_HIDE = { sport: ['Hat'], pajamas: ['Hat'], sweater: ['Hat'], puffer: ['Hat'], coat: ['Hat'] };
+export const OUTFIT_HIDE = { gown: ['Hat'], sport: ['Hat'], pajamas: ['Hat'], sweater: ['Hat'], puffer: ['Hat'], coat: ['Hat'] };
 /** 只有一種性別能選的服裝；另一種性別選到時換成對應的款式 */
-export const OUTFIT_GENDER = { suit: 'male', tuxedo: 'male', samurai: 'male', uniform: 'male', dress: 'female', skirt: 'female', office: 'female' };
-const OUTFIT_SWAP = { suit: 'office', tuxedo: 'dress', samurai: 'kimono', uniform: 'skirt', office: 'suit', dress: 'tuxedo', skirt: 'uniform' };
+export const OUTFIT_GENDER = { royal: 'male', gown: 'female', suit: 'male', tuxedo: 'male', samurai: 'male', uniform: 'male', dress: 'female', skirt: 'female', office: 'female' };
+const OUTFIT_SWAP = { royal: 'gown', gown: 'royal', suit: 'office', tuxedo: 'dress', samurai: 'kimono', uniform: 'skirt', office: 'suit', dress: 'tuxedo', skirt: 'uniform' };
 /** 依性別換的名稱 [男, 女] */
 const OUTFIT_NAMES = {
   casual: ['休閒 T 恤短褲', '休閒 T 恤短裙'], street: ['街頭風長褲', '街頭風窄裙'], outdoor: ['戶外背心短褲', '戶外背心短裙'],
@@ -110,6 +113,8 @@ export const GENDER_STYLE = {
   office: { female: { skirt: { len: 0.55, flare: 1.08, color: 'main' }, extras: [['shirtfront', 'second', '2d']] } }, // 套裝的褲子和外套同一個材質，小腿露出來像黑褲襪
   tuxedo: { male: { extras: [['shirtfront', 'second', '2d'], ['bowtie', '#1b1b20'], ['tails', 'main']] } }, // 模型的領帶改成和襯衫同色，換戴領結
   samurai: { male: { skirt: { len: 0.92, flare: 1.35, pleats: true, color: 'second' } } },
+  royal: { male: { skirt: { len: 0.8, flare: 1.25, color: 'main', coat: true }, extras: [['cape', 'main'], ['coatbuttons', 'accent'], ['lapel', 'second']] } },
+  gown: { female: { skirt: { len: 0.96, flare: 1.9, color: 'main' }, extras: [['bow', 'accent']] } },
   // 西裝模型本身就有領帶（3D 用點綴色換色），2D 另外畫襯衫前襟與領帶（第三欄 '2d'：只有 2D 畫）
   suit: { male: { extras: [['shirtfront', 'second', '2d'], ['tie', 'accent', '2d']] } },
   uniform: { male: { extras: [['shirtfront', 'second', '2d'], ['tie', 'accent', '2d']] } },
@@ -125,7 +130,7 @@ export const OUTFIT_SLOTS = {
   sweater: [['Shirt', 'Detail'], ['Pants'], ['Belt']], puffer: [['Shirt', 'Detail'], ['Pants'], ['Belt']], coat: [['Shirt', 'Detail'], ['Pants'], ['Belt']],
   casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
   suit: [['Black'], ['Shirt'], ['Details', 'Belt']], office: [['Black'], ['Shirt'], ['Details', 'Belt']],
-  tuxedo: [['Black'], ['Shirt', 'Details'], ['Belt']], uniform: [['Black'], ['Shirt'], ['Details', 'Belt']], samurai: [['Clothes'], [], ['Band']],
+  tuxedo: [['Black'], ['Shirt', 'Details'], ['Belt']], royal: [['Black'], ['Shirt'], ['Details', 'Belt']], gown: [['Shirt', 'Detail'], ['Pants'], ['Belt']], uniform: [['Black'], ['Shirt'], ['Details', 'Belt']], samurai: [['Clothes'], [], ['Band']],
   dress: [['Shirt'], [], ['Belt']], skirt: [['Shirt'], [], ['Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],
   chef: [['Clothes'], ['DarkClothes'], ['Band']], doctor: [['Main'], ['Black'], ['Brown']], worker: [['Vest'], ['Pants'], ['Hat']],
   cowboy: [['Jacket'], ['Pants'], ['Scarf']], pirate: [['Clothes'], ['Brown'], ['Red']], ninja: [['Main'], ['Grey'], ['Details']],
@@ -142,6 +147,7 @@ export const ACCESSORIES = {
   earmuffs: ['耳罩', 'head', 'accent'],
   cap: ['棒球帽', 'head', 'accent'],
   beanie: ['毛帽', 'head', 'accent'],
+  crown: ['皇冠', 'head', '#e3b341'],
   scarf: ['圍巾', 'body', 'accent'],
   necklace: ['項鍊', 'body', '#e3b341'],
   backpack: ['背包', 'body', 'accent'],
@@ -150,9 +156,9 @@ export const ACCESSORIES = {
   mittens: ['手套', 'body', 'accent'],
 };
 /** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上；帽子和耳機都戴在頭頂） */
-const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'earmuffs', 'cap', 'beanie']];
+const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'earmuffs', 'cap', 'beanie', 'crown']];
 /** 戴在頭頂的配件：服裝本身有帽子、頭盔時不戴 */
-const ACC_ON_TOP = new Set(['headphones', 'earmuffs', 'cap', 'beanie']);
+const ACC_ON_TOP = new Set(['headphones', 'earmuffs', 'cap', 'beanie', 'crown']);
 /** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；同一組只留後選的那個 */
 export function normalizeAccessories(raw) {
   const list = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((k) => typeof k === 'string' && ACCESSORIES[k]?.[1]);
@@ -236,7 +242,7 @@ export function applyLook(ch, raw) {
   return ch;
 }
 
-const PANTS_MAIN = new Set(['suit', 'tuxedo', 'uniform', 'office']);
+const PANTS_MAIN = new Set(['suit', 'tuxedo', 'uniform', 'office', 'royal']);
 
 /** 3D 模型：依性別挑男版或女版（兩版身體一樣，只有頭髮不同；頭髮另外依髮型決定，見 hairPlan） */
 export function lookModel(look) {

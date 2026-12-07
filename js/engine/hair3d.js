@@ -430,6 +430,21 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
         add(new THREE.TorusGeometry(1, 0.08, 8, 24), mat(new THREE.Color(acc.color).multiplyScalar(0.82), { roughness: 0.95 }), [0, base + 0.05, -0.04], [r * 0.99, r * 1.01, 1.6], [Math.PI / 2, 0, 0]);
         add(new THREE.IcosahedronGeometry(1, 1), mat('#f2eee6', { roughness: 1 }), [0, base + h + 0.12, -0.04], [0.26, 0.26, 0.26]);
       }
+    } else if (acc.kind === 'crown') {
+      // 皇冠：戴在頭髮最高處（局部座標，量頭頂附近頭髮的高度），金色環帶加一圈尖角，尖端和正面各鑲一顆寶石
+      root.updateMatrixWorld(true); parts.updateMatrixWorld(true);
+      const inv = parts.matrixWorld.clone().invert();
+      let top = 1;
+      for (const m of hairMeshes(root)) hairVerts(THREE, m, (w) => { const l = w.clone().applyMatrix4(inv); if (Math.hypot(l.x, l.z + 0.1) < 0.5) top = Math.max(top, l.y); });
+      const gold = mat(acc.color, { roughness: 0.28, metalness: 0.85, side: THREE.DoubleSide }), gem = mat('#d23a4a', { roughness: 0.2, metalness: 0.2 });
+      const r = 0.6, y = Math.min(top, 1.5) - 0.1, z0 = -0.1;
+      add(new THREE.CylinderGeometry(1, 1.06, 1, 24, 1, true), gold, [0, y + 0.12, z0], [r, 0.24, r]);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        add(new THREE.ConeGeometry(1, 1, 4), gold, [Math.sin(a) * r * 1.02, y + 0.38, z0 + Math.cos(a) * r * 1.02], [0.13, 0.3, 0.06], [0, a, 0]);
+        add(new THREE.SphereGeometry(1, 8, 6), gold, [Math.sin(a) * r * 1.02, y + 0.55, z0 + Math.cos(a) * r * 1.02], [0.06, 0.06, 0.06]);
+      }
+      add(new THREE.SphereGeometry(1, 10, 8), gem, [0, y + 0.13, z0 + r * 1.06], [0.1, 0.1, 0.06]);
     }
   }
   head.attach(parts);
