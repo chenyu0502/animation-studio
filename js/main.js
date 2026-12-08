@@ -235,7 +235,7 @@ function voiceUp({ force = false, cacheOnly = false } = {}) {
     state.playing = wasPlaying; syncPlay();
     $('scriptMeta').textContent = $('scriptMeta').textContent.replace(/[\d.]+ 秒$/, `${script.duration.toFixed(1)} 秒`);
     if (state.sound && state.playing) startAudio(0);
-    syncVoice(`AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}）；下載的 MP4 也有語音`);
+    syncVoice(`AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}${res.usage ? `，今天已用 ${res.usage.used}／${res.usage.limit} 字` : ''}）；下載的 MP4 也有語音`);
   };
   if (!force && voiceCache.has(key)) { apply(voiceCache.get(key)); return null; }
   if (!state.bridge) { syncVoice('從 Claude Flow 登入後才能用 AI 配音；預覽時先用瀏覽器語音。'); return null; }
@@ -417,7 +417,8 @@ renderWorks(); syncKey();
 
 // ---------------------------------------------------------------- 角色建立與演員班底
 state.cast = []; state.castSel = new Set();
-const creator = initCreator({ store, uid: () => state.uid, onChange: (cast) => { state.cast = cast; renderCastPick(); } });
+const creator = initCreator({ store, uid: () => state.uid, onChange: (cast) => { state.cast = cast; renderCastPick(); },
+  speak: (lines) => (state.bridge ? state.bridge.speak(lines, { geminiKey: readKey(state.uid) }) : Promise.resolve({ available: false, reason: '從 Claude Flow 登入後才能試聽' })) });
 function renderCastPick() {
   for (const id of [...state.castSel]) if (!state.cast.some((c) => c.id === id)) state.castSel.delete(id);
   $('castPick').hidden = !state.cast.length;

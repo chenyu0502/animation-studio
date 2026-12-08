@@ -139,6 +139,8 @@ details summary { cursor: pointer; font-size: 0.9rem; }
 .swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--primary); }
 .swatch-custom, .color-pick input { width: 30px; height: 28px; padding: 0; border: 1px solid var(--border-strong); border-radius: 6px; cursor: pointer; background: none; }
 .color-picks { display: flex; flex-wrap: wrap; gap: 10px; }
+.voice-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.voice-pick select { min-width: 0; max-width: 100%; }
 .color-pick { display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; }
 .chip.palette { display: inline-flex; align-items: center; gap: 6px; }
 .dots { display: inline-flex; gap: 2px; }

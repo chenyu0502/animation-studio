@@ -2,8 +2,9 @@
 // 外觀資料與規則在 engine/looks.js；3D 預覽用 three3d.js 的同一套模型與換色，和動畫裡看到的一致。
 import {
   ACCESSORIES, AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
-  describeLook, lookModel, normalizeLook, outfitName, outfitsFor,
+  VOICE_PRESETS, describeLook, lookModel, normalizeLook, outfitName, outfitsFor, voiceOf,
 } from './engine/looks.js';
+import { decodePcm } from './engine/voice.js';
 import { fixShoes, load3d, makeInstance, three, want } from './engine/three3d.js';
 import { shapeBody } from './engine/hair3d.js';
 import { normalizeScript } from './engine/script.js';
@@ -16,9 +17,10 @@ const MAX_CAST = 24;
 const el = (tag, props = {}, kids = []) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 /**
- * @param {{ store, uid: () => string, onChange: (cast) => void }} o
+ * @param {{ store, uid: () => string, onChange: (cast) => void, speak?: (lines) => Promise<object> }} o
+ *   speak：Claude Flow 的配音（ai.js 的 speak），用來試聽角色的聲音；沒登入時沒有
  */
-export function initCreator({ store, uid, onChange }) {
+export function initCreator({ store, uid, onChange, speak }) {
   const key = () => `animate-cast:${uid()}`;
   const list = () => store.get(key(), []);
   const S = { look: normalizeLook({}), name: '', editing: null, view: '3d', clip: 'Idle' };
@@ -76,6 +78,30 @@ export function initCreator({ store, uid, onChange }) {
     };
     return b;
   }));
+  // 配音：固定的聲音（Azure 台灣腔），沒選就依性別與年齡自動分配；試聽會用到一點配音額度
+  const voiceSel = el('select', { id: 'ccVoice' }, [
+    el('option', { value: '', textContent: '自動（依性別與年齡）' }),
+    ...Object.entries(VOICE_PRESETS).map(([k, [name]]) => el('option', { value: k, textContent: name })),
+  ]);
+  voiceSel.onchange = () => set({ voice: voiceSel.value || null });
+  const voiceTry = el('button', { type: 'button', className: 'btn small', textContent: '試聽' });
+  const voiceMsg = el('span', { className: 'muted small' });
+  voiceTry.onclick = async () => {
+    if (!speak) { voiceMsg.textContent = '從 Claude Flow 登入後才能試聽'; return; }
+    voiceTry.disabled = true; voiceMsg.textContent = '產生中…';
+    try {
+      const name = S.name || '我';
+      const res = await speak([{ text: `你好，我是${name}，很高興認識你！`, speaker: name, voice: voiceOf(S.look) }]);
+      if (!res?.available || !res.clips?.[0]) { voiceMsg.textContent = res?.reason ?? '試聽失敗'; return; }
+      const c = res.clips[0], pcm = decodePcm(c.pcm), ac = new AudioContext(), b = ac.createBuffer(1, pcm.length, c.sampleRate);
+      b.copyToChannel(pcm, 0);
+      const src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start();
+      src.onended = () => ac.close();
+      voiceMsg.textContent = `${res.model ?? ''}${res.usage ? `（今天已用 ${res.usage.used}／${res.usage.limit} 字）` : ''}`;
+    } catch (e) {
+      console.error(e); voiceMsg.textContent = '試聽失敗';
+    } finally { voiceTry.disabled = false; }
+  };
   const paletteBox = el('div', { className: 'chips' }, Object.entries(PALETTES).map(([name, p]) => {
     const b = el('button', { type: 'button', className: 'chip palette' }, [
       el('span', { className: 'dots' }, p.map((c) => { const d = el('i'); d.style.background = c; return d; })), name]);
@@ -93,6 +119,7 @@ export function initCreator({ store, uid, onChange }) {
       row('髮型', radios('hair', HAIR_STYLES)),
       row('髮色', swatches('hairColor', HAIR_TONES)),
       row('瞳孔', swatches('eyes', EYE_TONES)),
+      row('聲音', el('div', { className: 'voice-pick' }, [voiceSel, voiceTry, voiceMsg])),
     ]),
     fieldset('穿搭風格', [
       row('服裝', outfitSel),
@@ -113,7 +140,7 @@ export function initCreator({ store, uid, onChange }) {
     for (const b of form.querySelectorAll('.swatch')) b.setAttribute('aria-pressed', String(L[b.dataset.field] === b.dataset.value));
     for (const i of form.querySelectorAll('input[type=color]')) i.value = L[i.dataset.field];
     fillOutfits(L.gender);
-    outfitSel.value = L.outfit; fabricSel.value = L.fabric;
+    outfitSel.value = L.outfit; fabricSel.value = L.fabric; voiceSel.value = L.voice ?? '';
     for (const b of accBox.children) b.setAttribute('aria-pressed', String(b.dataset.acc === 'none' ? !L.accessories.length : L.accessories.includes(b.dataset.acc)));
     $('ccSummary').textContent = describeLook(L) + `・${FABRICS[L.fabric][0]}`;
     draw();

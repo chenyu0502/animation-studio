@@ -6,7 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { applyLook } from './looks.js';
+import { applyLook, VOICE_PRESETS } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
 export const WEARABLE = { backpack: '#c94b4b' };
@@ -288,7 +288,8 @@ export function normalizeScript(raw) {
     const v = str(c?.voice).toLowerCase();
     // 人不能用貓狗的聲音；貓狗只能用自己的叫聲；19 種動物可以選貓（可愛）或狗（憨厚）的聲音
     const okVoice = me.kind === 'person' ? !['cat', 'dog'].includes(v) : me.species || me.critter ? ['cat', 'dog'].includes(v) : v === me.kind;
-    me.voice = VOICES[v] && okVoice ? v : guessVoice(me);
+    // 人也可以用角色建立的固定聲音（VOICE_PRESETS，例如 tw-girl）
+    me.voice = (VOICES[v] && okVoice) || (me.kind === 'person' && VOICE_PRESETS[v]) ? v : guessVoice(me);
     // 身上揹的東西（書包、背包）：劇本寫的 wear，或下面由「一開始就拿在手上的書包」轉來
     const wear = (Array.isArray(c?.wear) ? c.wear : c?.wear ? [c.wear] : []).map((w) => wearOf(w)).filter(Boolean);
     if (wear.length && me.kind === 'person') me.wear = wear.filter((w, k) => wear.findIndex((x) => x.kind === w.kind) === k);

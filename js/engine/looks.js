@@ -225,14 +225,30 @@ export function normalizeLook(raw = {}) {
     shoes: hex(r.shoes, '#3a2a22'),
     // 配件可以同時選好幾個；舊資料的 accessory（單選）也認得
     accessories: normalizeAccessories(r.accessories ?? r.accessory),
+    // 固定的配音聲音（VOICE_PRESETS 的 id）；null 表示依性別與年齡自動分配
+    voice: VOICE_PRESETS[r.voice] ? r.voice : null,
   };
   look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
   look.wk = BUILDS[look.build][1];
   return look;
 }
 
-/** 配音：依性別與年齡 */
+/**
+ * 角色建立可以選的固定聲音（Claude Flow 的 Azure 配音，清單與 api/_lib/azure-voice.js 的 VOICE_PRESETS 一致）：
+ * [名稱, 配音類型]。tw- 是台灣腔，cn- 是普通話腔。沒選（null）時依性別與年齡自動分配。
+ */
+export const VOICE_PRESETS = {
+  'tw-girl': ['小女孩（曉雨）', 'girl'], 'tw-boy': ['小男孩（雲哲・調高）', 'boy'],
+  'tw-teen-girl': ['少女（曉雨）', 'girl'], 'tw-teen-boy': ['少年（雲哲・微調高）', 'boy'],
+  'tw-woman': ['女性（曉臻）', 'woman'], 'tw-man': ['男性（雲哲）', 'man'],
+  'tw-grandma': ['奶奶（曉臻・低沉放慢）', 'old-woman'], 'tw-grandpa': ['爺爺（雲哲・低沉放慢）', 'old-man'],
+  'cn-girl': ['小女孩（曉雙，普通話）', 'girl'], 'cn-boy': ['小男孩（雲夏，普通話）', 'boy'],
+  'cn-woman': ['女性（曉曉，普通話）', 'woman'], 'cn-man': ['男性（雲希，普通話）', 'man'],
+};
+
+/** 配音：角色建立選了固定聲音就用它，否則依性別與年齡 */
 export function voiceOf(look) {
+  if (VOICE_PRESETS[look.voice]) return look.voice;
   const f = look.gender === 'female';
   if (look.age === 'elder') return f ? 'old-woman' : 'old-man';
   if (look.age === 'adult') return f ? 'woman' : 'man';

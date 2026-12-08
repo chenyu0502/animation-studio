@@ -1116,3 +1116,19 @@ test('錄音音效第三批（Freesound）：檔案都在；動物說話用叫�
   for (const k of ['laugh', 'gasp', 'scream', 'yawn', 'snore', 'clap', 'bus-brake', 'engine']) assert.ok(at(k).length >= 1, k);
   assert.ok(at('scream')[0].pan < 0, '尖叫聲從角色的位置（左邊）傳來');
 });
+
+test('角色建立的固定聲音：存在外觀裡、劇本照用；清單和 Claude Flow 一致', async () => {
+  const { VOICE_PRESETS, normalizeLook, voiceOf } = await import('../js/engine/looks.js');
+  assert.equal(normalizeLook({ voice: 'tw-grandma' }).voice, 'tw-grandma');
+  assert.equal(normalizeLook({ voice: 'alien' }).voice, null);
+  assert.equal(voiceOf(normalizeLook({ gender: 'female', age: 'child' })), 'girl');
+  assert.equal(voiceOf(normalizeLook({ gender: 'female', age: 'child', voice: 'cn-girl' })), 'cn-girl');
+  const { script } = normalizeScript({ title: 'x', characters: [{ id: 'a', name: '小美', look: { gender: 'female', age: 'child', voice: 'tw-girl' } }, { id: 'b', name: '小明', voice: 'tw-boy' }, { id: 'c', name: '咪咪', kind: 'cat', voice: 'tw-girl' }] });
+  assert.deepEqual(script.characters.map((c) => c.voice), ['tw-girl', 'tw-boy', 'cat']);
+  const { readFileSync, existsSync } = await import('node:fs');
+  const server = new URL('../../claude_flow/api/_lib/azure-voice.js', import.meta.url);
+  if (existsSync(server)) {
+    const src = readFileSync(server, 'utf8');
+    for (const k of Object.keys(VOICE_PRESETS)) assert.ok(src.includes(`'${k}':`), `Claude Flow 也有 ${k}`);
+  }
+});
