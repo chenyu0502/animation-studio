@@ -38,6 +38,15 @@ function bodyHalf(ch) {
   const S = sizeK(ch) * CHAR_SCALE;
   return (Math.min((c.h * 270) / 200, 380, lenCap(m, S)) * S * c.len) / 2;
 }
+/** 大型恐龍（暴龍、三角龍、劍龍、雷龍……，不含迅猛龍）：走路有咚咚的重腳步聲；回傳 3D 模型的設定，其他角色回傳 null */
+function heavyOf(ch) {
+  const m = ch.critter && ch.kind !== 'person' ? creatureChoices(ch)[0] : null, c = m && CREATURES[m];
+  return c?.len && c.h >= 190 ? c : null;
+}
+/** 音效的左右聲道：跟著角色在畫面上的位置；畫面外的從那一邊傳來 */
+export const panOf = (x) => clamp((x - W / 2) / 1400, -0.85, 0.85);
+/** 音效的遠近：畫面內正常音量，畫面外離邊緣越遠越小聲（走進來的過程越來越大聲） */
+export const nearOf = (x) => Math.max(0.3, 1 - Math.max(0, -x, x - W) / 1100);
 /** 角色在舞台上能站的範圍（大型恐龍整隻要在畫面內） */
 const stageLo = (ch) => Math.max(MIN_X, bodyHalf(ch) + 30), stageHi = (ch) => Math.min(MAX_X, W - bodyHalf(ch) - 30);
 /** 角色的畫面外位置：一般大小的照 stageX；比一般大的（恐龍、大怪獸）依身寬再往外推，頭、尾巴才不會伸進畫面 */
@@ -330,7 +339,17 @@ export function compile(script) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
       for (let t = t0 + step * 0.5; t < t1 - 0.05; t += step) {
         const x = lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0));
-        sfx.push({ t, kind: 'step', soft: a.do === 'sneak', pan: clamp((x - 960) / 1400, -0.6, 0.6) });
+        sfx.push({ t, kind: 'step', soft: a.do === 'sneak', pan: clamp((x - 960) / 1400, -0.6, 0.6), vol: nearOf(x) });
+      }
+    }
+    // 大型恐龍的腳步：低沉的咚、咚（比人慢），從畫面外走近時越來越大聲；暴龍、雷龍在畫面內每一步畫面輕輕震一下
+    const heavy = move && heavyOf(ch);
+    if (heavy && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
+      const step = a.do === 'walk' || a.do === 'sneak' ? 0.75 : 0.42;
+      for (let t = t0 + step * 0.4; t < t1 - 0.05; t += step) {
+        const x = lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0)), v = nearOf(x) * (a.do === 'sneak' ? 0.5 : 1);
+        sfx.push({ t, kind: 'stomp', pan: panOf(x), vol: v });
+        if (heavy.main && x > 0 && x < W) rumbles.push({ t, dur: 0.28, k: 0.35 * v });
       }
     }
     // 家裡客廳：從畫面外走進來是開門聲，走出畫面是關門聲
@@ -358,7 +377,7 @@ export function compile(script) {
       if (a.do === 'eat') {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         propEvents[pid].push({ t: t1, type: 'gone' });
-        sfx.push({ t: t0 + 0.2, kind: 'munch' });
+        sfx.push({ t: t0 + 0.2, kind: 'munch', pan: panOf(here.x) });
       }
       if (a.do === 'roll') {
         // 滾雪球：雪球在腳前面的地上，越滾越大；滾完留在原地
@@ -397,8 +416,8 @@ export function compile(script) {
         propEvents[pid].push({ t: rel, type: 'fly' });
         const kind = propById[pid].kind;
         propEvents[pid].push({ t: tEnd, type: kind === 'snowball' ? 'gone' : 'land', x: toX + facing * 60 });
-        sfx.push({ t: rel, kind: 'whoosh' });
-        sfx.push({ t: tEnd, kind: hits.length || snowman ? 'hit' : 'thud' });
+        sfx.push({ t: rel, kind: 'whoosh', pan: panOf(from.x) });
+        sfx.push({ t: tEnd, kind: hits.length || snowman ? 'hit' : 'thud', pan: panOf(toX) });
         for (const id of hits) {
           autoFx.push({ t: tEnd, kind: 'impact', at: id, auto: true, shake: big ? 2.2 : 1 });
           segs[id].push({ t0: tEnd, t1: tEnd + (big ? 0.8 : 0.45), act: '_hit', overlay: true, from: facing, big });
@@ -414,12 +433,17 @@ export function compile(script) {
       }
     }
     // 吼叫：低沉的吼聲（在畫面外也聽得到）、畫面跟著震動約 1 秒
-    if (a.roar) { sfx.push({ t: t0, kind: 'roar', dur: Math.min(1.6, Math.max(0.9, a.dur)), big: (ch.critter === 't-rex' && !/迅猛|伶盜|速龍|raptor/i.test(ch.name)) || ch.critter === 'dragon' }); rumbles.push({ t: t0 + 0.05, dur: 1.1, k: 1.4 }); }
-    if (a.do === 'jump') sfx.push({ t: t0 + a.dur * 0.22, kind: 'boing' });
-    if (a.do === 'fall') { sfx.push({ t: t0 + a.dur * 0.25, kind: 'thud' }); autoFx.push({ t: t0 + a.dur * 0.28, kind: 'smoke', at: a.who, auto: true, shake: 0.6 }); }
+    // 在畫面外吼：聲音從那一邊傳來、小聲一點（還在遠處），畫面震動也小一點
+    if (a.roar) {
+      const v = Math.max(0.65, nearOf(here.x)); // 吼聲很大，在遠處也聽得清楚
+      sfx.push({ t: t0, kind: 'roar', dur: Math.min(1.6, Math.max(0.9, a.dur)), big: (ch.critter === 't-rex' && !/迅猛|伶盜|速龍|raptor/i.test(ch.name)) || ch.critter === 'dragon', pan: panOf(here.x), vol: v });
+      rumbles.push({ t: t0 + 0.05, dur: 1.1, k: 1.4 * Math.max(0.6, v) });
+    }
+    if (a.do === 'jump') sfx.push({ t: t0 + a.dur * 0.22, kind: 'boing', pan: panOf(here.x) });
+    if (a.do === 'fall') { sfx.push({ t: t0 + a.dur * 0.25, kind: 'thud', fall: true, pan: panOf(here.x) }); autoFx.push({ t: t0 + a.dur * 0.28, kind: 'smoke', at: a.who, auto: true, shake: 0.6 }); }
     if (a.do === 'talk') sfx.push({ t: t0, kind: 'blip', dur: a.dur });
     if (a.do === 'cheer' || a.do === 'dance') sfx.push({ t: t0, kind: 'chime' });
-    if (a.do === 'surprised') { sfx.push({ t: t0, kind: 'pop' }); autoFx.push({ t: t0, kind: 'exclaim', at: a.who, auto: true }); }
+    if (a.do === 'surprised') { sfx.push({ t: t0, kind: 'pop', pan: panOf(here.x) }); autoFx.push({ t: t0, kind: 'exclaim', at: a.who, auto: true }); }
     if (a.do === 'sleep') autoFx.push({ t: t0 + 0.5, kind: 'zzz', at: a.who, auto: true, dur: a.dur - 0.5 });
     if (a.do === 'think') autoFx.push({ t: t0 + 0.2, kind: 'question', at: a.who, auto: true });
     if (a.do === 'hug') autoFx.push({ t: t0 + 0.3, kind: 'hearts', at: a.who, auto: true });
@@ -488,7 +512,7 @@ export function compile(script) {
   }
   for (const e of script.effects) if (e.kind === 'impact') sfx.push({ t: e.t, kind: 'hit' });
   // 特效的音效：問號、閃亮、愛心、彩帶；劇本自己寫的驚嘆號也「啵」一聲（驚訝動作自動加的已經有了）
-  const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti' };
+  const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti', lightning: 'thunder', fireworks: 'firework' };
   for (const e of effects) {
     if (FX_SOUND[e.kind]) sfx.push({ t: e.t, kind: FX_SOUND[e.kind] });
     else if (e.kind === 'exclaim' && !e.auto) sfx.push({ t: e.t, kind: 'pop' });

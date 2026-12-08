@@ -79,6 +79,10 @@ node tools/stills.mjs 0 cozy,pixel,sketch 1,3,6 stills.jpg   # 拍範例的單�
 
 音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」、「Interface Sounds」與「RPG Audio」，CC0，轉成單聲道 MP3 共約 260 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。RPG Audio 的部分：拿書、給書是翻書聲；人坐下有衣服摩擦聲（家裡客廳是椅子吱嘎聲），躺下睡覺、擁抱、舉起東西也有衣服摩擦聲；家裡客廳從畫面外走進來是開門聲、走出畫面是關門聲。
 
+錄音音效（第二批）：`vendor/opengameart/sfx/`（OpenGameArt 使用者 rubberduck 的六個 CC0 音效包，約 320 KB，`vendor/opengameart/sfx/License.txt`）。吼聲分兩種（暴龍、龍是放慢降調的低沉吼聲，底下再墊一層低頻；迅猛龍、老虎是尖一點的嘶吼），大型恐龍（暴龍、三角龍、劍龍、副櫛龍、雷龍，不含迅猛龍）走路有咚咚的重腳步聲，暴龍、雷龍在畫面內每一步畫面輕輕震一下；丟東西的「咻」、跳的彈簧聲、吃東西的咀嚼聲換成錄音；海邊、海底跌倒是水花聲；閃電特效有雷聲、煙火特效有煙火聲。
+
+聲音的位置：腳步、吼聲、跳、吃、驚訝、丟東西與打中的聲音，左右聲道跟著角色在畫面上的位置（`compile.js` 的 `panOf`）；在畫面外的聲音從那一邊傳來、離邊緣越遠越小聲（`nearOf`），所以從畫面外吼叫、走進來時，聲音是由遠而近越來越大。
+
 片頭片尾：`vendor/kenney/jingles/`（Kenney「Music Jingles」挑 33 段，CC0，單聲道 64 kbps MP3 共約 320 KB，`vendor/kenney/jingles/License.txt`）。開場播一段上行的短旋律，結尾在淡出前播一段收尾旋律，播的時候背景音樂壓低。樂器依情緒挑：開心用鋼鼓、調皮與難過用撥弦、平靜用薩克斯風、史詩與緊張用管弦樂重擊；像素風一律用 8-bit。難過的片子收尾用下行旋律。分類依每段的音高走向（前段與後段的主要音高）。同一份劇本固定同一組（`sfx.js` 的 `pickJingles`），4 秒以下的片子不加。
 
 背景音樂：`vendor/opengameart/bgm/`（OpenGameArt.org 的 24 首循環曲，全部選用 CC0；每首取開頭最多 48 秒、響度統一到 -18 LUFS，64 kbps 立體聲 MP3 共約 8.4 MB，曲名、作者與原始頁面見 `vendor/opengameart/bgm/License.txt`）。六種情緒各 3 到 5 首（`sfx.js` 的 `BGM`），依劇本的標題與角色雜湊挑一首：不同劇本隨機分到不同曲子，同一份劇本預覽和匯出固定同一首。片長比曲子長時整首循環，最後 1.2 秒淡出；片頭片尾、配音時一樣壓低。劇本寫 `"music": "none"` 不放背景音樂；錄音載入失敗（或 Node 測試）時改用 `music.js` 原本合成的旋律。

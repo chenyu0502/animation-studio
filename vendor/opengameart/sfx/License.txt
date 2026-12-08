@@ -1,0 +1,21 @@
+錄音音效：全部來自 OpenGameArt.org 使用者 rubberduck 的音效包，授權都是 CC0 1.0（公眾領域，可商用、不需標示）。
+https://creativecommons.org/publicdomain/zero/1.0/
+
+轉成單聲道 96 kbps MP3，裁掉頭尾靜音，有聲部分的響度統一到約 -16 dBFS RMS（峰值不超過 -1 dBFS）。
+「調速」是用改取樣率的方式放慢，音高跟著變低（大隻的吼聲、腳步聲更沉）。
+
+roar-big-0..2    80 CC0 creature SFX：monster_04（調速 0.82）、monster_07（0.78）、roar_02（0.7）
+roar-small-0..2  80 CC0 creature SFX：monster_03、monster_06（1.05）、troll_02（1.1）
+munch-0..2       80 CC0 creature SFX：eat_01、eat_02、eat_04
+                 https://opengameart.org/content/80-cc0-creature-sfx
+stomp-0..2       25 CC0 bang / firework SFX：bang_03（調速 0.7、低通 400 Hz）、bang_01（0.6、低通 300 Hz）
+                 100 CC0 SFX：explosion（0.55、低通 350 Hz）
+firework-0..2    25 CC0 bang / firework SFX：fw_02、fw_03、fw_05
+                 https://opengameart.org/content/25-cc0-bang-firework-sfx
+whoosh-0..2      100 CC0 SFX #2：air_03、air_02（1.2）；100 CC0 SFX：noise_01
+thunder-0        100 CC0 SFX #2：thunder_01
+                 https://opengameart.org/content/100-cc0-sfx-2
+boing-0..2       100 CC0 SFX：spring_01、spring_05、spring_07
+                 https://opengameart.org/content/100-cc0-sfx
+splash-0..1      40 CC0 water / splash / slime SFX：splash_02、splash_04
+                 https://opengameart.org/content/40-cc0-water-splash-slime-sfx

@@ -165,7 +165,12 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
   // ---- 音效 ----
   // 有錄音的用錄音（Kenney），音量依種類調整；腳步聲很輕，只是讓走路有質感
   const LEVEL = { step: 0.3, hit: 0.75, thud: 0.7, pop: 0.45, pickup: 0.5, chime: 0.4, question: 0.4, sparkle: 0.35, hearts: 0.4, confetti: 0.45,
-    book: 0.5, cloth: 0.35, creak: 0.4, 'door-open': 0.55, 'door-close': 0.55 };
+    book: 0.5, cloth: 0.35, creak: 0.4, 'door-open': 0.55, 'door-close': 0.55,
+    // OpenGameArt 錄音
+    'roar-big': 0.95, 'roar-small': 0.75, stomp: 0.8, whoosh: 0.45, boing: 0.4, munch: 0.5, splash: 0.6, thunder: 0.8, firework: 0.75 };
+  // 同一種事件依情況選不同的錄音：暴龍、龍的吼聲低沉，迅猛龍、老虎尖一點；海邊、海底跌倒是水花聲
+  const clipName = (e) => e.kind === 'step' ? 'step-' + surface : e.kind === 'roar' ? (e.big ? 'roar-big' : 'roar-small')
+    : e.kind === 'thud' && e.fall && ['beach', 'sea'].includes(s.scene) ? 'splash' : e.kind;
   const surface = STEP_SURFACE[s.scene] ?? 'grass';
   const play = (clip, t, vol, pan = 0) => {
     if (t >= dur) return;
@@ -177,8 +182,14 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
   for (const e of model.sfx) {
     const t = e.t, bus = sfxBus;
     if (e.kind === 'blip' && voiced(t)) continue;
-    const clip = sfxClip(e.kind === 'step' ? 'step-' + surface : e.kind, t);
-    if (clip) { play(clip, t, (LEVEL[e.kind] ?? 0.5) * (e.soft ? 0.5 : 1), e.pan ?? 0); continue; }
+    // 音量：種類的基準 × 輕聲（躡手躡腳）× 距離（e.vol：在畫面外的越遠越小聲，越走越近就越大聲）；左右聲道跟著角色在畫面的位置（e.pan）
+    const name = clipName(e), clip = sfxClip(name, t);
+    if (clip) {
+      play(clip, t, (LEVEL[name] ?? LEVEL[e.kind] ?? 0.5) * (e.soft ? 0.5 : 1) * (e.vol ?? 1), e.pan ?? 0);
+      // 大隻的吼聲：錄音底下再墊一層很低的聲音，聽起來更巨大
+      if (name === 'roar-big') tone(t, 55, Math.min(dur - t, (e.dur ?? 1.3) * 0.9), { type: 'sine', vol: 0.18 * (e.vol ?? 1), slideTo: 38, a: 0.06, rel: 0.25, bus, pan: e.pan ?? 0 });
+      continue;
+    }
     switch (e.kind) {
       case 'pickup': case 'question': case 'sparkle': case 'hearts': case 'confetti': tone(t, 500, 0.08, { type: 'sine', vol: 0.25, slideTo: 1100, rel: 0.04, bus }); break;
       case 'whoosh': hiss(t, 0.3, { vol: 0.35, type: 'bandpass', f: 600, f2: 3000, q: 2, bus }); break;
@@ -203,6 +214,9 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
         tone(t, e.big ? 55 : 90, d, { type: 'sine', vol: 0.2, slideTo: e.big ? 38 : 60, a: 0.08, rel: 0.2, bus });
         break;
       }
+      case 'stomp': tone(t, 70, 0.3, { type: 'sine', vol: 0.55 * (e.vol ?? 1), slideTo: 30, rel: 0.1, bus, pan: e.pan ?? 0 }); hiss(t, 0.12, { vol: 0.15 * (e.vol ?? 1), type: 'lowpass', f: 400, bus }); break;
+      case 'thunder': hiss(t, 2.5, { vol: 0.45, type: 'lowpass', f: 800, f2: 120, bus }); tone(t, 50, 2, { type: 'sine', vol: 0.25, slideTo: 32, a: 0.05, rel: 0.6, bus }); break;
+      case 'firework': tone(t, 300, 0.5, { type: 'sine', vol: 0.12, slideTo: 1400, rel: 0.05, bus }); hiss(t + 0.5, 0.4, { vol: 0.4, type: 'lowpass', f: 3000, f2: 600, bus }); break;
       case 'thud': tone(t, 110, 0.2, { type: 'sine', vol: 0.6, slideTo: 40, rel: 0.05, bus }); hiss(t, 0.1, { vol: 0.2, type: 'lowpass', f: 900, bus }); break;
       case 'shutter': // 相機快門：兩下很短的喀嚓
         hiss(t, 0.035, { vol: 0.5, type: 'highpass', f: 2500, bus }); tone(t, 1900, 0.02, { type: 'square', vol: 0.08, rel: 0.01, bus });

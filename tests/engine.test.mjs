@@ -1069,3 +1069,22 @@ test('猛獸登場：先自動吼一聲（畫面外只聽得到）、慢慢追�
   assert.ok(m.rumbles.length >= 1, '畫面震動');
   assert.deepEqual(normalizeScript(script).script.actions, script.actions, '重新正規化結果一樣');
 });
+
+test('錄音音效第二批：檔案都在；恐龍腳步由遠而近、聲道跟著位置；閃電有雷聲', async () => {
+  const { existsSync } = await import('node:fs');
+  const { OGA_FILES } = await import('../js/engine/sfx.js');
+  const { panOf, nearOf } = await import('../js/engine/compile.js');
+  for (const [n, k] of Object.entries(OGA_FILES)) for (let i = 0; i < k; i++) assert.ok(existsSync(new URL(`../vendor/opengameart/sfx/${n}-${i}.mp3`, import.meta.url)), `${n}-${i}`);
+  assert.ok(panOf(-300) < -0.8 && panOf(2300) > 0.8 && Math.abs(panOf(960)) < 0.01);
+  assert.equal(nearOf(500), 1); assert.ok(nearOf(-500) < nearOf(-100) && nearOf(-5000) >= 0.3);
+  const { script } = normalizeScript({ title: 'x', scene: 'forest', duration: 12,
+    characters: [{ id: 'a', name: '哥哥', x: 40 }, { id: 'trex', name: '暴龍', kind: 'animal', species: '暴龍', x: -10 }, { id: 'rap', name: '迅猛龍', kind: 'animal', species: '迅猛龍', x: 90 }],
+    actions: [{ t: 2, who: 'trex', do: 'walk', to: 30, dur: 4 }, { t: 2, who: 'rap', do: 'walk', to: 70, dur: 2 }], effects: [{ t: 8, kind: 'lightning' }, { t: 9, kind: 'fireworks' }] });
+  const m = compile(script);
+  const st = m.sfx.filter((e) => e.kind === 'stomp');
+  assert.ok(st.length >= 4, '暴龍有重腳步');
+  assert.ok(st[0].vol < st.at(-1).vol && st[0].pan < -0.5, '從左邊畫面外走進來，越來越大聲');
+  assert.ok(m.rumbles.some((r) => r.t > 2 && r.t < 6 && r.k < 1), '暴龍在畫面內走路畫面微震');
+  assert.ok(st.every((e) => e.pan < 0), '迅猛龍（在右邊）沒有重腳步');
+  assert.ok(m.sfx.some((e) => e.kind === 'thunder') && m.sfx.some((e) => e.kind === 'firework'));
+});
