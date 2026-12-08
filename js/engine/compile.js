@@ -27,6 +27,8 @@ export function halfWidth(ch) {
   if (ch.critter) return Math.max(40, CRITTERS[ch.critter].h * 0.55) * ANIMAL_SCALE * s;
   return (ch.kind === 'cat' ? 98 : 105) * ANIMAL_SCALE * s;
 }
+/** 角色的畫面外位置：一般大小的照 stageX；比一般大的（恐龍、大怪獸）依身寬再往外推，頭、尾巴才不會伸進畫面 */
+const offX = (ch, x) => { const w = stageX(x); return !isOff(w) ? w : w + Math.sign(w - 960) * Math.max(0, halfWidth(ch) * 2.2 - 160); };
 /** 撿東西時，手（人）或嘴（貓狗，頭在身體最前面）離身體中心多遠 */
 export const reach = (ch) => (ch.kind === 'person' ? 40 : halfWidth(ch) * 0.95);
 
@@ -90,7 +92,7 @@ export function compile(script) {
   // 一開始在畫面外的角色不參與拉開（它們等一下才會走進來）
   const onIdx = chars.map((c, i) => i).filter((i) => !isOff(stageX(chars[i].x)));
   const spread = spreadStart(onIdx.map((i) => chars[i]), onIdx.map((i) => stageX(chars[i].x)));
-  const startX = chars.map((c) => stageX(c.x));
+  const startX = chars.map((c) => offX(c, c.x));
   onIdx.forEach((i, n) => { startX[i] = spread[n]; });
   const start = Object.fromEntries(chars.map((c, i) => [c.id, { x: startX[i], facing: c.facing }]));
   const sfx = [];
@@ -207,7 +209,7 @@ export function compile(script) {
       const pick = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'pickup' && b.prop && propById[b.prop]);
       let partner = null, propX = null;
       if (typeof a.to === 'number') {
-        dest = stageX(a.to);
+        dest = offX(ch, a.to);
         const cand = next?.target ?? comer?.who;
         if (cand && Math.abs(dest - placeAt(cand, t1).x) < minGap(ch, byId[cand]) * 2.5) partner = cand;
         if (pick) {
