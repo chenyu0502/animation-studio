@@ -1183,6 +1183,10 @@ function propObject(kind) {
   const inner = new THREE.Group(); inner.add(src);
   inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
   const o = new THREE.Group(); o.add(inner);
+  if (P.lid) { // 寶箱：記下箱蓋（畫的時候依 p.open 掀開），箱子裡一盞金色的燈
+    o.userData.lid = src.getObjectByName(P.lid);
+    const l = new THREE.PointLight('#ffd060', 0, 2.5, 1.5); l.position.set(0, size.y * 0.9, 0.1); inner.add(l); o.userData.glow = l;
+  }
   // 看實際的外框（轉過、傾斜後），算圖時才知道要留多大
   o.updateMatrixWorld(true);
   const b2 = new THREE.Box3().setFromObject(o);
@@ -1214,6 +1218,7 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   if (H < 2) return true;
   // 方向：車這類有車頭的照行進方向（模型車頭預設朝右，nose：-1 朝左）；拿在手上的跟著角色面向
   const f = mode === 'ground' ? (p.facing ? p.facing * (P.nose ?? 1) : 1) : facing;
+  if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
   const g = propGL.holder;
   g.clear(); g.add(o);
   g.rotation.set(0, f < 0 ? Math.PI : 0, mode === 'fly' ? -spin : 0);

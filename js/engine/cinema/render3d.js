@@ -354,8 +354,13 @@ function prop3d(key, p, mult) {
       src.traverse((m) => { for (const t of [m.material].flat()) if (t?.name === P.glow && t.emissive) { t.emissive.copy(t.color); t.emissiveIntensity = 1.6; } });
       const l = new THREE.PointLight('#ffa040', 8, 7, 1.5); l.position.set(0, 0.6, 0.3); g.add(l);
     }
+    if (P.lid) { // 寶箱：記下箱蓋，箱子裡放一盞金色的燈（打開時才亮）
+      g.userData.lid = src.getObjectByName(P.lid);
+      const l = new THREE.PointLight('#ffd060', 0, 2.5, 1.5); l.position.set(0, size.y * 0.9, 0.1); inner.add(l); g.userData.glow = l;
+    }
     return g;
   });
+  if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
   o.scale.setScalar(P.hM ?? (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));
   o.rotation.set(0, 0, 0);
   return o;
