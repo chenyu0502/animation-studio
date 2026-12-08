@@ -167,25 +167,46 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
   const LEVEL = { step: 0.3, hit: 0.75, thud: 0.7, pop: 0.45, pickup: 0.5, chime: 0.4, question: 0.4, sparkle: 0.35, hearts: 0.4, confetti: 0.45,
     book: 0.5, cloth: 0.35, creak: 0.4, 'door-open': 0.55, 'door-close': 0.55,
     // OpenGameArt 錄音
-    'roar-big': 0.95, 'roar-small': 0.75, stomp: 0.8, whoosh: 0.45, boing: 0.4, munch: 0.5, splash: 0.6, thunder: 0.8, firework: 0.75 };
+    'roar-big': 0.95, 'roar-small': 0.75, stomp: 0.8, whoosh: 0.45, boing: 0.4, munch: 0.5, splash: 0.6, thunder: 0.8, firework: 0.75,
+    // Freesound 錄音：動物叫聲、交通工具、人的反應聲（不說話的聲音，比台詞小聲）
+    call: 0.55, engine: 0.55, siren: 0.45, horn: 0.4, 'bus-brake': 0.45, bell: 0.45,
+    laugh: 0.4, gasp: 0.4, scream: 0.35, cheer: 0.4, cry: 0.35, sigh: 0.35, hmm: 0.35, yawn: 0.35, snore: 0.3, clap: 0.4 };
+  /** 叫聲各自的音量（大型動物大聲、小動物小聲） */
+  const CALL_LEVEL = { 'voice-cow': 1.1, 'voice-elephant': 1.15, 'voice-growl': 1.15, 'voice-rooster': 1.05, 'voice-mouse': 0.75, 'voice-bee': 0.7, 'voice-snake': 0.7, 'voice-bird': 0.8 };
   // 同一種事件依情況選不同的錄音：暴龍、龍的吼聲低沉，迅猛龍、老虎尖一點；海邊、海底跌倒是水花聲
-  const clipName = (e) => e.kind === 'step' ? 'step-' + surface : e.kind === 'roar' ? (e.big ? 'roar-big' : 'roar-small')
+  // 動物的叫聲（call）依角色種類挑 voice-*（compile.js 的 voiceOf）
+  const clipName = (e) => e.kind === 'step' ? 'step-' + surface : e.kind === 'roar' ? (e.big ? 'roar-big' : 'roar-small') : e.kind === 'call' ? e.voice
     : e.kind === 'thud' && e.fall && ['beach', 'sea'].includes(s.scene) ? 'splash' : e.kind;
   const surface = STEP_SURFACE[s.scene] ?? 'grass';
-  const play = (clip, t, vol, pan = 0) => {
+  const play = (clip, t, vol, pan = 0, rate = 1) => {
     if (t >= dur) return;
     const b = ac.createBuffer(1, clip.data.length, clip.rate); b.copyToChannel(clip.data, 0);
     const src = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner();
-    src.buffer = b; g.gain.value = vol; p.pan.value = pan;
+    src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; p.pan.value = pan;
     src.connect(g); g.connect(p); p.connect(sfxBus); src.start(t);
+  };
+  /** 引擎聲、鳴笛的錄音：聲道從 pan 移到 pan2（車子開過畫面），進場時漸弱停下、離場時漸強再遠去；比錄音長就循環 */
+  const drive = (clip, e, t, vol) => {
+    const d = Math.min(e.dur ?? 2, dur - t);
+    if (d <= 0.05) return;
+    const b = ac.createBuffer(1, clip.data.length, clip.rate); b.copyToChannel(clip.data, 0);
+    const src = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner();
+    src.buffer = b; src.loop = b.duration < d + 0.3; src.playbackRate.value = e.big && e.kind === 'engine' ? 0.8 : 1; // 公車、卡車的引擎低沉一點
+    p.pan.setValueAtTime(e.pan ?? 0, t); p.pan.linearRampToValueAtTime(e.pan2 ?? 0, t + d);
+    g.gain.setValueAtTime(0.0001, t);
+    if (e.leaving) { g.gain.linearRampToValueAtTime(vol, t + d * 0.35); g.gain.linearRampToValueAtTime(0.0001, t + d); }
+    else { g.gain.linearRampToValueAtTime(vol, t + d * 0.25); g.gain.setValueAtTime(vol, t + d * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + d + 0.15); }
+    src.connect(g); g.connect(p); p.connect(sfxBus); src.start(t); src.stop(Math.min(dur + 0.05, t + d + 0.2));
   };
   for (const e of model.sfx) {
     const t = e.t, bus = sfxBus;
-    if (e.kind === 'blip' && voiced(t)) continue;
+    if ((e.kind === 'blip' || e.talk) && voiced(t)) continue; // 有配音的台詞：不加嗶嗶聲、也不加動物叫聲
     // 音量：種類的基準 × 輕聲（躡手躡腳）× 距離（e.vol：在畫面外的越遠越小聲，越走越近就越大聲）；左右聲道跟著角色在畫面的位置（e.pan）
-    const name = clipName(e), clip = sfxClip(name, t);
+    const name = clipName(e), clip = name && sfxClip(name, t, e.who);
     if (clip) {
-      play(clip, t, (LEVEL[name] ?? LEVEL[e.kind] ?? 0.5) * (e.soft ? 0.5 : 1) * (e.vol ?? 1), e.pan ?? 0);
+      const vol = (LEVEL[name] ?? LEVEL[e.kind] ?? 0.5) * (CALL_LEVEL[name] ?? 1) * (e.soft ? 0.5 : 1) * (e.vol ?? 1);
+      if (e.kind === 'engine' || e.kind === 'siren') { drive(clip, e, t, vol); continue; }
+      play(clip, t, vol, e.pan ?? 0, e.big && (e.kind === 'horn' || e.kind === 'bus-brake') ? 0.82 : 1); // 公車的喇叭低一點
       // 大隻的吼聲：錄音底下再墊一層很低的聲音，聽起來更巨大
       if (name === 'roar-big') tone(t, 55, Math.min(dur - t, (e.dur ?? 1.3) * 0.9), { type: 'sine', vol: 0.18 * (e.vol ?? 1), slideTo: 38, a: 0.06, rel: 0.25, bus, pan: e.pan ?? 0 });
       continue;

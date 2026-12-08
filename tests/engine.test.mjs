@@ -1088,3 +1088,31 @@ test('錄音音效第二批：檔案都在；恐龍腳步由遠而近、聲道�
   assert.ok(st.every((e) => e.pan < 0), '迅猛龍（在右邊）沒有重腳步');
   assert.ok(m.sfx.some((e) => e.kind === 'thunder') && m.sfx.some((e) => e.kind === 'firework'));
 });
+
+test('錄音音效第三批（Freesound）：檔案都在；動物說話用叫聲、人有反應聲、公車煞車、拍手', async () => {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const { FS_FILES } = await import('../js/engine/sfx.js');
+  const { voiceOf } = await import('../js/engine/compile.js');
+  const lic = readFileSync(new URL('../vendor/freesound/sfx/License.txt', import.meta.url), 'utf8');
+  for (const [n, k] of Object.entries(FS_FILES)) for (let i = 0; i < k; i++) {
+    assert.ok(existsSync(new URL(`../vendor/freesound/sfx/${n}-${i}.mp3`, import.meta.url)), `${n}-${i}`);
+    assert.match(lic, new RegExp(`^${n}-${i}\\.mp3 .*https://freesound\\.org/`, 'm'), `License.txt 記下 ${n}-${i}`);
+  }
+  // 每個 voice-* 都有錄音
+  const { script } = normalizeScript({ title: 'x', scene: 'city', duration: 14,
+    characters: [{ id: 'k', name: '小明', x: 30 }, { id: 'cat', name: '咪咪', kind: 'cat', x: 50 }, { id: 'cow', name: '牛', kind: 'animal', species: '乳牛', x: 70 }, { id: 'p', name: '企鵝', kind: 'animal', species: '企鵝', x: 85 }],
+    props: [{ id: 'b', kind: 'bus', x: 60, arrive: 3 }],
+    actions: [{ t: 0.5, who: 'cat', do: 'talk', text: '喵', dur: 1.5 }, { t: 0.5, who: 'p', do: 'talk', text: '嘎', dur: 1.5 },
+      { t: 2, who: 'cow', do: 'surprised' }, { t: 3, who: 'k', do: 'laugh' }, { t: 4.5, who: 'k', do: 'surprised' }, { t: 5.5, who: 'k', do: 'flee', to: 90 },
+      { t: 7, who: 'k', do: 'sleep', dur: 6 }],
+    effects: [{ t: 6, kind: 'clap' }] });
+  const ids = Object.fromEntries(script.characters.map((c) => [c.id, c]));
+  assert.equal(voiceOf(ids.cat), 'voice-cat'); assert.equal(voiceOf(ids.cow), 'voice-cow'); assert.equal(voiceOf(ids.p), null); assert.equal(voiceOf(ids.k), null);
+  for (const v of Object.keys(FS_FILES).filter((n) => n.startsWith('voice-'))) assert.ok(FS_FILES[v] >= 1);
+  const m = compile(script), at = (k) => m.sfx.filter((e) => e.kind === k);
+  assert.ok(at('call').some((e) => e.voice === 'voice-cat' && e.talk), '貓說話是喵');
+  assert.equal(at('blip').length, 1, '只有沒有錄音的企鵝還是嗶嗶聲');
+  assert.ok(at('call').some((e) => e.voice === 'voice-cow' && !e.talk), '牛嚇一跳也叫');
+  for (const k of ['laugh', 'gasp', 'scream', 'yawn', 'snore', 'clap', 'bus-brake', 'engine']) assert.ok(at(k).length >= 1, k);
+  assert.ok(at('scream')[0].pan < 0, '尖叫聲從角色的位置（左邊）傳來');
+});

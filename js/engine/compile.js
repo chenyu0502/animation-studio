@@ -43,6 +43,17 @@ function heavyOf(ch) {
   const m = ch.critter && ch.kind !== 'person' ? creatureChoices(ch)[0] : null, c = m && CREATURES[m];
   return c?.len && c.h >= 190 ? c : null;
 }
+/** 動物的叫聲（Freesound 錄音，vendor/freesound/sfx）：角色種類 → voice-*；人、沒有錄音的動物（企鵝、魚、恐龍……）回傳 null */
+const VOICE_OF = {
+  bird: 'bird', parrot: 'bird', flamingo: 'bird', duck: 'duck', swan: 'duck', chicken: 'chicken', 'baby-chick': 'chicken', rooster: 'rooster',
+  cow: 'cow', buffalo: 'cow', pig: 'pig', tiger: 'growl', bear: 'growl', horse: 'horse', zebra: 'horse', goat: 'goat', frog: 'frog', owl: 'owl',
+  elephant: 'elephant', monkey: 'monkey', gorilla: 'monkey', mouse: 'mouse', chipmunk: 'mouse', honeybee: 'bee', snake: 'snake', dolphin: 'dolphin',
+};
+export function voiceOf(ch) {
+  if (!ch || ch.kind === 'person') return null;
+  const v = ch.critter ? VOICE_OF[ch.critter] : ch.species ? VOICE_OF[ch.species] : ch.kind === 'cat' || ch.kind === 'dog' ? ch.kind : null;
+  return v ? 'voice-' + v : null;
+}
 /** 音效的左右聲道：跟著角色在畫面上的位置；畫面外的從那一邊傳來 */
 export const panOf = (x) => clamp((x - W / 2) / 1400, -0.85, 0.85);
 /** 音效的遠近：畫面內正常音量，畫面外離邊緣越遠越小聲（走進來的過程越來越大聲） */
@@ -441,9 +452,29 @@ export function compile(script) {
     }
     if (a.do === 'jump') sfx.push({ t: t0 + a.dur * 0.22, kind: 'boing', pan: panOf(here.x) });
     if (a.do === 'fall') { sfx.push({ t: t0 + a.dur * 0.25, kind: 'thud', fall: true, pan: panOf(here.x) }); autoFx.push({ t: t0 + a.dur * 0.28, kind: 'smoke', at: a.who, auto: true, shake: 0.6 }); }
-    if (a.do === 'talk') sfx.push({ t: t0, kind: 'blip', dur: a.dur });
+    // 叫聲與人的反應聲（Freesound 錄音）：動物說話用自己的叫聲取代嗶嗶聲，嚇一跳、生氣也叫；人笑、驚呼、逃跑尖叫、歡呼、哭、嘆氣、嗯……
+    // who：同一時間好幾個角色一起笑、一起歡呼時，各自挑不同版本的錄音
+    const call = voiceOf(ch), pan = panOf(here.x), person = ch.kind === 'person';
+    if (a.do === 'talk') {
+      if (call) for (let t = t0; t < t1 - 0.3; t += 2.2) sfx.push({ t, kind: 'call', voice: call, talk: true, who: a.who, pan, vol: nearOf(here.x) });
+      else sfx.push({ t: t0, kind: 'blip', dur: a.dur });
+    }
+    if (call && (a.do === 'surprised' || (a.do === 'angry' && !a.roar))) sfx.push({ t: t0 + 0.05, kind: 'call', voice: call, who: a.who, pan, vol: nearOf(here.x) });
     if (a.do === 'cheer' || a.do === 'dance') sfx.push({ t: t0, kind: 'chime' });
-    if (a.do === 'surprised') { sfx.push({ t: t0, kind: 'pop', pan: panOf(here.x) }); autoFx.push({ t: t0, kind: 'exclaim', at: a.who, auto: true }); }
+    if (a.do === 'surprised') { sfx.push({ t: t0, kind: 'pop', pan }); autoFx.push({ t: t0, kind: 'exclaim', at: a.who, auto: true }); }
+    if (person) {
+      const REACT = { laugh: 'laugh', surprised: 'gasp', cheer: 'cheer', cry: 'cry', shrug: 'sigh', think: 'hmm' };
+      if (REACT[a.do]) sfx.push({ t: t0 + (a.do === 'surprised' ? 0.05 : 0.15), kind: REACT[a.do], who: a.who, pan, vol: nearOf(here.x) });
+      // 逃跑：一開始尖叫一聲（同一個人連續逃跑只叫第一次）
+      if (a.do === 'flee' && !script.actions.some((b) => b !== a && b.who === a.who && b.do === 'flee' && b.t < a.t && b.t + b.dur > a.t - 1.5)) {
+        sfx.push({ t: t0 + 0.1, kind: 'scream', who: a.who, pan, vol: nearOf(here.x) });
+      }
+      // 睡覺：先打哈欠，躺久一點才打呼（每 3 秒一次）
+      if (a.do === 'sleep') {
+        sfx.push({ t: t0 + 0.1, kind: 'yawn', who: a.who, pan });
+        for (let t = t0 + 2.2; t < t1 - 1; t += 3) sfx.push({ t, kind: 'snore', who: a.who, pan });
+      }
+    }
     if (a.do === 'sleep') autoFx.push({ t: t0 + 0.5, kind: 'zzz', at: a.who, auto: true, dur: a.dur - 0.5 });
     if (a.do === 'think') autoFx.push({ t: t0 + 0.2, kind: 'question', at: a.who, auto: true });
     if (a.do === 'hug') autoFx.push({ t: t0 + 0.3, kind: 'hearts', at: a.who, auto: true });
@@ -507,12 +538,14 @@ export function compile(script) {
       const t0 = Math.max(0, p.drive.arrive - DRIVE_SEC);
       sfx.push({ t: t0, kind: ['ambulance', 'policecar'].includes(p.kind) ? 'siren' : 'engine', dur: p.drive.arrive - t0, pan: -0.7 * dir, pan2: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind) });
       if (honk) sfx.push({ t: p.drive.arrive + 0.1, kind: honk, big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind) });
+      // 公車停下來：氣壓煞車「噗嘶」
+      if (['bus', 'schoolbus'].includes(p.kind)) sfx.push({ t: Math.max(0, p.drive.arrive - 0.25), kind: 'bus-brake', pan: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6) });
     }
     if (p.drive.leave !== null) sfx.push({ t: p.drive.leave, kind: ['ambulance', 'policecar'].includes(p.kind) ? 'siren' : 'engine', dur: DRIVE_SEC, pan: clamp((stageX(p.x) - 960) / 1400, -0.6, 0.6), pan2: 0.7 * dir, big: !['car', 'taxi', 'policecar', 'racecar', 'suv'].includes(p.kind), leaving: true });
   }
   for (const e of script.effects) if (e.kind === 'impact') sfx.push({ t: e.t, kind: 'hit' });
   // 特效的音效：問號、閃亮、愛心、彩帶；劇本自己寫的驚嘆號也「啵」一聲（驚訝動作自動加的已經有了）
-  const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti', lightning: 'thunder', fireworks: 'firework' };
+  const FX_SOUND = { question: 'question', sparkle: 'sparkle', hearts: 'hearts', confetti: 'confetti', lightning: 'thunder', fireworks: 'firework', clap: 'clap' };
   for (const e of effects) {
     if (FX_SOUND[e.kind]) sfx.push({ t: e.t, kind: FX_SOUND[e.kind] });
     else if (e.kind === 'exclaim' && !e.auto) sfx.push({ t: e.t, kind: 'pop' });

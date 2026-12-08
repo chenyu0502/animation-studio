@@ -11,19 +11,22 @@ export const FILES = {
 };
 // OpenGameArt rubberduck 的 CC0 錄音（vendor/opengameart/sfx/License.txt）：吼聲、恐龍腳步、咻、彈簧、咀嚼、水花、雷聲、煙火
 export const OGA_FILES = { 'roar-big': 3, 'roar-small': 3, stomp: 3, whoosh: 3, boing: 3, munch: 3, splash: 2, thunder: 1, firework: 3 };
+// Freesound 的 CC0 錄音（vendor/freesound/sfx/License.txt；tools/freesound.mjs 下載、freesound-picks.json 是挑選的編號）：
+// 動物叫聲 voice-*、交通工具（引擎、喇叭、鳴笛、公車煞車、電車鈴）、人的反應聲（笑、驚呼、尖叫、歡呼、哭、嘆氣、嗯、哈欠、打呼、拍手）
+export const FS_FILES = { 'voice-cat': 2, 'voice-dog': 2, 'voice-bird': 2, 'voice-duck': 2, 'voice-chicken': 2, 'voice-rooster': 2, 'voice-cow': 2, 'voice-pig': 2, 'voice-growl': 2, 'voice-horse': 2, 'voice-goat': 2, 'voice-frog': 2, 'voice-owl': 1, 'voice-elephant': 2, 'voice-monkey': 2, 'voice-mouse': 2, 'voice-bee': 2, 'voice-snake': 2, 'voice-dolphin': 2, engine: 2, horn: 2, siren: 2, 'bus-brake': 2, bell: 2, laugh: 2, gasp: 2, scream: 2, cheer: 2, cry: 2, sigh: 2, hmm: 2, yawn: 2, snore: 2, clap: 1 };
 /** 各場景的地面 → 腳步聲 */
 export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
 
 const clips = {};
 let started = null;
 
-/** 下載並解碼全部音效（約 600 KB）；不能解碼的環境回傳 false */
+/** 下載並解碼全部音效（約 2 MB）；不能解碼的環境回傳 false */
 export function loadSfx() {
   if (started) return started;
   if (typeof fetch === 'undefined' || typeof OfflineAudioContext === 'undefined') return (started = Promise.resolve(false));
   const ac = new OfflineAudioContext(1, 1, 44100);
   const jobs = [];
-  for (const [dir, files] of [['kenney/sfx', FILES], ['opengameart/sfx', OGA_FILES]]) for (const [name, n] of Object.entries(files)) {
+  for (const [dir, files] of [['kenney/sfx', FILES], ['opengameart/sfx', OGA_FILES], ['freesound/sfx', FS_FILES]]) for (const [name, n] of Object.entries(files)) {
     for (let i = 0; i < n; i++) {
       jobs.push(fetch(new URL(`../../vendor/${dir}/${name}-${i}.mp3`, import.meta.url))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
@@ -35,11 +38,12 @@ export function loadSfx() {
   return (started = Promise.all(jobs).then((r) => r.every(Boolean)));
 }
 
-/** 某種音效在時間 t 用哪一個版本；沒有錄音時回傳 null */
-export function sfxClip(name, t) {
+/** 某種音效在時間 t 用哪一個版本（salt：角色，同時發聲的不同角色挑不同版本）；沒有錄音時回傳 null */
+export function sfxClip(name, t, salt = '') {
   const list = (clips[name] ?? []).filter(Boolean);
   if (!list.length) return null;
-  return list[hash(name, String(Math.round(t * 100))) % list.length];
+  const k = String(Math.round(t * 100));
+  return list[(salt ? hash(name, k, salt) : hash(name, k)) % list.length];
 }
 
 // ---------------------------------------------------------------- 片頭片尾音樂

@@ -1,0 +1,73 @@
+錄音音效（第三批）：全部來自 Freesound.org，授權都是 CC0 1.0（公眾領域，可商用、不需標示）。
+https://creativecommons.org/publicdomain/zero/1.0/
+用 Freesound 官方 API 搜尋（filter license:"Creative Commons 0"，依下載次數排序），下載前再用 /apiv2/sounds/<id>/ 確認授權，
+下載的是 preview-hq-mp3（tools/freesound.mjs；轉檔 tools/freesound-convert.py）。
+轉成單聲道 96 kbps MP3，裁掉頭尾靜音，太長的截短並淡出，有聲部分的響度統一到約 -16 dBFS RMS（峰值不超過 -1 dBFS）。
+
+檔名                  Freesound 編號「名稱」 by 作者  網址
+voice-cat-0.mp3       #412017「cat meow short」 by skymary  https://freesound.org/people/skymary/sounds/412017/
+voice-cat-1.mp3       #110011「cat meow」 by tuberatanka  https://freesound.org/people/tuberatanka/sounds/110011/
+voice-dog-0.mp3       #277058「Single Dog Bark」 by kwahmah_02  https://freesound.org/people/kwahmah_02/sounds/277058/
+voice-dog-1.mp3       #386766「Dog_Barking.wav」 by ken788  https://freesound.org/people/ken788/sounds/386766/
+voice-bird-0.mp3      #233255「Single Bird Chirp」 by alegemaate  https://freesound.org/people/alegemaate/sounds/233255/
+voice-bird-1.mp3      #233254「Single Bird Chirp 2」 by alegemaate  https://freesound.org/people/alegemaate/sounds/233254/
+voice-duck-0.mp3      #418509「single quack from a duck」 by Mikes-MultiMedia  https://freesound.org/people/Mikes-MultiMedia/sounds/418509/
+voice-duck-1.mp3      #791152「quack」 by Mari0411  https://freesound.org/people/Mari0411/sounds/791152/
+voice-chicken-0.mp3   #316920「Chicken Single Alarm Call」 by Rudmer_Rotteveel  https://freesound.org/people/Rudmer_Rotteveel/sounds/316920/
+voice-chicken-1.mp3   #607245「Chicken」 by D4XX  https://freesound.org/people/D4XX/sounds/607245/
+voice-rooster-0.mp3   #435508「Rooster Crow 1」 by BenjaminNelan  https://freesound.org/people/BenjaminNelan/sounds/435508/
+voice-rooster-1.mp3   #435507「Rooster Crow 2」 by BenjaminNelan  https://freesound.org/people/BenjaminNelan/sounds/435507/
+voice-cow-0.mp3       #700378「Moo 1 - Moo Moo the Cow」 by manofham  https://freesound.org/people/manofham/sounds/700378/
+voice-cow-1.mp3       #700380「Moo 3 - Moo Moo the Cow」 by manofham  https://freesound.org/people/manofham/sounds/700380/
+voice-pig-0.mp3       #442906「Pig Oink」 by qubodup  https://freesound.org/people/qubodup/sounds/442906/
+voice-pig-1.mp3       #442904「Pig Squeak」 by qubodup  https://freesound.org/people/qubodup/sounds/442904/
+voice-growl-0.mp3     #571288「tiger_roar.wav」 by Vaporpup  https://freesound.org/people/Vaporpup/sounds/571288/
+voice-growl-1.mp3     #342204「Beast Snarling」 by Christopherderp  https://freesound.org/people/Christopherderp/sounds/342204/
+voice-horse-0.mp3     #269571「horse neigh shortened.wav」 by shadoWisp  https://freesound.org/people/shadoWisp/sounds/269571/
+voice-horse-1.mp3     #826753「Renill de cavall / Horse Neigh」 by Salsero_classic  https://freesound.org/people/Salsero_classic/sounds/826753/
+voice-goat-0.mp3      #691476「goat2.mp3」 by saha213131  https://freesound.org/people/saha213131/sounds/691476/
+voice-goat-1.mp3      #677220「Nigerian Dwarf Buck Goat」 by satoristudios3  https://freesound.org/people/satoristudios3/sounds/677220/
+voice-frog-0.mp3      #536759「Frog.ogg」 by egomassive  https://freesound.org/people/egomassive/sounds/536759/
+voice-frog-1.mp3      #361117「frog_quak.mp3」 by katzlbt  https://freesound.org/people/katzlbt/sounds/361117/
+voice-owl-0.mp3       #164651「Hoot_1.wav」 by deleted_user_2104797  https://freesound.org/people/deleted_user_2104797/sounds/164651/
+voice-elephant-0.mp3  #527845「Elephant Trumpets Growls.flac」 by D.jones  https://freesound.org/people/D.jones/sounds/527845/
+voice-elephant-1.mp3  #350421「Rhinoceros Trumpet Joyful」 by bevibeldesign  https://freesound.org/people/bevibeldesign/sounds/350421/
+voice-monkey-0.mp3    #67361「Affen schreit.mp3」 by Bidone  https://freesound.org/people/Bidone/sounds/67361/
+voice-monkey-1.mp3    #417823「Monkey Imitation 3」 by AntumDeluge  https://freesound.org/people/AntumDeluge/sounds/417823/
+voice-mouse-0.mp3     #445958「Cartoon - Bat / Mouse Squeak」 by Breviceps  https://freesound.org/people/Breviceps/sounds/445958/
+voice-mouse-1.mp3     #428114「squeakFinal.wav」 by Higgs01  https://freesound.org/people/Higgs01/sounds/428114/
+voice-bee-0.mp3       #390733「Buzzing Insect Short.mp3」 by FunWithSound  https://freesound.org/people/FunWithSound/sounds/390733/
+voice-bee-1.mp3       #481647「Bee Buzzing」 by JonCon_Library  https://freesound.org/people/JonCon_Library/sounds/481647/
+voice-snake-0.mp3     #343927「hiss2.wav」 by Reitanna  https://freesound.org/people/Reitanna/sounds/343927/
+voice-snake-1.mp3     #540162「Snake hissing.mp3」 by schreibsel  https://freesound.org/people/schreibsel/sounds/540162/
+voice-dolphin-0.mp3   #456151「Dolphin Noise-.wav」 by jfournier18  https://freesound.org/people/jfournier18/sounds/456151/
+voice-dolphin-1.mp3   #737276「Dolphin Sound effect Online」 by Mastersoundboy2005  https://freesound.org/people/Mastersoundboy2005/sounds/737276/
+engine-0.mp3          #171447「Car passing by.wav」 by hinzebeat  https://freesound.org/people/hinzebeat/sounds/171447/
+engine-1.mp3          #462862「Passing Car (Wet road)」 by Breviceps  https://freesound.org/people/Breviceps/sounds/462862/
+horn-0.mp3            #423990「Car horn beep beep two beeps honk honk」 by AmishRob  https://freesound.org/people/AmishRob/sounds/423990/
+horn-1.mp3            #434878「Car Honking」 by MicktheMicGuy  https://freesound.org/people/MicktheMicGuy/sounds/434878/
+siren-0.mp3           #469412「Ambulance siren」 by sofialomba  https://freesound.org/people/sofialomba/sounds/469412/
+siren-1.mp3           #58018「hilo.wav」 by guitarguy1985  https://freesound.org/people/guitarguy1985/sounds/58018/
+bus-brake-0.mp3       #422442「Jbrake_sim_96k.wav」 by vacuumfan7072  https://freesound.org/people/vacuumfan7072/sounds/422442/
+bus-brake-1.mp3       #801435「air brake sound effect」 by okpato123  https://freesound.org/people/okpato123/sounds/801435/
+bell-0.mp3            #497557「11-2 Tram bell」 by 16HPanskaWillheimova_Sara  https://freesound.org/people/16HPanskaWillheimova_Sara/sounds/497557/
+bell-1.mp3            #497559「11-1 Tram bell」 by 16HPanskaWillheimova_Sara  https://freesound.org/people/16HPanskaWillheimova_Sara/sounds/497559/
+laugh-0.mp3           #616088「Child's laugh 1 - medyk3D.wav」 by medyk3D  https://freesound.org/people/medyk3D/sounds/616088/
+laugh-1.mp3           #427718「01. Risita niña.wav」 by lemigoga  https://freesound.org/people/lemigoga/sounds/427718/
+gasp-0.mp3            #341908「Gasp.」 by bacruz666  https://freesound.org/people/bacruz666/sounds/341908/
+gasp-1.mp3            #360469「gasp.mp3」 by Topschool  https://freesound.org/people/Topschool/sounds/360469/
+scream-0.mp3          #459123「yell.mp3」 by 20011884  https://freesound.org/people/20011884/sounds/459123/
+scream-1.mp3          #400181「Girl Screaming_05.wav」 by tomattka  https://freesound.org/people/tomattka/sounds/400181/
+cheer-0.mp3           #563845「yay.mp3」 by Disarmenemyships  https://freesound.org/people/Disarmenemyships/sounds/563845/
+cheer-1.mp3           #859076「KidApplause」 by StuffIamStuffIamnot  https://freesound.org/people/StuffIamStuffIamnot/sounds/859076/
+cry-0.mp3             #646969「GnomeCry1.wav」 by huw2k8  https://freesound.org/people/huw2k8/sounds/646969/
+cry-1.mp3             #646971「GnomeCry5.wav」 by huw2k8  https://freesound.org/people/huw2k8/sounds/646971/
+sigh-0.mp3            #384992「woman sigh」 by threadzz  https://freesound.org/people/threadzz/sounds/384992/
+sigh-1.mp3            #275055「sigh.wav」 by Ashtalon  https://freesound.org/people/Ashtalon/sounds/275055/
+hmm-0.mp3             #170768「Hmm question.wav」 by esperar  https://freesound.org/people/esperar/sounds/170768/
+hmm-1.mp3             #170779「OneHmm-question.wav」 by esperar  https://freesound.org/people/esperar/sounds/170779/
+yawn-0.mp3            #151240「Yawn 1」 by OwlStorm  https://freesound.org/people/OwlStorm/sounds/151240/
+yawn-1.mp3            #494691「yawn.wav」 by Illud  https://freesound.org/people/Illud/sounds/494691/
+snore-0.mp3           #446581「Snoring」 by Nicolas4677  https://freesound.org/people/Nicolas4677/sounds/446581/
+snore-1.mp3           #491961「Snoring.wav」 by cmilo1269  https://freesound.org/people/cmilo1269/sounds/491961/
+clap-0.mp3            #462362「Small applause」 by Breviceps  https://freesound.org/people/Breviceps/sounds/462362/

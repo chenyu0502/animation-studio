@@ -75,11 +75,17 @@ canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 python -m http.server 8791      # 或任何靜態伺服器；直接開啟可玩範例，AI 生成需要從 Claude Flow 開啟
 node --test tests/engine.test.mjs
 node tools/stills.mjs 0 cozy,pixel,sketch 1,3,6 stills.jpg   # 拍範例的單格拼成一張圖（需要全域 Playwright 與 ffmpeg）
+node tools/sfx-demo.mjs <舊版程式的資料夾> sfx-demo.mp4       # 音效前後對照的試聽影片（舊版資料夾用 git worktree 取出）
 ```
 
 音效：`vendor/kenney/sfx/`（Kenney「Impact Sounds」、「Interface Sounds」與「RPG Audio」，CC0，轉成單聲道 MP3 共約 260 KB，`vendor/kenney/sfx/License.txt`）。`engine/sfx.js` 載入並依時間固定挑版本；`music.js` 有錄音就用錄音、沒有就用原本合成的音效。人走路、跑步有腳步聲（地面依場景：草地、雪地、木地板、柏油路、沙灘），左右聲道跟著角色位置；撞擊、跌倒、驚訝、撿東西、給東西、歡呼，以及問號、閃亮、愛心、彩帶特效都有音效。RPG Audio 的部分：拿書、給書是翻書聲；人坐下有衣服摩擦聲（家裡客廳是椅子吱嘎聲），躺下睡覺、擁抱、舉起東西也有衣服摩擦聲；家裡客廳從畫面外走進來是開門聲、走出畫面是關門聲。
 
 錄音音效（第二批）：`vendor/opengameart/sfx/`（OpenGameArt 使用者 rubberduck 的六個 CC0 音效包，約 320 KB，`vendor/opengameart/sfx/License.txt`）。吼聲分兩種（暴龍、龍是放慢降調的低沉吼聲，底下再墊一層低頻；迅猛龍、老虎是尖一點的嘶吼），大型恐龍（暴龍、三角龍、劍龍、副櫛龍、雷龍，不含迅猛龍）走路有咚咚的重腳步聲，暴龍、雷龍在畫面內每一步畫面輕輕震一下；丟東西的「咻」、跳的彈簧聲、吃東西的咀嚼聲換成錄音；海邊、海底跌倒是水花聲；閃電特效有雷聲、煙火特效有煙火聲。
+
+錄音音效（第三批）：`vendor/freesound/sfx/`（Freesound.org 的 CC0 錄音 66 段，約 1.4 MB，逐檔的編號、名稱、作者、網址見 `vendor/freesound/sfx/License.txt`）。用 Freesound 官方 API 搜尋（只要 CC0、依下載次數排序、偏好 4 秒以內），下載前再確認一次授權，下載預覽版 MP3（`tools/freesound.mjs`，金鑰存在雲端環境的 Network secrets，程式裡沒有；挑選的編號在 `tools/freesound-picks.json`），轉檔照第二批的做法（`tools/freesound-convert.py`）。
+- 動物叫聲：貓、狗、小鳥（鸚鵡、紅鶴）、鴨子（天鵝）、母雞（小雞）、公雞、乳牛（水牛）、豬、老虎與熊的低吼、馬（斑馬）、山羊、青蛙、貓頭鷹、大象、猴子（大猩猩）、老鼠（松鼠）、蜜蜂、蛇、海豚（`compile.js` 的 `voiceOf`）。動物說話時用自己的叫聲取代嗶嗶聲（說得久每 2.2 秒再叫一次），嚇一跳、生氣（沒有吼叫的）也會叫；有 AI 配音的台詞不加叫聲。沒有錄音的動物（企鵝、魚、恐龍……）照舊是嗶嗶聲。大型動物的叫聲大聲一點、小動物小聲一點（`music.js` 的 `CALL_LEVEL`）。
+- 交通工具：引擎聲、救護車與警車的鳴笛換成錄音，聲道一樣從車子來的那一邊移到停車的位置（開走時移到另一邊），進場漸弱停下、離場漸強再遠去，比錄音長就循環；公車、校車的引擎與喇叭放慢一點比較低沉，停下來時有氣壓煞車聲；喇叭、電車鈴也是錄音。
+- 人的反應聲（不說話的聲音，偏小孩）：大笑、嚇一跳的驚呼、逃跑時尖叫一聲（連續逃跑只叫第一次）、歡呼的「耶」、哭、攤手的嘆氣、思考的「嗯？」、睡覺先打哈欠再每 3 秒打呼一次；拍手特效有掌聲。聲道跟著角色位置，畫面外的比較小聲；好幾個人同時笑、同時歡呼時各自挑不同版本（`sfx.js` 的 `sfxClip` 依角色挑）。
 
 聲音的位置：腳步、吼聲、跳、吃、驚訝、丟東西與打中的聲音，左右聲道跟著角色在畫面上的位置（`compile.js` 的 `panOf`）；在畫面外的聲音從那一邊傳來、離邊緣越遠越小聲（`nearOf`），所以從畫面外吼叫、走進來時，聲音是由遠而近越來越大。
 
