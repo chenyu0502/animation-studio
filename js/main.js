@@ -209,20 +209,22 @@ function syncVoice(text) {
   const has = state.model?.voices?.length > 0;
   $('voiceBtn').textContent = has ? '重新 AI 配音' : 'AI 配音';
   $('voiceBtn').disabled = state.voicing || !voiceLines(state.base ?? { actions: [], characters: [] }).length;
-  $('voiceState').textContent = text || (has ? `已配音 ${state.model.voices.length} 句` : voiceLines(state.base).length ? '預覽時用瀏覽器語音念台詞（下載的 MP4 沒有語音）' : '這部動畫沒有台詞');
+  $('voiceState').textContent = text || (has ? `已配音 ${state.model.voices.length} 句` : voiceLines(state.base).length ? '預覽時用瀏覽器語音念台詞；按「AI 配音」才會產生語音（會用 AI 額度，下載的 MP4 才有語音）' : '這部動畫沒有台詞');
 }
 /** 同一份劇本（配音前）在這次開啟網頁期間只配一次音：重開作品、切換回來直接套用，省 AI 額度 */
 const voiceCache = new Map();
 /**
  * 整部動畫的台詞一次請 AI 配音；失敗時保留瀏覽器語音預覽。
- * 生成動畫、打開作品、套用 JSON 後自動呼叫；force（按「重新 AI 配音」）時不用快取。
+ * 只有按「AI 配音」按鈕才會真的呼叫 AI（省額度）；生成動畫、打開作品、套用 JSON 時用 cacheOnly，
+ * 這次開啟網頁期間配過同一份劇本就直接套用，沒配過就不動。force（按「重新 AI 配音」）時不用快取。
  * 進行中的配音存在 state.voicing（Promise），下載 MP4 會先等它完成。
  */
-function voiceUp({ force = false } = {}) {
+function voiceUp({ force = false, cacheOnly = false } = {}) {
   const lines = voiceLines(state.base);
   if (!lines.length) return null;
-  if (state.voicing) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
   const base = state.base, key = JSON.stringify(base);
+  if (cacheOnly && !voiceCache.has(key)) return null;
+  if (state.voicing) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
   const apply = (res) => {
     if (state.base !== base) return; // 配音期間換了別的劇本
     const secs = res.clips.map((c) => (c ? decodePcm(c.pcm).length / c.sampleRate : null));
@@ -257,7 +259,8 @@ function voiceUp({ force = false } = {}) {
   })();
   return state.voicing;
 }
-$('voiceBtn').onclick = () => voiceUp({ force: true });
+// 第一次按用快取（配過就直接套用）；已經有配音時按「重新 AI 配音」才重新請 AI 配
+$('voiceBtn').onclick = () => voiceUp({ force: state.model?.voices?.length > 0 });
 $('sound').onclick = () => {
   state.sound = !state.sound;
   $('sound').textContent = state.sound ? '🔊' : '🔇';
@@ -355,7 +358,7 @@ $('generate').onclick = async () => {
     load(castScript(res.script, members), { prompt });
     if (res.note) $('notes').prepend(Object.assign(document.createElement('li'), { textContent: res.note }));
     msg('genMsg', `完成！用的模型：${res.model ?? 'Gemini'}`, 'ok');
-    voiceUp(); // 劇本好了接著配音（不等它，畫面先播）
+    voiceUp({ cacheOnly: true }); // 不自動請 AI 配音（省額度），要配音按「AI 配音」
   } catch (e) {
     console.error(e);
     msg('genMsg', e?.message ?? '生成失敗，請再試一次。', 'error');
@@ -367,7 +370,7 @@ $('generate').onclick = async () => {
 function screenMsg(html) { const el = $('screenMsg'); el.hidden = !html; el.innerHTML = html ?? ''; }
 
 $('applyJson').onclick = () => {
-  try { load(JSON.parse($('json').value), { prompt: '（手動編輯）' }); $('jsonMsg').textContent = '已套用'; voiceUp(); }
+  try { load(JSON.parse($('json').value), { prompt: '（手動編輯）' }); $('jsonMsg').textContent = '已套用'; voiceUp({ cacheOnly: true }); }
   catch (e) { $('jsonMsg').textContent = `格式有誤：${e.message}`; }
 };
 
@@ -388,7 +391,7 @@ function renderWorks() {
   $('works').replaceChildren(...store.get(worksKey(), []).map((w, i) => {
     const li = document.createElement('li');
     const open = Object.assign(document.createElement('button'), { type: 'button', className: 'open', textContent: `${w.script.title}　${new Date(w.at).toLocaleDateString('zh-TW')}`, title: w.prompt });
-    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.script, { prompt: w.prompt, save: false }); voiceUp(); };
+    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.script, { prompt: w.prompt, save: false }); voiceUp({ cacheOnly: true }); };
     const del = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ghost small', textContent: '刪除' });
     del.onclick = () => { const l = store.get(worksKey(), []); l.splice(i, 1); store.set(worksKey(), l); renderWorks(); };
     li.append(open, del);
