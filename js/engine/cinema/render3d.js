@@ -25,6 +25,12 @@ const VENDOR = new URL('../../../vendor/', import.meta.url).href;
 const U = (200 * CHAR_SCALE) / 1.55;
 const PERSON_H = 1.55;
 const toX = (x) => (x - W / 2) / U;
+/**
+ * 角色的 x：舞台內和 toX 一樣；超出舞台（劇本寫在畫面外、晚一點才走進來或已經走掉的角色）的那一段放大 OFF_K 倍。
+ * 3D 鏡頭有透視又斜著拍，看得到的範圍比 2D 寬，原本的畫面外位置還在鏡頭裡；放大後走進來時位置仍然連續
+ */
+const OFF_K = 4;
+const charX = (x) => toX(x < 0 ? x * OFF_K : x > W ? W + (x - W) * OFF_K : x);
 /** 每個角色在深度上錯開一點，站在一起時不會穿在一起 */
 const LANE = [0, -0.28, 0.22, -0.5, 0.4, -0.14, 0.32, -0.4];
 /** 角色的前後位置：雷龍這種特別高大的動物站最後面，才不會擋住其他角色 */
@@ -444,7 +450,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const v = new THREE.Vector3();
   const heldDraws = [];
   for (const { ch, i, st, a } of states) {
-    const X = toX(st.x), Z = laneZ(ch, i);
+    const X = charX(st.x), Z = laneZ(ch, i);
     const S = sizeOf(ch) * CHAR_SCALE;
     const Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
@@ -682,7 +688,7 @@ function smoothActor(model, id, t, shot, states) {
   for (const d of [-0.35, -0.2, -0.1, 0, 0.1, 0.2, 0.35]) {
     const w = 1 - Math.abs(d) * 1.6;
     const st = charState(model, id, clamp(t + d, shot.t0, shot.t1 - 1e-3));
-    sx += toX(st.x) * w; sw += w; f += st.facing * w;
+    sx += charX(st.x) * w; sw += w; f += st.facing * w;
   }
   const X = sx / sw, Z = laneZ(ch, row.i);
   // 飛在空中、游在水中的動物：鏡頭對準牠實際的高度
