@@ -2,6 +2,7 @@
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
 import { ACTIONS, DRIVE_SEC, SEATS, SEAT_H, seatSlots, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
+import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
@@ -27,6 +28,18 @@ export function halfWidth(ch) {
   if (ch.critter) return Math.max(40, CRITTERS[ch.critter].h * 0.55) * ANIMAL_SCALE * s;
   return (ch.kind === 'cat' ? 98 : 105) * ANIMAL_SCALE * s;
 }
+/**
+ * 大型恐龍在 2D 畫面上的半個身長（和 dino2d.js 畫的一樣大）：站位要讓整隻都在畫面內，鏡頭才拍得到頭和尾巴。
+ * 其他角色回傳 0
+ */
+function bodyHalf(ch) {
+  const m = ch.critter && ch.kind !== 'person' ? creatureChoices(ch)[0] : null, c = m && CREATURES[m];
+  if (!c?.len) return 0;
+  const S = sizeK(ch) * CHAR_SCALE;
+  return (Math.min((c.h * 270) / 200, 380, lenCap(m, S)) * S * c.len) / 2;
+}
+/** 角色在舞台上能站的範圍（大型恐龍整隻要在畫面內） */
+const stageLo = (ch) => Math.max(MIN_X, bodyHalf(ch) + 30), stageHi = (ch) => Math.min(MAX_X, W - bodyHalf(ch) - 30);
 /** 角色的畫面外位置：一般大小的照 stageX；比一般大的（恐龍、大怪獸）依身寬再往外推，頭、尾巴才不會伸進畫面 */
 const offX = (ch, x) => { const w = stageX(x); return !isOff(w) ? w : w + Math.sign(w - 960) * Math.max(0, halfWidth(ch) * 2.2 - 160); };
 /** 撿東西時，手（人）或嘴（貓狗，頭在身體最前面）離身體中心多遠 */
@@ -93,7 +106,7 @@ export function compile(script) {
   const onIdx = chars.map((c, i) => i).filter((i) => !isOff(stageX(chars[i].x)));
   const spread = spreadStart(onIdx.map((i) => chars[i]), onIdx.map((i) => stageX(chars[i].x)));
   const startX = chars.map((c) => offX(c, c.x));
-  onIdx.forEach((i, n) => { startX[i] = spread[n]; });
+  onIdx.forEach((i, n) => { startX[i] = clamp(spread[n], stageLo(chars[i]), stageHi(chars[i])); });
   const start = Object.fromEntries(chars.map((c, i) => [c.id, { x: startX[i], facing: c.facing }]));
   const sfx = [];
   const autoFx = [];
@@ -226,7 +239,7 @@ export function compile(script) {
       // 走過去之後馬上坐下：直接走到要坐的位子
       const sitSoon = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'sit' && b.seat && propById[b.seat]);
       // 走到畫面外（離場）：直接走出去，不用找落腳點
-      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : placeFor(clamp(dest, MIN_X, MAX_X), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX);
+      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX), stageLo(ch), stageHi(ch));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
@@ -478,9 +491,19 @@ export function compile(script) {
   }
   for (const c of script.captions) sfx.push({ t: c.t, kind: 'caption' });
 
+  // 台詞提到別的角色（例如「哇，是雷龍！」）：說這句話的時候，鏡頭把說話的人和被提到的角色完整拍進來（mentions）
+  const mentions = [];
+  for (const a of script.actions) {
+    if (a.do !== 'talk' || typeof a.text !== 'string') continue;
+    const hit = chars.filter((c) => c.id !== a.who && String(c.name ?? '').length >= 2 && a.text.includes(c.name))
+      .sort((p, q) => q.name.length - p.name.length)[0];
+    const on = (id) => { const x = placeAt(id, a.t + 0.2).x; return x > 0 && x < W; };
+    if (hit && on(hit.id) && on(a.who)) mentions.push({ t0: a.t, t1: a.t + a.dur, who: a.who, on: hit.id });
+  }
+
   return {
     script, byId, segs, start, projectiles, propEvents, propById, opened, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
-    duration: script.duration, placeAt, propPlaceAt,
+    duration: script.duration, placeAt, propPlaceAt, mentions,
   };
 }
 

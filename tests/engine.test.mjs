@@ -390,7 +390,7 @@ test('動態表情特效：英文代號與中文名稱都接受，每種都有�
 
 test('3D 電影風：自動分鏡從 0 秒排到片尾、鏡頭不重疊，攝影機永遠在舞台前方', async () => {
   const { planShots, shotCamera } = await import('../js/engine/cinema/director.js');
-  const TYPES = new Set(['establish', 'outro', 'wide', 'medium', 'close', 'ots', 'two', 'track', 'low']);
+  const TYPES = new Set(['establish', 'outro', 'wide', 'medium', 'close', 'ots', 'two', 'track', 'low', 'pair']);
   for (const s of SAMPLES) {
     const m = compile(normalizeScript(s.script).script);
     const shots = planShots(m);
@@ -1036,4 +1036,19 @@ test('拍照：拍照的人站到隊伍另一端、面向大家、手上拿相�
   assert.deepEqual(t2.actions[0].targets, ['b']);
   const m2 = compile(t2);
   assert.equal(charState(m2, 'c', 3.5).x, charState(m2, 'c', 0).x);
+});
+
+test('鏡頭：台詞提到別的角色時，說話的人和被提到的角色都拍進來（2D 與 3D 自動導演）', async () => {
+  const { cameraAt } = await import('../js/engine/render.js');
+  const { planShots } = await import('../js/engine/cinema/director.js');
+  const m = compile(normalizeScript({ title: 'x', duration: 8, characters: [{ id: 'a', name: '哥哥', x: 15 }, { id: 'b', name: '妹妹', x: 85 }],
+    camera: [{ t: 0, shot: 'wide' }, { t: 1, shot: 'close', on: 'a' }],
+    actions: [{ t: 3, who: 'a', do: 'talk', text: '妹妹你看！', dur: 2 }] }).script);
+  assert.deepEqual(m.mentions.map((x) => [x.who, x.on]), [['a', 'b']]);
+  const before = cameraAt(m, 2), during = cameraAt(m, 4);
+  assert.ok(during.z < before.z, '提到妹妹時拉遠');
+  const half = 960 / during.z, xs = ['a', 'b'].map((id) => m.placeAt(id, 4).x);
+  for (const x of xs) assert.ok(x > during.cx - half && x < during.cx + half, '兩個人都在畫面裡');
+  const shots = planShots(m);
+  assert.ok(shots.some((s) => s.type === 'pair' && s.on === 'a' && s.with === 'b' && s.t0 === 3), '3D 插入雙人鏡頭');
 });

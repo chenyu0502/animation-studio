@@ -6,7 +6,7 @@ import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
-import { CREATURES, clipKey, creatureChoices } from './creatures3d.js';
+import { CREATURES, clipKey, creatureChoices, lenCap } from './creatures3d.js';
 import { CRITTERS } from './critters.js';
 import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
@@ -218,6 +218,17 @@ export function load3d() {
 export const ready3d = () => !!T;
 /** 已載入的模型場景（3D 道具用） */
 export const modelScene = (file) => lib.models[file]?.scene ?? null;
+/** 模型的身長÷身高（原始姿勢的外框，橫向取 x、z 較長的一邊）：鏡頭取景時估算大型動物（恐龍）多長；還沒載入時回傳 null */
+const aspects = new Map();
+export function modelAspect(file) {
+  if (aspects.has(file)) return aspects.get(file);
+  const sc = modelScene(file);
+  if (!sc || !T) return null;
+  const s = new T.THREE.Box3().setFromObject(sc).getSize(new T.THREE.Vector3());
+  const r = Math.max(s.x, s.z) / Math.max(1e-6, s.y);
+  aspects.set(file, r);
+  return r;
+}
 /** 3D 電影風共用：three.js 模組與已載入的模型 */
 export const three = () => T;
 /** 角色建立的演員要借別的模型的頭髮：那個模型也要載入 */
@@ -273,7 +284,14 @@ export function height3d(ch, cast) {
   if (!owns3d(ch, cast)) return null;
   const a = assign(cast ?? [ch]).get(ch.id);
   if (!a) return standInPx(ch, standInFor(ch));
-  return (a.animal ? ANIMALS[a.model].h : PERSON_H) * sizeK(ch) * CHAR_SCALE;
+  return Math.min(a.animal ? ANIMALS[a.model].h : PERSON_H, a.animal ? lenCap(a.model, sizeK(ch) * CHAR_SCALE) : Infinity) * sizeK(ch) * CHAR_SCALE;
+}
+/** 3D 動畫風的角色在畫面上的大小 { h 身高, len 身長 }（2D 像素）；不是 3D 角色時回傳 null */
+export function size3d(ch, cast) {
+  const h = height3d(ch, cast);
+  if (h === null) return null;
+  const a = assign(cast ?? [ch]).get(ch.id);
+  return { h, len: a?.animal && a.file ? h * (CREATURES[a.model]?.len ?? modelAspect(a.file) ?? 1.3) : h * 0.45 };
 }
 /** 匯出前：等劇本用到的模型都載入 */
 export async function prepare3d(cast) {
@@ -1104,7 +1122,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     return { ...s, a: b ? { ...b, seed: i + 1 } : a };
   }).filter((s) => s.a && (s.a.beast || s.a.cat || lib.models[s.a.file]));
   if (!list.length) return anchors;
-  const heightOf = ({ ch, a }) => a.beast || a.cat ? standInPx(ch, a) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity) * sizeK(ch) * CHAR_SCALE;
+  const heightOf = ({ ch, a }) => a.beast || a.cat ? standInPx(ch, a) : Math.min((a.animal ? ANIMALS[a.model].h : PERSON_H) * big, opt.maxH ?? Infinity, a.animal ? lenCap(a.model, sizeK(ch) * CHAR_SCALE) : Infinity) * sizeK(ch) * CHAR_SCALE;
   const cw = ctx.canvas.width, chh = ctx.canvas.height;
   const m = ctx.getTransform();
   // 只畫包住所有角色的矩形（畫布像素，取 64 的倍數，尺寸不常變就不用重新配置），比整張畫面省很多

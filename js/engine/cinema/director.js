@@ -18,7 +18,7 @@ export function planShots(model) {
       const type = c.shot === 'wide' ? (i === 0 ? 'establish' : 'wide') : c.shot === 'close' ? 'close' : busy && MOVES.has(busy.do) ? 'track' : 'medium';
       shots.push({ t0: c.t, t1, type, on: c.on, side: R.pick([-1, 1]) });
     });
-    return finish(shots, D);
+    return finish(withMentions(shots, model, R), D);
   }
   // 自動分鏡：第一個鏡頭是開場全景，之後在「有事發生」的時間點切換
   const open = Math.min(D * 0.3, clamp((acts[0]?.t ?? 0) + 1.2, 1.8, 3));
@@ -55,7 +55,7 @@ export function planShots(model) {
     last = type; lastOn = on; t += len;
   }
   if (end < D) shots.push({ t0: end, t1: D, type: 'outro', on: null, side: R.pick([-1, 1]) });
-  return finish(shots, D);
+  return finish(withMentions(shots, model, R), D);
 }
 
 const MOVES = new Set(['walk', 'run', 'sneak', 'chase', 'flee']);
@@ -74,6 +74,40 @@ function nearest(model, id, t) {
   return best;
 }
 
+/**
+ * 台詞提到別的角色（compile.js 的 mentions）：說這句話的期間插一個 pair 鏡頭，說話的人和被提到的角色都完整拍進來。
+ * 開場、結尾的全景不插（本來就看得到全部）
+ */
+function withMentions(shots, model, R) {
+  let out = shots.map((s) => ({ ...s, t1: s.t1 ?? model.duration }));
+  for (const m of model.mentions ?? []) {
+    const cur = out.filter((s) => s.t0 < m.t1 && s.t1 > m.t0);
+    if (cur.some((s) => s.type === 'establish' || s.type === 'outro')) continue;
+    const next = [];
+    for (const s of out) {
+      if (s.t1 <= m.t0 || s.t0 >= m.t1) { next.push(s); continue; }
+      if (s.t0 < m.t0) next.push({ ...s, t1: m.t0 });
+      if (s.t1 > m.t1) next.push({ ...s, t0: m.t1 });
+    }
+    next.push({ t0: m.t0, t1: m.t1, type: 'pair', on: m.who, with: m.on, side: R.pick([-1, 1]) });
+    out = next.sort((a, b) => a.t0 - b.t0);
+  }
+  return out;
+}
+
+/** 大型角色：身高超過 2.2 公尺或身長超過 2.8 公尺（恐龍、長頸鹿…），中景、特寫改成整隻拍進來 */
+const isBig = (b) => b && (b.max[1] - b.min[1] > 2.2 || Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]) > 2.8);
+/** 把外框 { min, max }（公尺）整個拍進畫面的攝影機：正前方稍微偏一側、略高 */
+function fitBox(b, side, e) {
+  const c = [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2);
+  const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], dz = b.max[2] - b.min[2];
+  const fov = 34, tn = Math.tan((fov * Math.PI) / 360);
+  const d = Math.max(h / (2 * tn), w / (2 * tn * (16 / 9))) * 1.25 + dz / 2 + 0.6;
+  const at = (k, up) => [c[0] + side * d * k, c[1] + d * up, c[2] + d * (1 - k * k * 0.5)];
+  return { pos: [0, 1, 2].map((i) => lerp(at(0.24, 0.12)[i], at(0.18, 0.1)[i], e)), look: c, fov, aperture: 0.0012 };
+}
+const union = (a, b) => ({ min: a.min.map((v, k) => Math.min(v, b.min[k])), max: a.max.map((v, k) => Math.max(v, b.max[k])) });
+
 function finish(shots, D) {
   const out = shots.filter((s) => s.t1 - s.t0 > 0.05);
   out.forEach((s, i) => { s.t1 = out[i + 1]?.t0 ?? D; });
@@ -85,8 +119,15 @@ function finish(shots, D) {
  * all(t) 回傳全部在場角色的 x 範圍與平均高度。
  * 回傳 { pos, look, fov, aperture }。
  */
-export function shotCamera(shot, t, who, all) {
+export function shotCamera(shot, t, who, all, boxOf = () => null) {
   const u = seg(t, shot.t0, shot.t1), e = EZ.io(u), side = shot.side;
+  // 外框：有 3D 模型的照實際外框，沒有的（2D 看板）照位置與身高估一個
+  const box = (id) => { const b = boxOf(id); if (b) return b; const w = who(id, t); return { min: [w.p[0] - w.h * 0.4, w.p[1], w.p[2] - 0.3], max: [w.p[0] + w.h * 0.4, w.p[1] + w.h, w.p[2] + 0.3] }; };
+  if (shot.type === 'pair' && shot.on && shot.with) return fitBox(union(box(shot.on), box(shot.with)), side, e);
+  if (shot.on && ['medium', 'close', 'ots', 'track', 'low', 'two'].includes(shot.type)) {
+    const bA = boxOf(shot.on), bB = shot.type === 'two' && shot.with ? boxOf(shot.with) : null;
+    if (isBig(bA) || isBig(bB)) return fitBox(bB ? union(bA, bB) : bA, side, e);
+  }
   const V = (x, y, z) => [x, y, z];
   const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];

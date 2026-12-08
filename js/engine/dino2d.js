@@ -3,8 +3,10 @@
 // 平塗三階的卡通著色（three3d.js 的 toonify），外圍加畫風的墨色描邊，走路、跑步、攻擊、跌倒都是模型的骨架動畫。
 // 像素風畫在低解析度的畫布上，算出來自然就是像素點。
 // 模型只在劇本有恐龍時才下載（three.js 約 0.7 MB、動畫 0.3 MB、每種恐龍約 0.2 MB）；下載好之前照舊畫 Fluent 的圖。
-import { CREATURES } from './creatures3d.js';
-import { assign, drawPeople3d, load3d, modelLoaded, ready3d, want } from './three3d.js';
+import { CREATURES, lenCap } from './creatures3d.js';
+import { ANIMALS, assign, drawPeople3d, load3d, modelAspect, modelLoaded, ready3d, want } from './three3d.js';
+import { sizeK } from './script.js';
+import { CHAR_SCALE } from './core.js';
 
 /** 2D 人物身高 270、3D 人物 200：恐龍照同樣比例放大，和 2D 的人站在一起大小才對 */
 const K2D = 270 / 200;
@@ -42,4 +44,12 @@ const MAX_H = 380;
 export function drawDinos(ctx, states, t, drawHeld, cast, style) {
   const [w, ink] = LINE[style.id] ?? [3, style.ink ?? '#333'];
   return drawPeople3d(ctx, states, t, drawHeld, cast, { toon: true, scale: K2D, maxH: MAX_H, outline: w, ink, tint: TINT[style.id] });
+}
+
+/** 2D 畫面上恐龍的大小 { h 身高, len 身長 }（像素，和 drawDinos 畫出來的一樣大）；不是恐龍或模型還沒下載時回傳 null。鏡頭取景用 */
+export function dinoSize(ch, cast) {
+  if (!ownsDino(ch, cast)) return null;
+  const a = assign(cast).get(ch.id);
+  const h = Math.min(ANIMALS[a.model].h * K2D, MAX_H, lenCap(a.model, sizeK(ch) * CHAR_SCALE)) * sizeK(ch) * CHAR_SCALE;
+  return { h, len: h * (CREATURES[a.model]?.len ?? modelAspect(a.file) ?? 1.5) };
 }

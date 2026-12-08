@@ -44,12 +44,12 @@ const SETS = {
 
 export const CREATURES = {
   // 恐龍（Animated Dinosaur Pack）：只寫「恐龍」就是暴龍
-  trex: { dir: 'dinosaurs', critter: 't-rex', h: 270, stride: 0.98, main: true, clips: 'dino', re: /暴龍|霸王龍|t-?rex|tyranno/ },
-  velociraptor: { dir: 'dinosaurs', critter: 't-rex', h: 150, stride: 0.79, clips: 'dino', re: /迅猛龍|伶盜龍|速龍|raptor/ },
-  triceratops: { dir: 'dinosaurs', critter: 't-rex', h: 190, stride: 0.53, clips: 'dino', re: /三角龍|tricera/ },
-  stegosaurus: { dir: 'dinosaurs', critter: 't-rex', h: 210, stride: 0.91, clips: 'dino', re: /劍龍|甲龍|stego|ankylo/ },
-  parasaurolophus: { dir: 'dinosaurs', critter: 't-rex', h: 250, stride: 0.83, clips: 'dino', re: /副櫛龍|鴨嘴龍|禽龍|parasaur|hadrosaur|iguanodon/ },
-  apatosaurus: { dir: 'dinosaurs', critter: 'sauropod', h: 340, stride: 1.3, main: true, clips: 'dino', re: /雷龍|迷惑龍|腕龍|梁龍|長頸龍|蜥腳|蛇頸龍|滄龍|apato|bronto|brachio|diplodocus|sauropod|plesio|mosasaur/ },
+  trex: { dir: 'dinosaurs', len: 2.1, critter: 't-rex', h: 270, stride: 0.98, main: true, clips: 'dino', re: /暴龍|霸王龍|t-?rex|tyranno/ },
+  velociraptor: { dir: 'dinosaurs', len: 2.1, critter: 't-rex', h: 150, stride: 0.79, clips: 'dino', re: /迅猛龍|伶盜龍|速龍|raptor/ },
+  triceratops: { dir: 'dinosaurs', len: 1.21, critter: 't-rex', h: 190, stride: 0.53, clips: 'dino', re: /三角龍|tricera/ },
+  stegosaurus: { dir: 'dinosaurs', len: 2.19, critter: 't-rex', h: 210, stride: 0.91, clips: 'dino', re: /劍龍|甲龍|stego|ankylo/ },
+  parasaurolophus: { dir: 'dinosaurs', len: 2.05, critter: 't-rex', h: 250, stride: 0.83, clips: 'dino', re: /副櫛龍|鴨嘴龍|禽龍|parasaur|hadrosaur|iguanodon/ },
+  apatosaurus: { dir: 'dinosaurs', len: 4.5, critter: 'sauropod', h: 340, stride: 1.3, main: true, clips: 'dino', re: /雷龍|迷惑龍|腕龍|梁龍|長頸龍|蜥腳|蛇頸龍|滄龍|apato|bronto|brachio|diplodocus|sauropod|plesio|mosasaur/ },
   // 魚（Animated Cute Fish Pack）：只寫「魚」時小丑魚、藍倒吊、黃金吊、金魚輪流（名稱較長的放前面先比，「斑馬小丑魚」不會被當成小丑魚）
   zebraclownfish: { dir: 'fish', critter: 'tropical-fish', h: 80, clips: 'fish', re: /斑馬|zebra/ },
   clownfish: { dir: 'fish', critter: 'tropical-fish', h: 80, main: true, clips: 'fish', re: /小丑魚|尼莫|nemo|clown/ },
@@ -105,6 +105,11 @@ export const CREATURES = {
   frog: { dir: 'enemies', species: 'frog', h: 70, stride: 1.5, main: true, clips: 'frog' },
 };
 for (const c of Object.values(CREATURES)) { c.table = SETS[c.clips]; c.swim = c.clips === 'fish'; }
+
+/** 2D 畫面上的恐龍（2D 畫風與 3D 動畫風）：身長最多畫面寬的 88%，雷龍這種特別長的照比例縮小，鏡頭才拍得到整隻 */
+export const MAX_LEN_PX = 1920 * 0.88;
+/** 有身長資料（len：身長÷身高，模型外框量的）的動物，2D 身高（乘上 CHAR_SCALE 之前）的上限 */
+export const lenCap = (model, scale = 1) => (CREATURES[model]?.len ? MAX_LEN_PX / scale / CREATURES[model].len : Infinity);
 
 /** 劇本的全身動物（或有模型的 19 種動物，例如青蛙）→ 3D 模型候選清單：名稱比對到的那一種；沒寫明種類就是 main 的幾種輪流。沒有 3D 模型的動物回傳空陣列 */
 export function creatureChoices(ch) {

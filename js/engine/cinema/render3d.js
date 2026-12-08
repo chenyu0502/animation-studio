@@ -10,6 +10,7 @@ import { drawEffect, drawProp, fxDuration } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
+import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
 import { buildWorld, makeSnowman } from './world.js';
 import { makeCat } from './cat3d.js';
@@ -483,7 +484,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       let fist = B.FistR ?? B.WristR;
       if (a.real && B.WristL && B.WristL.getWorldPosition(v).y > B.WristR.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = B.WristL;
       const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
-      anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing };
+      anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing, root: inst.root };
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
     } else {
       // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
@@ -608,7 +609,14 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const who = (id, tt) => smoothActor(model, id, tt, shot, states);
   // 全景看整段鏡頭裡角色的平均範圍，不跟著人晃
   shot.span ??= [0, 0.25, 0.5, 0.75, 1].map((k) => spread(model, lerp(shot.t0, shot.t1 - 1e-3, k), states)).reduce((a, b) => ({ cx: a.cx + b.cx / 5, span: Math.max(a.span, b.span) }), { cx: 0, span: 0 });
-  const cam = shotCamera(shot, t, who, () => shot.span);
+  // 角色的實際外框（鏡頭把大型角色、台詞提到的角色整個拍進來用）
+  const boxOf = (id) => {
+    const r = anchors[id]?.root;
+    if (!r) return null;
+    const b = new THREE.Box3().setFromObject(r);
+    return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() };
+  };
+  const cam = shotCamera(shot, t, who, () => shot.span, boxOf);
   // 撞擊時晃動
   let shake = 0;
   for (const e of model.effects) if (e.shake && t >= e.t && t < e.t + 0.3) shake = Math.max(shake, e.shake * (1 - (t - e.t) / 0.3));
@@ -699,9 +707,12 @@ function smoothActor(model, id, t, shot, states) {
 /** 在場角色的範圍（跑出畫面外的不算）；鏡頭頭尾各取一次，全景不會跟著人晃 */
 function spread(model, t, states) {
   const xs = [];
-  for (const { ch } of states) {
+  for (const { ch, a } of states) {
     const x = charState(model, ch.id, t).x;
-    if (x > 40 && x < W - 40) xs.push(toX(x));
+    if (!(x > 40 && x < W - 40)) continue;
+    // 很長的動物（雷龍）：頭和尾巴也要在全景裡
+    const half = a?.animal && CREATURES[a.model]?.len ? (heightM(ch, a) * CREATURES[a.model].len) / 2 : 0;
+    xs.push(toX(x) - half, toX(x) + half);
   }
   if (!xs.length) return { cx: 0, span: 6 };
   const lo = Math.min(...xs), hi = Math.max(...xs);

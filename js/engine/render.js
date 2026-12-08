@@ -1,9 +1,9 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
 import { critterLift } from './critters.js';
-import { drawDinos, ownsDino } from './dino2d.js';
+import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { NOSE, SEATS, sizeK } from './script.js';
-import { charState, flying, groundProps } from './compile.js';
+import { charState, flying, groundProps, halfWidth } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
@@ -18,6 +18,17 @@ const ZOOM = { wide: 1, medium: 1.45, close: 2.15 };
  * 照 2D 的身高對焦會對到頭頂上方，頭掉到畫面最下緣；所以改用實際身高對焦，中景與特寫的放大倍數也依身高比例補回來，
  * 人物在畫面上和 2D 一樣大。
  */
+/** 角色在畫面上的大小 { h 身高, len 身長 }（世界座標像素）：3D 動畫風照 3D 模型、恐龍照算圖的大小，其他照 2D 的畫法 */
+function frameSize(model, ch, style) {
+  const cast = model.script.characters;
+  const z = style?.charSize?.(ch, cast) ?? dinoSize(ch, cast);
+  if (z) return z;
+  const S = sizeK(ch) * CHAR_SCALE;
+  return { h: (ch.kind === 'person' ? 270 : 125 * ANIMAL_SCALE) * S, len: halfWidth(ch) * 2 };
+}
+/** 鏡頭放大倍數的上限：整個角色（含頭、尾巴）都放得進畫面 */
+const fitZoom = (h, len) => Math.min((H * 0.8) / h, (W * 0.86) / len);
+
 export function cameraAt(model, t, style = null) {
   const cams = model.script.camera;
   let i = 0;
@@ -56,6 +67,28 @@ export function cameraAt(model, t, style = null) {
       sx += x * w; sy += y * w; sw += w;
     }
     cx = sx / sw; cy = sy / sw;
+    // 大型角色（恐龍、大象…）：中景、特寫放不下整隻時退到放得下的倍數，對準身體中間，不會只拍到身體、看不到頭
+    if (shot.shot !== 'wide' && ch.kind !== 'person') {
+      const sz = frameSize(model, ch, style), zf = fitZoom(sz.h, sz.len);
+      if (z > zf) {
+        z = Math.max(1, zf);
+        const lift = ch.critter ? critterLift(ch.critter) * S : 0;
+        cy = GROUND - lift - sz.h / 2;
+      }
+    }
+  }
+  // 台詞提到別的角色：說這句話時，說話的人和被提到的角色都完整拍進來（全景本來就看得到全部，不用換）
+  const men = shot.shot !== 'wide' && model.mentions?.find((m) => t >= m.t0 && t < m.t1);
+  if (men) {
+    let L = Infinity, R = -Infinity, top = 0;
+    for (const id of [men.who, men.on]) {
+      const ch = model.byId[id], sz = frameSize(model, ch, style);
+      let x = 0;
+      for (const d of [-0.2, 0, 0.2]) x += charState(model, id, clamp(t + d, men.t0, men.t1 - 1e-3)).x / 3;
+      L = Math.min(L, x - sz.len / 2); R = Math.max(R, x + sz.len / 2); top = Math.max(top, sz.h + (ch.critter ? critterLift(ch.critter) * sizeK(ch) * CHAR_SCALE : 0));
+    }
+    z = clamp(Math.min((W * 0.86) / (R - L), (H * 0.8) / (top + 80)), 1, ZOOM.medium);
+    cx = (L + R) / 2; cy = GROUND - top / 2 - 20;
   }
   const hw = W / 2 / z, hh = H / 2 / z;
   cx = clamp(cx, hw - 60, W - hw + 60);
