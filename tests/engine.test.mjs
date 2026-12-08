@@ -668,7 +668,7 @@ test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑�
   };
   for (const g of ['men', 'women']) {
     const names = new Set([...clipsOf(`anims_${g}`), ...clipsOf(`anims_${g}_ual`)]);
-    for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman'].includes(k))) {
+    for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman', 'roar'].includes(k))) {
       assert.ok(REAL_CLIPS[act], act);
       assert.ok(names.has(REAL_CLIPS[act].clip), `${g} ${act} ${REAL_CLIPS[act].clip}`);
     }
@@ -1051,4 +1051,21 @@ test('鏡頭：台詞提到別的角色時，說話的人和被提到的角色�
   for (const x of xs) assert.ok(x > during.cx - half && x < during.cx + half, '兩個人都在畫面裡');
   const shots = planShots(m);
   assert.ok(shots.some((s) => s.type === 'pair' && s.on === 'a' && s.with === 'b' && s.t0 === 3), '3D 插入雙人鏡頭');
+});
+
+test('猛獸登場：先自動吼一聲（畫面外只聽得到）、慢慢追進來，被追的人在牠露面時就開始逃', () => {
+  const { script } = normalizeScript({ title: 'x', duration: 15, scene: 'forest',
+    characters: [{ id: 'a', name: '哥哥', x: 40 }, { id: 'trex', name: '暴龍', kind: 'animal', species: '暴龍', x: -10 }],
+    actions: [{ t: 8, who: 'trex', do: 'chase', to: 'a', dur: 1.5 }, { t: 10.5, who: 'a', do: 'flee', to: 110, dur: 2 }, { t: 3, who: 'a', do: '吼叫' }] });
+  const roar = script.actions.filter((a) => a.roar);
+  assert.ok(roar.some((a) => a.who === 'trex' && a.t < 8 && a.t >= 6.5), '登場前自動吼叫');
+  assert.ok(roar.some((a) => a.who === 'a' && a.do === 'angry'), '吼叫的別名，動作照生氣');
+  const chase = script.actions.find((a) => a.do === 'chase'), flee = script.actions.find((a) => a.do === 'flee');
+  assert.ok(chase.dur >= 2.5, '慢慢追進來');
+  assert.ok(flee.t < 10 && flee.t > chase.t, '露面時就逃');
+  assert.ok(Math.abs(flee.t + flee.dur - 12.5) < 1e-6, '逃跑結束時間不變');
+  const m = compile(script);
+  assert.ok(m.sfx.some((e) => e.kind === 'roar' && e.big), '吼聲');
+  assert.ok(m.rumbles.length >= 1, '畫面震動');
+  assert.deepEqual(normalizeScript(script).script.actions, script.actions, '重新正規化結果一樣');
 });

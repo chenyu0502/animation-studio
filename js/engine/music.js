@@ -183,6 +183,26 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
       case 'pickup': case 'question': case 'sparkle': case 'hearts': case 'confetti': tone(t, 500, 0.08, { type: 'sine', vol: 0.25, slideTo: 1100, rel: 0.04, bus }); break;
       case 'whoosh': hiss(t, 0.3, { vol: 0.35, type: 'bandpass', f: 600, f2: 3000, q: 2, bus }); break;
       case 'hit': hiss(t, 0.18, { vol: 0.6, type: 'lowpass', f: 2500, bus }); tone(t, 160, 0.15, { type: 'sine', vol: 0.6, slideTo: 50, rel: 0.05, bus }); break;
+      case 'roar': { // 吼叫：兩個鋸齒波，音高先升後降，經過低通濾波，再用 25 Hz 左右的顫動做出喉嚨的粗糙感；底下一層低頻雜訊。暴龍低沉、迅猛龍尖一點
+        const d = e.dur ?? 1.3, f0 = e.big ? 75 : 210, end = Math.min(dur, t + d + 0.3);
+        if (t >= dur) break;
+        const flt = ac.createBiquadFilter(), g = ac.createGain(), am = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+        flt.type = 'lowpass'; flt.frequency.setValueAtTime(e.big ? 700 : 1800, t); flt.frequency.linearRampToValueAtTime(e.big ? 1300 : 3200, t + d * 0.3); flt.frequency.linearRampToValueAtTime(e.big ? 450 : 1200, t + d);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.24, t + 0.12); g.gain.setValueAtTime(0.24, t + d * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.25);
+        lfo.frequency.setValueAtTime(e.big ? 24 : 31, t); lg.gain.value = 0.45; am.gain.value = 0.6;
+        lfo.connect(lg); lg.connect(am.gain);
+        for (const det of [1, 1.013]) {
+          const o = ac.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(f0 * det, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.7 * det, t + d * 0.3); o.frequency.exponentialRampToValueAtTime(f0 * 0.8 * det, t + d);
+          o.connect(flt); o.start(t); o.stop(end);
+        }
+        flt.connect(am); am.connect(g); g.connect(bus);
+        lfo.start(t); lfo.stop(end);
+        hiss(t, d + 0.2, { vol: 0.22, type: 'lowpass', f: e.big ? 500 : 1500, f2: e.big ? 150 : 500, bus });
+        tone(t, e.big ? 55 : 90, d, { type: 'sine', vol: 0.2, slideTo: e.big ? 38 : 60, a: 0.08, rel: 0.2, bus });
+        break;
+      }
       case 'thud': tone(t, 110, 0.2, { type: 'sine', vol: 0.6, slideTo: 40, rel: 0.05, bus }); hiss(t, 0.1, { vol: 0.2, type: 'lowpass', f: 900, bus }); break;
       case 'shutter': // 相機快門：兩下很短的喀嚓
         hiss(t, 0.035, { vol: 0.5, type: 'highpass', f: 2500, bus }); tone(t, 1900, 0.02, { type: 'square', vol: 0.08, rel: 0.01, bus });

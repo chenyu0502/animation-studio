@@ -96,6 +96,7 @@ export function cameraAt(model, t, style = null) {
   // 撞擊時晃動
   let shake = 0;
   for (const e of model.effects) if (e.shake && t >= e.t && t < e.t + 0.3) shake = Math.max(shake, e.shake * (1 - (t - e.t) / 0.3));
+  for (const r of model.rumbles ?? []) if (t >= r.t && t < r.t + r.dur) shake = Math.max(shake, r.k * Math.sin(Math.PI * Math.min(1, (t - r.t) / (r.dur * 0.3))) * (1 - (t - r.t) / r.dur));
   if (shake) { const R = RNG('shake', Math.floor(t * FPS)); cx += R.r(-1, 1) * 16 * shake; cy += R.r(-1, 1) * 12 * shake; }
   return { cx, cy, z, shot: shot.shot, cut: i };
 }

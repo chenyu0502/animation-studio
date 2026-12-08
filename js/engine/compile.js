@@ -110,6 +110,7 @@ export function compile(script) {
   const start = Object.fromEntries(chars.map((c, i) => [c.id, { x: startX[i], facing: c.facing }]));
   const sfx = [];
   const autoFx = [];
+  const rumbles = []; // 吼叫的畫面震動 { t, dur, k }
   const projectiles = [];
   const propEvents = Object.fromEntries(script.props.map((p) => [p.id, []]));
   const propById = Object.fromEntries(script.props.map((p) => [p.id, p]));
@@ -233,7 +234,8 @@ export function compile(script) {
         partner = a.to;
         const other = placeAt(a.to, a.do === 'chase' ? t1 : t0).x;
         const side = here.x < other ? -1 : 1;
-        dest = a.do === 'flee' ? other - side * 3 * minGap(ch, byId[a.to]) : other + side * touchGap(ch, byId[a.to]);
+        // 追：停在對方旁邊；很長的恐龍（暴龍）頭在身體前面很遠，停在後面一點，用頭碰到對方，不會整隻疊在人身上
+        dest = a.do === 'flee' ? other - side * 3 * minGap(ch, byId[a.to]) : other + side * Math.max(touchGap(ch, byId[a.to]), bodyHalf(ch) * 0.85 + halfWidth(byId[a.to]) * 0.5);
       } else if (a.to && propById[a.to]) { propX = propPlaceAt(a.to, t0).x; dest = propX + (here.x < propX ? -1 : 1) * reach(ch); }
       else dest = here.x + facing * (a.do === 'flee' ? 500 : 320);
       // 走過去之後馬上坐下：直接走到要坐的位子
@@ -411,6 +413,8 @@ export function compile(script) {
         }
       }
     }
+    // 吼叫：低沉的吼聲（在畫面外也聽得到）、畫面跟著震動約 1 秒
+    if (a.roar) { sfx.push({ t: t0, kind: 'roar', dur: Math.min(1.6, Math.max(0.9, a.dur)), big: (ch.critter === 't-rex' && !/迅猛|伶盜|速龍|raptor/i.test(ch.name)) || ch.critter === 'dragon' }); rumbles.push({ t: t0 + 0.05, dur: 1.1, k: 1.4 }); }
     if (a.do === 'jump') sfx.push({ t: t0 + a.dur * 0.22, kind: 'boing' });
     if (a.do === 'fall') { sfx.push({ t: t0 + a.dur * 0.25, kind: 'thud' }); autoFx.push({ t: t0 + a.dur * 0.28, kind: 'smoke', at: a.who, auto: true, shake: 0.6 }); }
     if (a.do === 'talk') sfx.push({ t: t0, kind: 'blip', dur: a.dur });
@@ -503,7 +507,7 @@ export function compile(script) {
 
   return {
     script, byId, segs, start, projectiles, propEvents, propById, opened, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
-    duration: script.duration, placeAt, propPlaceAt, mentions,
+    duration: script.duration, placeAt, propPlaceAt, mentions, rumbles,
   };
 }
 

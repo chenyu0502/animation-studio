@@ -612,7 +612,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   // 角色的實際外框（鏡頭把大型角色、台詞提到的角色整個拍進來用）
   const boxOf = (id) => {
     const r = anchors[id]?.root;
-    if (!r) return null;
+    if (!r || anchors[id].x < toX(-150) || anchors[id].x > toX(W + 150)) return null; // 在畫面外（等著登場、已經離場）
     const b = new THREE.Box3().setFromObject(r);
     return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() };
   };
@@ -620,6 +620,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   // 撞擊時晃動
   let shake = 0;
   for (const e of model.effects) if (e.shake && t >= e.t && t < e.t + 0.3) shake = Math.max(shake, e.shake * (1 - (t - e.t) / 0.3));
+  for (const r of model.rumbles ?? []) if (t >= r.t && t < r.t + r.dur) shake = Math.max(shake, r.k * Math.sin(Math.PI * Math.min(1, (t - r.t) / (r.dur * 0.3))) * (1 - (t - r.t) / r.dur));
   if (shake) { const R = RNG('shake3d', frame); cam.pos[0] += R.r(-1, 1) * 0.06 * shake; cam.pos[1] += R.r(-1, 1) * 0.05 * shake; }
   // 攝影機不鑽進地下、不跑到舞台後面
   cam.pos[2] = Math.max(cam.pos[2], 0.9);

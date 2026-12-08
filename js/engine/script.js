@@ -84,6 +84,7 @@ export const ACTIONS = {
   laugh: ['大笑', 1.2, false],
   cry: ['哭', 1.6, false],
   angry: ['生氣跺腳', 1.2, false],
+  roar: ['吼叫（猛獸、恐龍、怪獸；有巨大的吼聲、畫面震動。還在畫面外時只聽得到聲音：登場前先吼，聲音先到、再出場）', 1.4, false],
   surprised: ['嚇一跳', 0.8, false],
   think: ['思考', 1.5, false],
   shrug: ['攤手（無奈、沒辦法、無言）', 1.5, false],
@@ -197,7 +198,7 @@ export function colorOf(v, fallback) {
 const ACTION_ALIASES = {
   stand: 'idle', wait: 'idle', move: 'walk', go: 'walk', approach: 'walk', dash: 'run', rush: 'run', hop: 'jump',
   say: 'talk', speak: 'talk', shout: 'talk', yell: 'talk', celebrate: 'cheer', clap: 'cheer', smile: 'laugh', giggle: 'laugh',
-  weep: 'cry', sad: 'cry', mad: 'angry', stomp: 'angry', shock: 'surprised', scared: 'surprised', gasp: 'surprised',
+  weep: 'cry', sad: 'cry', mad: 'angry', stomp: 'angry', growl: 'roar', 吼: 'roar', 吼叫: 'roar', 咆哮: 'roar', 怒吼: 'roar', 嘶吼: 'roar', 大吼: 'roar', shock: 'surprised', scared: 'surprised', gasp: 'surprised',
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
@@ -395,6 +396,8 @@ export function normalizeScript(raw) {
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
     const out = { t, who, do: act, dur };
+    // 吼叫：動作照生氣（恐龍是張嘴攻擊那段動畫），另外有吼聲與震動（compile.js）
+    if (act === 'roar' || a?.roar === true) { out.do = 'angry'; out.roar = true; }
     // 對象可以是陣列（一次砸中好幾個人）或「c1,c2」
     const tl = (Array.isArray(a?.target) ? a.target : typeof a?.target === 'string' && /[,，、]/.test(a.target) ? a.target.split(/[,，、]/) : [a?.target])
       .map((v) => charRef(typeof v === 'string' ? v.trim() : v)).filter((v) => v && v !== who);
@@ -486,6 +489,8 @@ export function normalizeScript(raw) {
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);
+  paceEntrances(chars, actions, duration);
+  actions.sort((a, b) => a.t - b.t);
   // 劇本有打開容器、卻沒寫哪些道具在裡面（AI 常把寶物直接擺在地上）：打開之前沒被用到、
   // 打開後才第一次用到或像寶物的道具，當成本來就在第一個打開的容器裡
   const opens = actions.filter((a) => a.do === 'open');
@@ -539,6 +544,45 @@ export function normalizeScript(raw) {
     script: { title: str(r.title, 30) || '我的動畫', duration, mood, ...(str(r.music).toLowerCase() === 'none' ? { music: 'none' } : {}), ...(str(r.ambience).toLowerCase() === 'none' ? { ambience: 'none' } : {}), scene, time, weather, characters: chars, props, actions, camera, captions, effects },
     notes,
   };
+}
+
+/** 會吼的猛獸：暴龍類恐龍（含迅猛龍）、龍、老虎、熊 */
+const ROARERS = new Set(['t-rex', 'dragon', 'tiger']);
+const isRoarer = (c) => c.kind !== 'person' && (ROARERS.has(c.critter) || c.species === 'bear');
+const MOVING = new Set(['walk', 'run', 'sneak', 'chase', 'flee']);
+/**
+ * 猛獸從畫面外登場追人（「突然吼的一聲，暴龍出現，大家被追著跑」）：
+ * 1. 聲音先到：登場前沒寫吼叫，就在開始走進來前 1.2 秒自動吼一聲（還在畫面外，只聽得到）
+ * 2. 慢慢接近：從畫面外追進來至少花 2.6 秒（後面還有動作就最多到下個動作之前）
+ * 3. 人同時開始跑：被追的人原本比猛獸露面晚很多才逃跑時，提前到猛獸露面後 0.3 秒（前面有別的動作就等它做完），
+ *    逃跑的結束時間不變。中間還有其他移動的動作就不提前
+ */
+function paceEntrances(chars, actions, duration) {
+  for (const c of chars) {
+    if (!(c.x < 0 || c.x > 100) || c.kind === 'person') continue;
+    const mine = () => actions.filter((a) => a.who === c.id).sort((a, b) => a.t - b.t);
+    const e = mine().find((a) => MOVING.has(a.do));
+    if (!e) continue;
+    const hunts = mine().some((a) => a.do === 'chase');
+    if (!hunts) continue;
+    const next = mine().find((a) => a.t > e.t + 0.05);
+    if (['chase', 'run', 'walk'].includes(e.do) && e.dur < 2.6) e.dur = Math.max(e.dur, Math.min(2.6, (next?.t ?? duration) - e.t, duration - e.t));
+    if (isRoarer(c) && !mine().some((a) => a.roar && a.t >= e.t - 3 && a.t <= e.t + 0.5)) {
+      const t = Math.max(0, e.t - 1.2);
+      if (e.t - t >= 0.4) actions.push({ t, who: c.id, do: 'angry', dur: e.t - t, roar: true });
+    }
+    const seen = e.t + e.dur * 0.35, react = seen + 0.3;
+    for (const f of actions.filter((a) => a.do === 'flee' && a.who !== c.id && a.t > react + 0.5 && a.t < e.t + e.dur + 4)) {
+      const theirs = actions.filter((a) => a.who === f.who && a !== f);
+      if (theirs.some((a) => MOVING.has(a.do) && a.t + a.dur > react && a.t < f.t)) continue;
+      let t = react;
+      for (const a of theirs) if (a.t <= t + 0.05 && a.t + a.dur > t) t = a.t + a.dur;
+      if (t >= f.t - 0.3) continue;
+      // 提前之後和其他（不移動的）動作重疊的，那些動作移到逃跑之後就不做了：直接拿掉
+      for (const a of theirs) if (a.t >= t && a.t < f.t && a.do !== 'talk') actions.splice(actions.indexOf(a), 1);
+      f.dur = f.t + f.dur - t; f.t = t;
+    }
+  }
 }
 
 /** 給 AI 看的詞彙表（伺服器端的提示詞也有一份，兩邊要一致） */

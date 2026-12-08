@@ -28,8 +28,11 @@ export function planShots(model) {
   let last = 'establish', lastOn = null;
   while (t < end - 0.6) {
     // 這段時間最重要的動作：說話、互動、移動優先
-    const near = acts.filter((a) => a.t + a.dur > t + 0.2 && a.t < t + 2.2);
-    const score = (a) => (a.do === 'talk' ? 5 : a.do === 'photo' ? 4.6 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
+    // 還在畫面外的角色（等著登場、在畫面外吼叫）不當主角；從畫面外追進來的，被追的人在畫面裡就可以（鏡頭先拍人，追的進來後一起拍）
+    const inView = (id, tt) => { const x = model.placeAt?.(id, tt)?.x; return x == null || (x > 0 && x < 1920); };
+    const near = acts.filter((a) => a.t + a.dur > t + 0.2 && a.t < t + 2.2)
+      .filter((a) => inView(a.who, Math.max(a.t, t)) || (a.do === 'chase' && a.target && inView(a.target, Math.max(a.t, t))));
+    const score = (a) => (a.do === 'chase' ? 5.5 : a.do === 'talk' ? 5 : a.do === 'photo' ? 4.6 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
     const main = near.sort((a, b) => score(b) - score(a))[0];
     let type = 'wide', on = null, other = null;
     if (main) {
@@ -42,6 +45,12 @@ export function planShots(model) {
         type = listener && last !== 'ots' && R.f() < 0.6 ? 'ots' : last === 'close' ? 'medium' : 'close';
         other = listener;
       } else if (INTERACT.has(main.do)) type = other ? 'two' : 'medium';
+      else if (main.do === 'chase' && other) type = 'pair'; // 追人：追的和被追的一起拍
+      else if (main.do === 'flee' && acts.some((b) => b.do === 'chase' && b.target === main.who && b.t < main.t + main.dur && b.t + b.dur > main.t)) {
+        // 逃跑的人正被追（例如被暴龍追著跑）：後面追的也要拍到
+        const c = acts.find((b) => b.do === 'chase' && b.target === main.who && b.t < main.t + main.dur && b.t + b.dur > main.t);
+        type = 'pair'; on = c.who; other = main.who;
+      }
       else if (MOVES.has(main.do)) type = 'track';
       else if (BIG.has(main.do)) type = R.f() < 0.6 ? 'low' : 'medium';
       else type = R.f() < 0.5 ? 'medium' : 'close';
@@ -123,7 +132,11 @@ export function shotCamera(shot, t, who, all, boxOf = () => null) {
   const u = seg(t, shot.t0, shot.t1), e = EZ.io(u), side = shot.side;
   // 外框：有 3D 模型的照實際外框，沒有的（2D 看板）照位置與身高估一個
   const box = (id) => { const b = boxOf(id); if (b) return b; const w = who(id, t); return { min: [w.p[0] - w.h * 0.4, w.p[1], w.p[2] - 0.3], max: [w.p[0] + w.h * 0.4, w.p[1] + w.h, w.p[2] + 0.3] }; };
-  if (shot.type === 'pair' && shot.on && shot.with) return fitBox(union(box(shot.on), box(shot.with)), side, e);
+  if (shot.type === 'pair' && shot.on && shot.with) {
+    // 已經跑出畫面的那一個不算（boxOf 回傳 null），只拍還在的
+    const bs = [boxOf(shot.on), boxOf(shot.with)].filter(Boolean);
+    return fitBox(bs.length ? bs.reduce(union) : union(box(shot.on), box(shot.with)), side, e);
+  }
   if (shot.on && ['medium', 'close', 'ots', 'track', 'low', 'two'].includes(shot.type)) {
     const bA = boxOf(shot.on), bB = shot.type === 'two' && shot.with ? boxOf(shot.with) : null;
     if (isBig(bA) || isBig(bB)) return fitBox(bB ? union(bA, bB) : bA, side, e);
