@@ -235,14 +235,14 @@ export function normalizeLook(raw = {}) {
 
 /**
  * 角色建立可以選的固定聲音（Claude Flow 的 Azure 配音，清單與 api/_lib/azure-voice.js 的 VOICE_PRESETS 一致）：
- * [名稱, 配音類型]。tw- 是台灣腔，cn- 是普通話腔。沒選（null）時依性別與年齡自動分配。
+ * [名稱, 配音類型]。成人 tw- 是台灣腔；台灣腔沒有童聲、老人聲，小孩與長輩是普通話（id 沿用舊名）。沒選（null）時依性別與年齡自動分配。
  */
 export const VOICE_PRESETS = {
-  'tw-girl': ['小女孩（曉雨）', 'girl'], 'tw-boy': ['小男孩（雲哲・調高）', 'boy'],
+  'tw-girl': ['小女孩（曉雙，普通話童聲）', 'girl'], 'tw-boy': ['小男孩（雲夏，普通話童聲）', 'boy'],
   'tw-teen-girl': ['少女（曉雨）', 'girl'], 'tw-teen-boy': ['少年（雲哲・微調高）', 'boy'],
   'tw-woman': ['女性（曉臻）', 'woman'], 'tw-man': ['男性（雲哲）', 'man'],
-  'tw-grandma': ['奶奶（曉臻・低沉放慢）', 'old-woman'], 'tw-grandpa': ['爺爺（雲哲・低沉放慢）', 'old-man'],
-  'cn-girl': ['小女孩（曉雙，普通話）', 'girl'], 'cn-boy': ['小男孩（雲夏，普通話）', 'boy'],
+  'tw-grandma': ['奶奶（曉墨・老奶奶，普通話）', 'old-woman'], 'tw-grandpa': ['爺爺（雲野・老爺爺，普通話）', 'old-man'],
+  'cn-girl': ['小女孩二（曉墨・女孩，普通話）', 'girl'], 'cn-boy': ['小男孩二（雲希・男孩，普通話）', 'boy'],
   'cn-woman': ['女性（曉曉，普通話）', 'woman'], 'cn-man': ['男性（雲希，普通話）', 'man'],
 };
 
