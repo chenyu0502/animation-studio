@@ -19,6 +19,37 @@ export const HOOP = { rim: 75, height: 330, board: 42, r: 30, shot: 190 };
 export const rimOf = (p, x = stageX(p.x)) => ({ x: x + (p.facing ?? 1) * HOOP.rim * CHAR_SCALE, y: GROUND - HOOP.height * CHAR_SCALE });
 /** 運球：一下多久（走路、站著）、跑步時快一點 */
 const DRIBBLE = { walk: 0.5, run: 0.36 };
+/** 足球盤球：每 0.55 秒用腳輕點一下，球被點出去一點、人再追上 */
+const FOOT_P = 0.55;
+function footDribble(x, facing, t, t0) {
+  const v = (((t - t0) / FOOT_P) % 1 + 1) % 1;
+  return { x: x + facing * KICK_FOOT * (0.8 + 1.1 * Math.sin(Math.PI * v)), y: BALL_FLOOR, v };
+}
+/**
+ * 足球花式（u 是這段動作的進度 0～1）：
+ * 0～0.12 球在腳邊；0.12～0.40 腳一挑，球飛過頭再落到胸口；0.40～0.48 胸口停球（身體往後仰）；
+ * 0.48～0.62 球從胸口掉到膝蓋前；0.62～0.80 腳顛一下；0.80～0.88 球往下掉，0.88 一腳凌空踢出去（TRICK_KICK）。
+ * 回傳球的位置，以及前腳（大腿、膝蓋）與上身後仰的角度（2D、3D 共用）。
+ */
+const TRICK_KICK = 0.88;
+function trickAt(x, facing, u, k) {
+  const chestY = GROUND - 140 * CHAR_SCALE * k, kneeY = GROUND - 62 * CHAR_SCALE * k;
+  const footX = x + facing * KICK_FOOT, chestX = x + facing * 20 * CHAR_SCALE * k, kneeX = x + facing * KICK_FOOT * 0.85;
+  const bump = (a, b) => Math.sin(Math.PI * clamp((u - a) / (b - a)));
+  let bx, by;
+  if (u < 0.12) { bx = footX; by = BALL_FLOOR; }
+  else if (u < 0.40) { const w = seg(u, 0.12, 0.40); bx = lerp(footX, chestX, w); by = lerp(BALL_FLOOR, chestY, w) - Math.sin(Math.PI * w) * 150 * CHAR_SCALE * k; }
+  else if (u < 0.48) { bx = chestX; by = chestY + 4 * Math.sin(seg(u, 0.40, 0.48) * Math.PI); }
+  else if (u < 0.62) { const w = seg(u, 0.48, 0.62); bx = lerp(chestX, kneeX, w); by = lerp(chestY, kneeY, w * w); }
+  else if (u < 0.80) { const w = seg(u, 0.62, 0.80); bx = kneeX; by = kneeY - Math.sin(Math.PI * w) * 75 * CHAR_SCALE * k; }
+  else { bx = kneeX; by = lerp(kneeY, kneeY + 14 * CHAR_SCALE * k, seg(u, 0.80, TRICK_KICK)); }
+  // 腳：挑球、顛球是抬腳點一下；凌空踢是往後抬再往前踢直
+  const wind = EZ.io(seg(u, 0.78, 0.86)), hit = EZ.o(seg(u, 0.86, 0.92)), back = EZ.io(seg(u, 0.94, 1));
+  let hip = 0.55 * bump(0.08, 0.2) + 0.9 * bump(0.56, 0.68), knee = 0.7 * bump(0.08, 0.2) + 0.5 * bump(0.56, 0.68);
+  if (u >= 0.78) { hip = lerp(lerp(0, -0.6, wind), 1.4, hit) * (1 - back); knee = lerp(lerp(0, 1.1, wind), 0.1, hit) * (1 - back); }
+  const lean = -0.32 * bump(0.34, 0.54);
+  return { x: bx, y: by, hip, knee, lean, spin: facing * u * 8 };
+}
 /** 踢出去的球打到人的高度（2D 身高單位，大約肚子） */
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -263,6 +294,23 @@ export function compile(script) {
     const t1 = a.t + a.dur;
     const here = placeAt(a.who, t0);
     let facing = here.facing, x1 = here.x;
+    // 盤球、花式：球在地上、離得遠就先走到球後面
+    const footBall = a.prop && propById[a.prop] && ['soccer', 'ball'].includes(propById[a.prop].kind) && (a.do === 'dribble' || a.do === 'trick');
+    if (footBall) {
+      const g = propPlaceAt(a.prop, t0);
+      if (!g.holder) {
+        const goal = a.do === 'dribble' && typeof a.to === 'number' ? stageX(a.to) : null;
+        const dir = goal !== null && Math.abs(goal - g.x) > 20 ? (goal > g.x ? 1 : -1) : g.x >= here.x ? 1 : -1;
+        const ox = clamp(g.x - dir * KICK_FOOT, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        if (d > 30) {
+          const w = clamp(d / 320, 0.4, Math.max(0.4, a.dur * 0.4)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+          segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+          t0 += w;
+        }
+        x1 = here.x = ox;
+        facing = dir;
+      }
+    }
     // 移動
     if (ACTIONS[a.do][2] && !(a.do === 'dribble' && (a.to === null || a.to === undefined))) { // 站著運球不移動
       let dest = null;
@@ -294,6 +342,8 @@ export function compile(script) {
       // 走到畫面外（離場）：直接走出去，不用找落腳點
       // 排隊上車：script.js 已經排好每個人的位置（一人一個身位），照原樣站，不用再找落腳點
       x1 = a.queue && typeof a.to === 'number' ? clamp(dest, stageLo(ch), stageHi(ch)) : sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
+      // 盤球跑不快：一秒最多帶 340 像素（太遠就帶到哪算哪）
+      if (footBall) x1 = here.x + clamp(x1 - here.x, -340 * (t1 - t0), 340 * (t1 - t0));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
@@ -359,6 +409,10 @@ export function compile(script) {
         const w = clamp(d / 300, 0.45, Math.max(0.45, a.dur - 1.1)), f = spot > here.x ? 1 : -1; // 時間不夠就跑過去（還是運著球）
         segs[a.who].push({ t0, t1: t0 + w, act: d / w > 450 ? 'run' : 'dribble', x0: here.x, x1: spot, move: true, facing: f, text: null, target: null, dist0: 0 });
         t0 += w;
+      } else {
+        // 已經在籃框前：先站著運兩下球再投
+        const w = Math.min(1, Math.max(0, a.dur - 1.2));
+        if (w > 0.3) { segs[a.who].push({ t0, t1: t0 + w, act: 'dribble', x0: here.x, x1: here.x, move: false, facing: -side, text: null, target: null, dist0: 0 }); t0 += w; }
       }
       x1 = here.x = spot;
       facing = -side;
@@ -477,24 +531,64 @@ export function compile(script) {
         propEvents[pid].push({ t: t1, type: 'drop', x: end.x + end.facing * (reach(ch) + 20 * CHAR_SCALE * snowK(pid, t1)) });
       }
       if (a.do === 'lift') propEvents[pid].push({ t: t0 + Math.min(0.35, a.dur * 0.4), type: 'hold', who: a.who });
-      // 運球、投籃：球要在手上（不在就拿起來）
-      if ((a.do === 'dribble' || a.do === 'shoot') && propPlaceAt(pid, a.t).holder !== a.who) propEvents[pid].push({ t: a.t, type: 'hold', who: a.who });
+      const footed = ['soccer', 'ball'].includes(propById[pid].kind);
+      // 運球、投籃：籃球要在手上（不在就拿起來）
+      if (!footed && (a.do === 'dribble' || a.do === 'shoot') && propPlaceAt(pid, a.t).holder !== a.who) propEvents[pid].push({ t: a.t, type: 'hold', who: a.who });
+      // 盤球、花式：這段時間球由他控制（在腳邊，不在手上），結束時球留在腳前
+      if (footed && (a.do === 'dribble' || a.do === 'trick')) {
+        propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
+        if (a.do === 'dribble') {
+          const end = footDribble(x1, facing, t1, t0);
+          propEvents[pid].push({ t: t1, type: 'drop', x: end.x });
+          // 每點一下球「咚」一聲
+          for (let t = t0; t < t1 - 0.05; t += FOOT_P) sfx.push({ t, kind: 'bounce', vol: 0.4, pan: panOf(here.x) });
+        } else {
+          const k = sizeK(ch), at = (u) => t0 + (t1 - t0) * u;
+          for (const [u, v] of [[0.14, 0.5], [0.42, 0.7], [0.62, 0.5]]) sfx.push({ t: at(u), kind: 'bounce', vol: v, pan: panOf(here.x) });
+          const rel = at(TRICK_KICK), b0 = trickAt(here.x, facing, TRICK_KICK, k);
+          const toX = a.target && byId[a.target] ? placeAt(a.target, rel + 0.4).x : clamp(b0.x + facing * 420, MIN_X, MAX_X);
+          const tEnd = rel + clamp(Math.abs(toX - b0.x) / 1700, 0.3, 0.7);
+          projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: b0.x, x1: toX, y0: b0.y, hit: a.target && byId[a.target] ? a.target : null, high: 1, facing, k: 1, kick: true });
+          propEvents[pid].push({ t: rel, type: 'fly' });
+          sfx.push({ t: rel, kind: 'kick', pan: panOf(b0.x) });
+          const struck = a.target && byId[a.target];
+          if (!struck) projectiles[projectiles.length - 1].floor = true;
+          const b = bounceOf(tEnd, toX, struck ? -facing : facing, struck ? KICK_HIT * CHAR_SCALE - 8 : 0, pid, 1);
+          projectiles.push(b);
+          propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
+          if (struck) { sfx.push({ t: tEnd, kind: 'hit', pan: panOf(toX) }); autoFx.push({ t: tEnd, kind: 'impact', at: a.target, auto: true, shake: 1 }); }
+          else sfx.push({ t: tEnd, kind: 'bounce', vol: 1, pan: panOf(toX) });
+          b.arcs.forEach((r, i) => { if (r.kind !== 'fall' || i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
+        }
+      }
       if (a.do === 'shoot' && a.hoop && propById[a.hoop]) {
         // 蹲下、跳起來，雙手舉高在最高點把球投出去，高高的拋物線進籃框，從籃網掉下來、在地上彈幾下
         const h = propById[a.hoop], rim = rimOf(h);
         const rel = t0 + (t1 - t0) * 0.55, from = placeAt(a.who, rel);
-        const flight = clamp(Math.abs(rim.x - from.x) / 650, 0.6, 1.1), tEnd = rel + flight;
-        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x + from.facing * 14 * CHAR_SCALE, x1: rim.x, y0: GROUND - 250 * CHAR_SCALE, y1: rim.y - 4, shot: true, facing: from.facing, k: 1 });
+        const flight = clamp(Math.abs(rim.x - from.x) / 650, 0.6, 1.1), tEnd = rel + flight, side = h.facing ?? 1;
+        // 投不進：打在籃框前緣（離投的人近的那一邊），「鏘」一聲彈出來，往球場那邊掉
+        const aimX = a.miss ? rim.x + side * HOOP.r * CHAR_SCALE * 0.9 : rim.x;
+        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x + from.facing * 14 * CHAR_SCALE, x1: aimX, y0: GROUND - 250 * CHAR_SCALE, y1: rim.y - 4, shot: true, facing: from.facing, k: 1 });
         propEvents[pid].push({ t: rel, type: 'fly' });
         sfx.push({ t: rel, kind: 'whoosh', pan: panOf(from.x) });
-        sfx.push({ t: tEnd, kind: 'swish', pan: panOf(rim.x) });
-        // 從籃網掉下來：只往回滾一點
-        const b = bounceOf(tEnd, rim.x, h.facing ?? 1, BALL_FLOOR - rim.y, pid, 1);
-        b.x1 = lerp(b.x0, b.x1, 0.5);
+        let b;
+        if (a.miss) {
+          sfx.push({ t: tEnd, kind: 'clank', pan: panOf(rim.x) });
+          const out = 0.75, x2 = aimX + side * 230 * CHAR_SCALE;
+          projectiles.push({ prop: pid, from: null, t0: tEnd, t1: tEnd + out, x0: aimX, x1: x2, y0: rim.y - 4, y1: BALL_FLOOR, shot: true, arc: 90 * CHAR_SCALE, facing: side, k: 1 });
+          b = bounceOf(tEnd + out, x2, side, 0, pid, 1);
+          sfx.push({ t: tEnd + out, kind: 'bounce', vol: 1, pan: panOf(x2) });
+          autoFx.push({ t: tEnd + 0.1, kind: 'sweat', at: a.who, auto: true });
+        } else {
+          sfx.push({ t: tEnd, kind: 'swish', pan: panOf(rim.x) });
+          // 從籃網掉下來：只往回滾一點
+          b = bounceOf(tEnd, rim.x, side, BALL_FLOOR - rim.y, pid, 1);
+          b.x1 = lerp(b.x0, b.x1, 0.5);
+          autoFx.push({ t: tEnd + 0.05, kind: 'sparkle', at: a.who, auto: true });
+        }
         projectiles.push(b);
         propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
-        b.arcs.forEach((r, i) => { if (i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(rim.x) }); });
-        autoFx.push({ t: tEnd + 0.05, kind: 'sparkle', at: a.who, auto: true });
+        b.arcs.forEach((r, i) => { if (i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
       }
       if (a.do === 'throw' || a.do === 'kick') {
         // 踢：球放在腳前面的地上，腳往後抬再往前踢，踢到時球從地面飛出去（低低的）
@@ -679,6 +773,11 @@ export function compile(script) {
     if (hit && on(hit.id) && on(a.who)) mentions.push({ t0: a.t, t1: a.t + a.dur, who: a.who, on: hit.id });
   }
 
+  // 球被人接回手上（或又被丟出去）時，之前還沒彈完的軌跡就結束，同一顆球不會畫成兩顆
+  for (const p of projectiles) {
+    const next = (propEvents[p.prop] ?? []).find((e) => e.t > p.t0 + 0.01 && e.t < p.t1 && (e.type === 'hold' || e.type === 'fly'));
+    if (next) p.t1 = next.t;
+  }
   const model = {
     script, byId, segs, start, projectiles, propEvents, propById, opened, gone, effects, rolls, hatOff, hats, sfx,
     duration: script.duration, placeAt, propPlaceAt, mentions, rumbles,
@@ -802,6 +901,23 @@ export function charState(model, id, t) {
     pose = { ...pose, armF: [lerp(0.45, 1.05, up), lerp(0.1, 0.55, up)], lean: Math.max(pose.lean ?? 0, 0.12) };
     hold = null;
   }
+  // 盤球、花式：球在腳邊（由他控制，不畫在手上），腳點球、挑球、胸口停球
+  let footBall = null, legKick = null;
+  if (hold && ['soccer', 'ball'].includes(hold.kind) && isPerson && cur && (cur.act === 'dribble' || cur.act === 'trick')) {
+    const k = sizeK(ch);
+    if (cur.act === 'dribble') {
+      const f = footDribble(x, facing, t, cur.t0), tap = f.v < 0.2 ? Math.sin(Math.PI * f.v / 0.2) : 0;
+      footBall = { x: f.x, y: f.y, spin: facing * (dist + (f.x - x)) / (22 * CHAR_SCALE), facing };
+      legKick = { hip: 0.55 * tap, knee: 0.15 * tap };
+      if (tap > 0) pose = { ...pose, legF: [lerp(pose.legF?.[0] ?? 0, 0.6, tap), lerp(pose.legF?.[1] ?? 0, 0.15, tap)] };
+    } else {
+      const u = seg(t, cur.t0, cur.t1), b = trickAt(x, facing, u, k);
+      if (u < TRICK_KICK) footBall = { x: b.x, y: b.y, spin: b.spin, facing };
+      legKick = { hip: b.hip, knee: b.knee, lean: b.lean };
+      pose = { ...pose, legF: [b.hip, b.knee], legB: [-0.1, 0.15], lean: b.lean, armF: [0.6 - b.lean, 0.3], armB: [0.6 - b.lean, 0.3], head: b.lean < -0.1 ? -0.3 : u < 0.4 ? -0.35 * Math.sin(Math.PI * u / 0.4) : 0.15, expr: 'focus' };
+    }
+    hold = null;
+  }
   // 舉著大東西（例如巨型雪球）時，雙手一直撐在頭上
   if (hold?.lift && isPerson && !['throw', 'lift'].includes(cur?.act)) pose = { ...pose, armF: [2.95, 0.15], armB: [2.85, 0.2] };
   const talking = cur && cur.act === 'talk' && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0 } : null;
@@ -827,7 +943,7 @@ export function charState(model, id, t) {
     boardK = clamp((t - (cur.t1 - cur.step)) / cur.step);
     if (boardK > 0) pose = { ...poseFn('walk', t - (cur.t1 - cur.step), boardK, { time: t, dist: dist + boardK * 80, moving: true }), expr: 'happy' };
   }
-  return { x, facing, pose, hold, dribble, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  return { x, facing, pose, hold, dribble, footBall, legKick, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
@@ -922,7 +1038,7 @@ export function flying(model, t) {
     if (p.pop) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, GROUND - 6, EZ.i(u)) - Math.sin(u * Math.PI) * 150 * CHAR_SCALE, spin: u * Math.PI * 2 };
     if (p.shot) {
       // 投籃：高高的拋物線，從上面落進籃框
-      const wx = lerp(p.x0, p.x1, u), arc = 230 + Math.abs(p.x1 - p.x0) * 0.25;
+      const wx = lerp(p.x0, p.x1, u), arc = p.arc ?? 230 + Math.abs(p.x1 - p.x0) * 0.25;
       return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx, wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * arc, spin: -p.facing * u * 6 };
     }
     if (p.bounce) {
@@ -937,18 +1053,22 @@ export function flying(model, t) {
     const hi = p.high ?? 1;
     // 大雪球從頭上舉著丟出去；打雪人打在帽子的高度
     // 踢出去的球從腳邊的地面出發、飛得低（打到人打在肚子的高度）
-    const y0 = p.kick ? BALL_FLOOR : GROUND - (p.big ? 300 : 170) * CHAR_SCALE;
+    const y0 = p.kick ? p.y0 ?? BALL_FLOOR : GROUND - (p.big ? 300 : 170) * CHAR_SCALE;
     const y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - (p.kick ? KICK_HIT : 160) * CHAR_SCALE : p.floor ? BALL_FLOOR : GROUND - 20;
     const arc = p.kick ? 40 + dx * 0.07 : 120 + dx * 0.12;
     return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx: lerp(p.kick ? p.x0 : p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * arc * hi, spin: p.kick ? (lerp(p.x0, p.x1, u) - p.x0) / (22 * CHAR_SCALE) : u * 9 };
   });
   // 運球中的籃球：在運球的人身邊上下彈
   for (const p of model.script.props) {
-    if (p.kind !== 'basketball') continue;
+    if (!['basketball', 'soccer', 'ball'].includes(p.kind)) continue;
     let holder = p.holder;
     for (const e of model.propEvents[p.id]) { if (t < e.t) break; if (e.type === 'hold') holder = e.who; if (['land', 'drop', 'gone', 'fly', 'push'].includes(e.type)) holder = null; }
-    const d = holder && model.byId[holder] ? charState(model, holder, t).dribble : null;
-    if (d) out.push({ prop: p.id, kind: p.kind, color: p.color, scale: 1, wx: d.x, wy: d.y, spin: d.spin, facing: d.facing, dribble: true });
+    const st = holder && model.byId[holder] ? charState(model, holder, t) : null;
+    const d = st?.dribble ?? st?.footBall;
+    if (!d) continue;
+    // 球已經回到人的手上／腳下：還沒彈完的反彈就不畫，免得同一顆球出現兩顆
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].prop === p.id) out.splice(i, 1);
+    out.push({ prop: p.id, kind: p.kind, color: p.color, scale: 1, wx: d.x, wy: d.y, spin: d.spin, facing: d.facing, dribble: true });
   }
   for (const h of model.hats ?? []) {
     if (t < h.t0 || t >= h.t1) continue;

@@ -107,6 +107,7 @@ export const REAL_CLIPS = {
   kick: { clip: 'Kick_Right', fit: true },
   dribble: { clip: 'Walk_Loop', loop: true, stride: 0.93 }, // 運球：拍球的手由 three3d.js 的 applyPose 補
   shoot: { clip: 'Jump', fit: true, hop: true, shoot: true }, // 投籃：跳起來，雙手往上推
+  trick: { clip: 'Idle_Loop', loop: true }, // 足球花式：腳和上身由 applyPose 依 st.legKick 擺
 };
 
 /** 程式補的動作：跳躍、歡呼離地的高度（身高的倍數）、哭的時候低頭。seat：這個動作要放椅子 */

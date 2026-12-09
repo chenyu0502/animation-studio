@@ -6,7 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { CHAR_SCALE } from './core.js';
+import { CHAR_SCALE, hash } from './core.js';
 import { applyLook, VOICE_PRESETS } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
@@ -94,8 +94,9 @@ export const ACTIONS = {
   sleep: ['睡覺', 2.5, false],
   fall: ['跌倒', 1.2, false],
   spin: ['轉圈', 1, false],
-  dribble: ['運球（拿著籃球用手一下一下拍；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球）', 2, true],
-  shoot: ['投籃（prop 填籃球；會運球走到籃框前，跳起來雙手把球投進籃框；場上沒有籃框會自動放一個）', 2.2, false],
+  dribble: ['運球、盤球（籃球用手一下一下拍；足球用腳一路帶著走；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球）', 2.4, true],
+  shoot: ['投籃（prop 填籃球；先運球，走到籃框前跳起來雙手投籃；有時候會投不進（miss 填 true 一定不進、false 一定進）；場上沒有籃框會自動放一個）', 2.4, false],
+  trick: ['足球花式（把球挑起來、胸口停球、腳顛一下，再一腳踢出去）', 3.2, false],
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
@@ -208,7 +209,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -350,6 +351,61 @@ export function boardUp(props, actions, duration, notes, chars = []) {
   const inAt = {};
   for (const a of actions) if (a.do === 'board') inAt[a.who] = Math.min(inAt[a.who] ?? Infinity, a.t);
   for (let i = actions.length - 1; i >= 0; i--) { const a = actions[i]; if (a.do !== 'board' && inAt[a.who] !== undefined && a.t > inAt[a.who]) actions.splice(i, 1); }
+}
+
+/**
+ * 球類運動的整理：
+ * - 籃球：有運球的人一定也要投籃（最後一次運球之後時間夠就補一個投籃）；投籃有進有不進：
+ *   劇本沒指定時照固定的亂數（約三成不進），同一個人投兩次以上一定有進也有不進。
+ * - 足球：兩個人以上時沒寫對象的踢是傳給最近的人；只有一個人時踢球改成盤球（帶著球往另一邊走），
+ *   每第二次改成花式（挑球、胸口停球、顛球、一腳踢出去）；盤球沒寫去哪就往比較空的那一邊。
+ */
+export function ballGames(chars, props, actions, duration) {
+  const kindOf = (id) => props.find((p) => p.id === id)?.kind;
+  const people = chars.filter((c) => c.kind === 'person');
+  const posOf = (who, t) => { let x = chars.find((c) => c.id === who)?.x ?? 50; for (const a of actions) { if (a.t >= t) break; if (a.who === who && typeof a.to === 'number') x = a.to; } return x; };
+  const nextOf = (a) => actions.filter((b) => b.who === a.who && b.t > a.t + 0.01).sort((p, q) => p.t - q.t)[0];
+  const room = (a) => Math.min(nextOf(a)?.t ?? duration, duration) - a.t;
+  // 足球
+  let solo = 0;
+  for (const a of actions) {
+    const k = kindOf(a.prop);
+    if (a.do === 'kick' && (k === 'soccer' || k === 'ball') && !a.target) {
+      const me = posOf(a.who, a.t);
+      const mates = people.filter((c) => c.id !== a.who);
+      if (mates.length) { a.target = mates.sort((p, q) => Math.abs(posOf(p.id, a.t) - me) - Math.abs(posOf(q.id, a.t) - me))[0].id; continue; }
+      if (k !== 'soccer') continue;
+      solo++;
+      if (solo % 2 === 0 && room(a) >= 2.6) { a.do = 'trick'; a.dur = Math.min(3.2, room(a)); }
+      else { a.do = 'dribble'; a.to = me < 50 ? Math.min(88, me + 40) : Math.max(12, me - 40); a.dur = Math.max(1.2, Math.min(2.6, room(a))); }
+    }
+    if (a.do === 'dribble' && kindOf(a.prop) === 'soccer' && (a.to === null || a.to === undefined)) { const me = posOf(a.who, a.t); a.to = me < 50 ? Math.min(88, me + 35) : Math.max(12, me - 35); }
+  }
+  // 籃球：有運球就要投籃
+  for (const c of people) {
+    const mine = actions.filter((a) => a.who === c.id);
+    const dr = mine.filter((a) => a.do === 'dribble' && kindOf(a.prop) === 'basketball');
+    if (!dr.length || mine.some((a) => a.do === 'shoot')) continue;
+    const last = dr[dr.length - 1], t = last.t + last.dur;
+    if (mine.some((a) => a.t > last.t + 0.01) || t + 2.2 > duration) continue;
+    const hoop = props.find((p) => p.kind === 'hoop');
+    if (!hoop && props.length >= LIMITS.maxProps) continue;
+    let h = hoop;
+    if (!h) { const x = posOf(c.id, t) > 50 ? 12 : 88; h = { id: `hoop${props.length + 1}`, kind: 'hoop', x, holder: null, color: null, facing: x > 50 ? -1 : 1 }; props.push(h); }
+    actions.push({ t, who: c.id, do: 'shoot', dur: Math.min(2.4, duration - t), prop: last.prop, hoop: h.id });
+  }
+  // 投籃進不進
+  const seed = props.map((p) => p.id).join(',') + chars.map((c) => c.id).join(',');
+  for (const c of people) {
+    const shots = actions.filter((a) => a.who === c.id && a.do === 'shoot').sort((p, q) => p.t - q.t);
+    shots.forEach((a, i) => { if (a.miss === undefined) a.auto = true; a.miss ??= hash(seed, c.id, String(i)) % 100 < 33; });
+    const auto = shots.filter((a) => a.auto);
+    if (shots.length >= 2 && auto.length) {
+      if (shots.every((a) => a.miss)) auto[auto.length - 1].miss = false;
+      else if (shots.every((a) => !a.miss)) auto[0].miss = true;
+    }
+    for (const a of shots) delete a.auto;
+  }
 }
 
 /**
@@ -629,10 +685,16 @@ export function normalizeScript(raw) {
     if (a?.text) out.text = str(a.text, 40);
     // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
     if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
-    if (act === 'shoot' || act === 'dribble') {
-      const own = propRef(a?.prop, who);
-      const ball = own && props.find((q) => q.id === own)?.kind === 'basketball' ? own : propRef('basketball', who);
+    if (act === 'shoot' || act === 'dribble' || act === 'trick') {
+      // 用哪顆球：投籃一定是籃球；運球照劇本寫的，沒寫就用場上的球（有足球沒籃球時是盤足球）；花式是足球
+      const own = propRef(a?.prop, who), ownKind = own && props.find((q) => q.id === own)?.kind;
+      const has = (k) => props.some((q) => q.kind === k);
+      const ball = act === 'shoot' ? (ownKind === 'basketball' ? own : propRef('basketball', who))
+        : act === 'trick' ? (ownKind === 'soccer' || ownKind === 'ball' ? own : propRef(has('soccer') || !has('ball') ? 'soccer' : 'ball', who))
+        : ownKind === 'basketball' || ownKind === 'soccer' || ownKind === 'ball' ? own : propRef(has('basketball') || !has('soccer') ? 'basketball' : 'soccer', who);
       if (ball) out.prop = ball;
+      if (act === 'shoot' && (a?.miss === true || a?.made === false || /miss|沒進|不進|投偏|打框|沒投進/i.test(str(a?.result) + str(a?.text)))) out.miss = true;
+      else if (act === 'shoot' && (a?.miss === false || a?.made === true)) out.miss = false;
       if (act === 'shoot') {
         const ref = [a?.target, a?.to, a?.hoop].map((v) => str(v, 20)).find((v) => v && (props.find((q) => q.id === v)?.kind === 'hoop' || propOf(v) === 'hoop'));
         let h = ref ? props.find((q) => q.id === ref && q.kind === 'hoop') : null;
@@ -671,6 +733,8 @@ export function normalizeScript(raw) {
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   for (let i = actions.length - 1; i >= 0; i--) if (actions[i].queue) actions.splice(i, 1);
+  actions.sort((a, b) => a.t - b.t);
+  ballGames(chars, props, actions, duration);
   actions.sort((a, b) => a.t - b.t);
   paceEntrances(chars, actions, duration);
   actions.sort((a, b) => a.t - b.t);

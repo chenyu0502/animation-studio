@@ -1280,3 +1280,49 @@ test('籃球：拿著籃球走路會用手運球（球在身邊上下彈）；�
   assert.ok(peak < shot.y1, '投籃要從上面落進籃框');
   assert.ok(m.sfx.some((e) => e.kind === 'swish'));
 });
+
+test('投籃會有投不進：打框彈出去、落地；投好幾次至少進一球也至少沒進一球；同一顆球不會同時出現兩顆', () => {
+  const r = normalizeScript({
+    duration: 9, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 40 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 85 }],
+    actions: [0.3, 3.3, 6.3].map((t) => ({ t, who: 'a', do: 'shoot' })),
+  });
+  const shots = r.script.actions.filter((a) => a.do === 'shoot');
+  assert.ok(shots.some((a) => a.miss) && shots.some((a) => !a.miss), '投好幾次要有進有不進');
+  const m = compile(r.script);
+  assert.ok(m.sfx.some((e) => e.kind === 'clank') && m.sfx.some((e) => e.kind === 'swish'));
+  // 寫明「沒進」就一定沒進
+  const r2 = normalizeScript({ duration: 5, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 40 }], props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.3, who: 'a', do: 'shoot', text: '投籃沒進' }] });
+  assert.equal(r2.script.actions.find((a) => a.do === 'shoot').miss, true);
+  for (let t = 0; t < 9; t += 0.05) assert.ok(flying(m, t).filter((f) => f.prop === 'bb').length <= 1, `${t.toFixed(2)} 秒出現兩顆籃球`);
+});
+
+test('一個人踢足球改成盤球（有時花式：挑起、胸口停球、顛球、凌空踢）；兩個人以上互相踢', () => {
+  const r = normalizeScript({
+    duration: 10, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 20 }],
+    props: [{ id: 's', kind: 'soccer', x: 28 }],
+    actions: [0.5, 3.4, 7].map((t) => ({ t, who: 'a', do: 'kick', prop: 's' })),
+  });
+  const dos = r.script.actions.filter((a) => a.who === 'a').map((a) => a.do);
+  assert.ok(!dos.includes('kick'), '一個人不該把球踢走');
+  assert.ok(dos.includes('dribble') && dos.includes('trick'), '要有盤球，也要有花式');
+  const m = compile(r.script);
+  const trick = r.script.actions.find((a) => a.do === 'trick');
+  // 花式途中球會到胸口高度
+  const ys = [];
+  for (let t = trick.t; t < trick.t + 2.5; t += 0.05) { const f = flying(m, t).find((x) => x.prop === 's'); if (f) ys.push(f.wy); }
+  assert.ok(Math.min(...ys) < 900 - 150 * 1.7, '花式要把球挑到胸口以上');
+  assert.ok(m.projectiles.some((p) => p.kick && p.prop === 's'), '花式最後要凌空踢出去');
+
+  const d = normalizeScript({
+    duration: 6, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 25 }, { id: 'b', kind: 'person', x: 70 }],
+    props: [{ id: 's', kind: 'soccer', x: 32 }],
+    actions: [{ t: 0.5, who: 'a', do: 'kick', prop: 's' }, { t: 3, who: 'b', do: 'kick', prop: 's' }],
+  });
+  const kicks = d.script.actions.filter((a) => a.do === 'kick');
+  assert.deepEqual(kicks.map((a) => a.target), ['b', 'a'], '兩個人要互相傳球');
+});

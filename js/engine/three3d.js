@@ -158,7 +158,8 @@ const PEOPLE_CLIPS = {
   throw: { clip: 'Punch', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
-  shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推 // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
+  shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
+  trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
   pickup: { clip: 'PickUp', fit: true },
   open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
   give: { clip: 'Walk_Carry', still: 0.3 },
@@ -1096,6 +1097,14 @@ export function applyPose(inst, st, t, height) {
         turnSide(inst, B['UpperArm' + sd], lift * 1.2 + push * 1.6);
         if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], lift * 1.1 * (1 - push));
       }
+    }
+    // 盤球點球、足球花式（compile.js 算好的角度）：前腳抬起、胸口停球時上身往後仰
+    if (st.legKick && B.UpperLegR) {
+      turnSide(inst, B.UpperLegR, st.legKick.hip);
+      if (B.LowerLegR) turnSide(inst, B.LowerLegR, -st.legKick.knee);
+      const torso = B.Torso ?? B.Chest ?? B.Spine;
+      if (st.legKick.lean && torso) turnSide(inst, torso, st.legKick.lean);
+      fixShoes(inst);
     }
     // 踢：大腿往後抬、膝蓋彎，一半的時間用力往前踢直，再收回（和 2D 的 rig.js 同一個節奏）
     if (C.kick && B.UpperLegR) {
