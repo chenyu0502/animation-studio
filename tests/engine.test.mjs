@@ -1209,3 +1209,25 @@ test('排隊上車：先在車門前排成一列、面向車門，前面的人�
   // 再整理一次（我的作品重新打開）結果一樣
   assert.deepEqual(normalizeScript(r.script).script.actions.map((a) => [a.t, a.who, a.do]), r.script.actions.map((a) => [a.t, a.who, a.do]));
 });
+
+test('球有彈性：落地後會再彈起來幾次、越彈越低，滾一小段才停；打到人會往回彈', () => {
+  const r = normalizeScript({
+    duration: 8, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 25 }, { id: 'b', kind: 'person', x: 70 }],
+    props: [{ id: 'ball', kind: 'ball', holder: 'a' }, { id: 's', kind: 'soccer', holder: 'b' }],
+    actions: [{ t: 0.5, who: 'a', do: 'throw', prop: 'ball' }, { t: 3, who: 'b', do: 'throw', prop: 's', target: 'a' }],
+  });
+  const m = compile(r.script);
+  const throwBall = m.projectiles.find((p) => p.prop === 'ball' && !p.bounce), b = m.projectiles.find((p) => p.prop === 'ball' && p.bounce);
+  assert.ok(b && Math.abs(b.t0 - throwBall.t1) < 1e-9, '球落地後沒有彈跳');
+  const hops = b.arcs.filter((a) => a.kind === 'hop');
+  assert.ok(hops.length >= 2 && hops.every((a, i) => !i || a.h < hops[i - 1].h), '應該彈好幾下、一次比一次低');
+  const ys = []; for (let t = b.t0; t < b.t1; t += 0.02) ys.push(flying(m, t).find((f) => f.prop === 'ball').wy);
+  assert.ok(Math.min(...ys) < ys[0] - 50, '落地後沒有再彈起來');
+  assert.ok(b.x1 > b.x0, '球應該繼續往前滾');
+  const land = m.propEvents.ball.find((e) => e.type === 'land');
+  assert.ok(Math.abs(land.t - b.t1) < 1e-9 && land.x === b.x1, '停下來的位置要接在彈跳之後');
+  // 打到人：往回彈（往丟的人那邊）
+  const s = m.projectiles.find((p) => p.prop === 's' && p.bounce);
+  assert.ok(s.arcs[0].kind === 'fall' && s.x1 > s.x0, '打到人應該掉下來、往回彈');
+});

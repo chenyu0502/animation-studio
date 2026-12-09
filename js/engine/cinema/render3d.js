@@ -6,7 +6,7 @@ import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ 
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
-import { drawEffect, drawProp, fxDuration } from '../things.js';
+import { drawEffect, drawProp, fxDuration, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
@@ -578,7 +578,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     const sp = propSprite('ground:' + p.id, p, style, env, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
     // 寶箱放後面一點：裡面跳出來的東西落在它前面
     const SZ = p.kind === 'chest' ? -0.55 : -0.15;
-    sp.position.set(X, stage.world.heightAt(X, SZ) + (6 + (p.bob ?? 0)) / U, SZ);
+    // 球這類圖置中對齊的道具：整顆放在地面上，不要下半顆陷進土裡
+    sp.position.set(X, stage.world.heightAt(X, SZ) + (Math.max(6, propFoot(p.kind) * CHAR_SCALE) + (p.bob ?? 0)) / U, SZ);
     sp.center.set(0.5, 0.5);
     sp.scale.setScalar(PROP / U);
   }
@@ -601,13 +602,16 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       continue;
     }
     // 從容器裡跳出來的東西：在容器前面往上彈，落點和地上的道具同一排
-    const FZ = f.pop ? -0.15 : 0.3, FK = f.pop ? 1 : 0.85;
+    // 彈跳的球：一路滾回地上道具那一排、大小也變回地上的大小，停下來時不會突然跳位置
+    const bk = f.bounce ? seg(t, f.t0, f.t1) : 0;
+    const FZ = f.pop ? -0.15 : lerp(0.3, -0.15, bk), FK = f.pop ? 1 : lerp(0.85, 1, bk);
     const o3 = prop3d('fly:' + f.prop, f, FK);
     if (o3) { o3.position.set(X, stage.world.heightAt(X, FZ) + (GROUND - f.wy) / U * FK - (f.pop ? 0 : o3.scale.y * 0.4), FZ); o3.rotation.set(f.pop ? 0 : f.spin * 0.6, f.pop ? f.spin : 0, f.pop ? 0 : f.spin); continue; }
     const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);
-    sp.position.set(X, stage.world.heightAt(X, FZ) + (GROUND - f.wy) / U * FK, FZ);
+    // 飛到地面高度時（球彈跳、落地）整顆在地面上
+    sp.position.set(X, stage.world.heightAt(X, FZ) + Math.max(GROUND - f.wy, f.pop ? 0 : propFoot(f.kind) * CHAR_SCALE) / U * FK, FZ);
     sp.material.rotation = f.spin;
-    sp.scale.setScalar((PROP / U) * 0.85);
+    sp.scale.setScalar((PROP / U) * (f.pop ? 0.85 : FK));
   }
 
   // ---- 攝影機

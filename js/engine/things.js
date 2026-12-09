@@ -208,6 +208,8 @@ const ART_BOX = {
   umbrella: [190, 1, 10],
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, [e[3], e[4], e[5]]])),
 };
+/** 道具的圖往 y 下面延伸多少（sz 單位）：球這類置中對齊的圖，放在地上時下半顆在 y 下面 */
+export const propFoot = (kind) => { const b = ART_BOX[kind]; return b ? b[2] + b[0] * (1 - b[1]) : 0; };
 function artProp(pt, p, x, y, sz, facing, spin) {
   const box = ART_BOX[p.kind];
   // 擴充道具沒有程式畫的版本：畫風沒有提供圖時一律用 Fluent 平面版

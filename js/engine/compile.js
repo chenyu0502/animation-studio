@@ -5,6 +5,12 @@ import { CRITTERS } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
+
+/** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
+export const BOUNCY = new Set(['ball', 'soccer', 'basketball']);
+/** 球在地上時球心的高度（2D 地上道具畫在 GROUND - 6，球的圖往上再 2） */
+const BALL_FLOOR = GROUND - 8;
+const GRAVITY = 2450; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
 
@@ -459,9 +465,21 @@ export function compile(script) {
         projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x, x1: toX, hit: hits[0] ?? (snowman ? 'snowman' : null), high: snowman ? 1.15 : big ? 1.6 : 1, facing, k, big });
         propEvents[pid].push({ t: rel, type: 'fly' });
         const kind = propById[pid].kind;
-        propEvents[pid].push({ t: tEnd, type: kind === 'snowball' ? 'gone' : 'land', x: toX + facing * 60 });
         sfx.push({ t: rel, kind: 'whoosh', pan: panOf(from.x) });
-        sfx.push({ t: tEnd, kind: hits.length || snowman ? 'hit' : 'thud', pan: panOf(toX) });
+        if (BOUNCY.has(kind)) {
+          // 球：打到人就往回彈、掉下來；落在地上就往前彈幾下（一次比一次低），最後滾一小段停下
+          const struck = hits.length || snowman;
+          const b = bounceOf(tEnd, toX, struck ? -facing : facing, struck ? (snowman ? 150 * SNOWMAN_K : 160) * CHAR_SCALE - 8 : 0, pid, k);
+          projectiles[projectiles.length - 1].floor = !struck;
+          projectiles.push(b);
+          propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
+          if (struck) sfx.push({ t: tEnd, kind: 'hit', pan: panOf(toX) });
+          b.arcs.forEach((a, i) => { if (a.kind !== 'fall' || i) sfx.push({ t: b.t0 + a.t0, kind: 'bounce', vol: Math.min(1, 0.35 + a.h / 120), pan: panOf(lerp(b.x0, b.x1, 0.5)) }); });
+          if (!struck) sfx.push({ t: tEnd, kind: 'bounce', vol: 1, pan: panOf(toX) });
+        } else {
+          propEvents[pid].push({ t: tEnd, type: kind === 'snowball' ? 'gone' : 'land', x: toX + facing * 60 });
+          sfx.push({ t: tEnd, kind: hits.length || snowman ? 'hit' : 'thud', pan: panOf(toX) });
+        }
         for (const id of hits) {
           autoFx.push({ t: tEnd, kind: 'impact', at: id, auto: true, shake: big ? 2.2 : 1 });
           segs[id].push({ t0: tEnd, t1: tEnd + (big ? 0.8 : 0.45), act: '_hit', overlay: true, from: facing, big });
@@ -757,6 +775,20 @@ export function driveAt(p, t) {
   return { x: stop, facing: dir, moving: false, speed: 0 };
 }
 
+/**
+ * 球彈跳：h0 是開始時離地多高（打到人時從那個高度掉下來；0 是剛落地）。
+ * 每次彈起的高度是上一次的 45%，低於 6px 就改成在地上滾，滾 0.45 秒停下；水平一路往 dir 方向前進、越來越慢。
+ */
+function bounceOf(t0, x0, dir, h0, prop, k = 1) {
+  const arcs = [];
+  let tt = 0, h;
+  if (h0 > 0) { const T = Math.sqrt((2 * h0) / GRAVITY); arcs.push({ kind: 'fall', t0: 0, t1: T, h: h0 }); tt = T; h = h0 * 0.4; } else h = 90 * CHAR_SCALE * 0.5;
+  while (h >= 6) { const T = 2 * Math.sqrt((2 * h) / GRAVITY); arcs.push({ kind: 'hop', t0: tt, t1: tt + T, h }); tt += T; h *= 0.45; }
+  arcs.push({ kind: 'roll', t0: tt, t1: tt + 0.45, h: 0 }); tt += 0.45;
+  const dist = (h0 > 0 ? 160 : 260) * CHAR_SCALE * 0.6;
+  return { prop, from: null, bounce: true, t0, t1: t0 + tt, x0, x1: clamp(x0 + dir * dist, -200, W + 200), facing: dir, k, arcs };
+}
+
 /** 落在地上的道具（沒人拿、沒在飛、沒消失） */
 export function groundProps(model, t) {
   const out = [];
@@ -797,10 +829,18 @@ export function flying(model, t) {
     const u = seg(t, p.t0, p.t1);
     // 從容器裡跳出來：往上彈再落在地上，轉一圈回正
     if (p.pop) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, GROUND - 6, EZ.i(u)) - Math.sin(u * Math.PI) * 150 * CHAR_SCALE, spin: u * Math.PI * 2 };
+    if (p.bounce) {
+      const tau = t - p.t0, a = p.arcs.find((r) => tau < r.t1) ?? p.arcs[p.arcs.length - 1];
+      const v = seg(tau, a.t0, a.t1);
+      const up = a.kind === 'fall' ? a.h * (1 - v * v) : a.kind === 'hop' ? 4 * a.h * v * (1 - v) : 0;
+      const wx = lerp(p.x0, p.x1, EZ.o(seg(t, p.t0, p.t1)));
+      // 滾動：轉的角度 = 走的距離 ÷ 半徑
+      return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx, wy: BALL_FLOOR - up, spin: (wx - p.x0) / (22 * CHAR_SCALE) };
+    }
     const dx = Math.abs(p.x1 - p.x0);
     const hi = p.high ?? 1;
     // 大雪球從頭上舉著丟出去；打雪人打在帽子的高度
-    const y0 = GROUND - (p.big ? 300 : 170) * CHAR_SCALE, y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - 160 * CHAR_SCALE : GROUND - 20;
+    const y0 = GROUND - (p.big ? 300 : 170) * CHAR_SCALE, y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - 160 * CHAR_SCALE : p.floor ? BALL_FLOOR : GROUND - 20;
     return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx: lerp(p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * (120 + dx * 0.12) * hi, spin: u * 9 };
   });
   for (const h of model.hats ?? []) {
