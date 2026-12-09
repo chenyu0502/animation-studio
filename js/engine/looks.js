@@ -241,7 +241,7 @@ export const VOICE_PRESETS = {
   'tw-girl': ['小女孩（曉雨）', 'girl'], 'tw-boy': ['小男孩（雲哲・調高）', 'boy'],
   'tw-teen-girl': ['少女（曉雨）', 'girl'], 'tw-teen-boy': ['少年（雲哲・微調高）', 'boy'],
   'tw-woman': ['女性（曉臻）', 'woman'], 'tw-man': ['男性（雲哲）', 'man'],
-  'tw-grandma': ['奶奶（曉臻・低沉放慢）', 'old-woman'], 'tw-grandpa': ['爺爺（雲哲・低沉放慢）', 'old-man'],
+  'tw-grandma': ['奶奶（曉臻・低沉沙啞）', 'old-woman'], 'tw-grandpa': ['爺爺（雲哲・低沉沙啞）', 'old-man'],
   'cn-girl': ['小女孩（曉雙，普通話）', 'girl'], 'cn-boy': ['小男孩（雲夏，普通話）', 'boy'],
   'cn-woman': ['女性（曉曉，普通話）', 'woman'], 'cn-man': ['男性（雲希，普通話）', 'man'],
 };
