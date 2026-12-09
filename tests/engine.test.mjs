@@ -1361,3 +1361,32 @@ test('服裝配合活動：踢足球穿球隊服、打籃球穿籃球背心、�
   const bed = normalizeScript({ duration: 4, scene: 'room', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 1, who: 'a', do: 'sleep' }] });
   assert.equal(bed.script.characters[0].look.outfit, 'pajamas');
 });
+
+test('游泳：一定換上泳裝（指定的服裝也換）、海邊與海底穿泳裝；游的時候身體趴平浮在水面，海底場景浮在水中間', () => {
+  const r = normalizeScript({
+    duration: 6, scene: 'park',
+    characters: [{ id: 'a', voice: 'boy', size: 'small', x: 20, outfit: '西裝' }, { id: 'b', voice: 'woman', x: 70 }],
+    actions: [{ t: 0.5, who: 'a', do: '游泳', to: 55, dur: 4 }],
+  });
+  const [a, b] = r.script.characters;
+  assert.equal(r.script.actions[0].do, 'swim');
+  assert.equal(a.look.outfit, 'swimsuit', '下水一定穿泳裝');
+  assert.equal(a.look.shoes, a.look.skin, '打赤腳');
+  assert.equal(b.look, undefined, '公園裡沒游泳的人不換');
+  assert.deepEqual(normalizeScript(r.script).script.characters, r.script.characters);
+  const m = compile(r.script);
+  const mid = charState(m, 'a', 2.5);
+  assert.equal(mid.swim, 1);
+  assert.ok(Math.abs(mid.pose.rot - Math.PI / 2) < 1e-6, '身體趴平');
+  assert.ok(mid.swimUp > 0 && mid.swimUp < 100, '浮在水面');
+  assert.ok(mid.x > stageX(20) && mid.x < stageX(55), '邊游邊前進');
+  assert.ok(charState(m, 'a', 0.55).swim < 1, '慢慢趴下去');
+  assert.equal(charState(m, 'a', 5.5).swim, 0, '游完站起來');
+
+  const beach = normalizeScript({ duration: 4, scene: 'beach', characters: [{ id: 'a', voice: 'man', x: 30 }, { id: 'b', voice: 'girl', x: 60 }], actions: [] });
+  assert.deepEqual(beach.script.characters.map((c) => c.look.outfit), ['swimsuit', 'swimsuit']);
+  assert.equal(beach.script.characters[1].look.gender, 'female');
+  assert.equal(beach.script.characters[0].look.hair, 'short', '沒寫髮型的男生不會分到長髮');
+  const sea = normalizeScript({ duration: 4, scene: 'sea', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 0.5, who: 'a', do: 'swim', to: 60, dur: 3 }] });
+  assert.ok(charState(compile(sea.script), 'a', 2).swimUp > 120, '海底場景在水中間游');
+});

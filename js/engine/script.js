@@ -96,6 +96,7 @@ export const ACTIONS = {
   spin: ['轉圈', 1, false],
   dribble: ['運球、盤球（籃球用手一下一下拍；足球用腳一路帶著走；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球）', 2.4, true],
   shoot: ['投籃（prop 填籃球；先運球，走到籃框前跳起來雙手投籃；有時候會投不進（miss 填 true 一定不進、false 一定進）；場上沒有籃框會自動放一個）', 2.4, false],
+  swim: ['游泳（to 填位置就游過去；會自動換上泳裝；海底場景在水中游，其他場景在水面上游，身邊有一片水）', 2.4, true],
   trick: ['足球花式（把球挑起來、胸口停球、腳顛一下，再一腳踢出去）', 3.2, false],
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
@@ -209,7 +210,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -361,7 +362,7 @@ export function boardUp(props, actions, duration, notes, chars = []) {
  *   每第二次改成花式（挑球、胸口停球、顛球、一腳踢出去）；盤球沒寫去哪就往比較空的那一邊。
  */
 /** 服裝款式：OUTFITS 的鍵，或中文名稱（足球隊服、睡衣…） */
-const OUTFIT_WORDS = { 球衣: 'soccer', 足球衣: 'soccer', 足球服: 'soccer', 籃球衣: 'basketball', 籃球服: 'basketball', 球隊背心: 'basketball', 運動服: 'sport', 運動衣: 'sport', 睡衣: 'pajamas', 羽絨衣: 'puffer', 羽絨外套: 'puffer', 外套: 'coat', 大衣: 'coat', 毛衣: 'sweater', 西裝: 'suit', 制服: 'uniform', 洋裝: 'dress', 裙子: 'skirt', 和服: 'kimono', 廚師服: 'chef', 醫師袍: 'doctor', 白袍: 'doctor', 工作服: 'worker', 軍服: 'soldier', 便服: 'casual', 休閒服: 'casual', 背心: 'outdoor' };
+const OUTFIT_WORDS = { 球衣: 'soccer', 足球衣: 'soccer', 足球服: 'soccer', 籃球衣: 'basketball', 籃球服: 'basketball', 球隊背心: 'basketball', 運動服: 'sport', 運動衣: 'sport', 睡衣: 'pajamas', 羽絨衣: 'puffer', 羽絨外套: 'puffer', 外套: 'coat', 大衣: 'coat', 毛衣: 'sweater', 西裝: 'suit', 制服: 'uniform', 洋裝: 'dress', 裙子: 'skirt', 和服: 'kimono', 廚師服: 'chef', 醫師袍: 'doctor', 白袍: 'doctor', 工作服: 'worker', 軍服: 'soldier', 便服: 'casual', 休閒服: 'casual', 背心: 'outdoor', 泳裝: 'swimsuit', 泳衣: 'swimsuit', 泳褲: 'swimsuit', 比基尼: 'swimsuit', swimwear: 'swimsuit' };
 function outfitOf(v) {
   const s = str(v, 20);
   if (!s) return null;
@@ -371,46 +372,51 @@ function outfitOf(v) {
 }
 const FEMALE_VOICES = new Set(['girl', 'woman', 'old-woman']);
 /**
- * 依活動換衣服：踢足球穿球隊服、打籃球穿籃球背心、在房間睡覺穿睡衣、下雪的戶外穿羽絨外套、海邊穿背心短褲。
- * 劇本寫了 outfit、或角色建立時選好的服裝照原樣；沒有外觀的人物依聲音推性別與年齡，髮型、髮色、上衣顏色、聲音都保留，
+ * 依活動換衣服：踢足球穿球隊服、打籃球穿籃球背心、在房間睡覺穿睡衣、下雪的戶外穿羽絨外套、海邊與海底穿泳裝。
+ * 下水游泳一定穿泳裝；其他情況劇本寫了 outfit、或角色建立時選好的服裝照原樣；沒有外觀的人物依聲音推性別與年齡，髮型、髮色、上衣顏色、聲音都保留，
  * 只是衣服款式換了（球衣用原本的上衣顏色，同一齣戲裡每個人還是分得出來）。
  */
 function dressUp(chars, props, actions, scene, weather) {
   const kindOf = (id) => props.find((p) => p.id === id)?.kind;
-  for (const c of chars) {
-    if (c.kind !== 'person') continue;
-    let outfit = c.wantOutfit ?? null;
-    delete c.wantOutfit;
-    if (!outfit && c.outfitSet) { delete c.outfitSet; continue; }
-    delete c.outfitSet;
+  chars.forEach((c, i) => {
+    const hairSet = c.hairSet;
+    delete c.hairSet;
+    if (c.kind !== 'person') return;
+    const mine = actions.filter((a) => a.who === c.id);
+    // 下水游泳一定穿泳裝（指定的服裝也換掉）
+    let outfit = mine.some((a) => a.do === 'swim') ? 'swimsuit' : c.wantOutfit ?? null;
+    const set = c.outfitSet;
+    delete c.wantOutfit; delete c.outfitSet;
+    if (!outfit && set) return;
     if (!outfit) {
-      const mine = actions.filter((a) => a.who === c.id);
       const balls = new Set([...mine.map((a) => kindOf(a.prop)), ...props.filter((p) => p.holder === c.id).map((p) => p.kind)]);
       const plays = (k, acts) => balls.has(k) && mine.some((a) => acts.includes(a.do) && kindOf(a.prop) === k);
-      if (plays('basketball', ['dribble', 'shoot']) || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
+      if (scene === 'sea' || scene === 'beach') outfit = 'swimsuit';
+      else if (plays('basketball', ['dribble', 'shoot']) || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
       else if (plays('soccer', ['kick', 'trick', 'dribble'])) outfit = 'soccer';
       else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
       else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
-      else if (scene === 'beach') outfit = 'outdoor';
     }
-    if (!outfit) continue;
-    if (c.look?.outfit === outfit) continue;
+    if (!outfit || c.look?.outfit === outfit) return;
     const voice = c.voice, size = c.size;
     const base = c.look ?? {
       gender: FEMALE_VOICES.has(voice) ? 'female' : 'male',
       age: ['boy', 'girl'].includes(voice) ? 'child' : /^old-/.test(voice) ? 'elder' : 'adult',
-      hair: c.hair, hairColor: c.hairColor,
+      // 劇本沒寫髮型時依性別挑（原本的預設輪流用短髮、長髮、刺蝟頭，男生可能分到長髮）
+      hair: hairSet ? c.hair : (FEMALE_VOICES.has(voice) ? ['long', 'ponytail', 'bob'] : ['short', 'spiky', 'buzz'])[i % 3], hairColor: c.hairColor,
     };
     // 款式換了，配色重來：沒有外觀的人物用原本的上衣顏色當主色（每個人顏色不同，分得出誰是誰）
     const look = normalizeLook({ ...base, outfit, main: undefined, second: undefined, accent: undefined, fabric: undefined, voice: VOICE_PRESETS[voice] ? voice : base.voice });
     if (!c.look) {
       look.main = c.color;
-      if (outfit === 'basketball') look.second = c.color;
+      if (outfit === 'basketball' || outfit === 'swimsuit') look.second = c.color;
     }
+    // 泳裝打赤腳：鞋子用膚色
+    if (outfit === 'swimsuit') look.shoes = look.skin;
     applyLook(c, look);
     c.voice = voice;
     if (size === 'big') c.size = size;
-  }
+  });
 }
 
 export function ballGames(chars, props, actions, duration) {
@@ -531,6 +537,7 @@ export function normalizeScript(raw) {
       facing: str(c?.facing).toLowerCase() === 'left' || Number(c?.facing) < 0 ? -1 : 1,
     });
     const me = chars[chars.length - 1];
+    if (HAIRS.includes(str(c?.hair).toLowerCase())) me.hairSet = true;
     if (species) {
       me.species = species;
       me.color = SPECIES[species].color; // 身體顏色跟著頭

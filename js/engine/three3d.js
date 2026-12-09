@@ -159,6 +159,7 @@ const PEOPLE_CLIPS = {
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
+  swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
   trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
   pickup: { clip: 'PickUp', fit: true },
   open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
@@ -439,6 +440,7 @@ function lookColors(L) {
   for (const n of second) out[n] = [L.second, cloth];
   for (const n of accent) out[n] = [L.accent];
   for (const n of skirtOf(L)?.legs ?? []) out[n] = [L.skin]; // 穿裙子：褲子藏在裙子下面，露出來的部分當成光腿
+  if (L.outfit === 'swimsuit' && L.gender !== 'female') out.Shirt = [L.skin]; // 男生泳褲：打赤膊
   return out;
 }
 
@@ -1106,6 +1108,16 @@ export function applyPose(inst, st, t, height) {
       if (st.legKick.lean && torso) turnSide(inst, torso, st.legKick.lean);
       fixShoes(inst);
     }
+    // 游泳（自由式）：兩隻手一前一後整圈划水，腳上下打水，頭抬起來看前面（和 2D 的 rig.js 同一個節奏）
+    if (C.swim && st.swim > 0) {
+      const ph = t * 5.2, k = st.swim, TAU2 = Math.PI * 2;
+      if (B.UpperArmR) turnSide(inst, B.UpperArmR, (Math.PI - (ph % TAU2)) * k);
+      if (B.UpperArmL) turnSide(inst, B.UpperArmL, (Math.PI - ((ph + Math.PI) % TAU2)) * k);
+      if (B.UpperLegR) turnSide(inst, B.UpperLegR, 0.3 * Math.sin(ph * 2) * k);
+      if (B.UpperLegL) turnSide(inst, B.UpperLegL, -0.3 * Math.sin(ph * 2) * k);
+      if (B.Head) turnSide(inst, B.Head, -1.0 * k);
+      fixShoes(inst);
+    }
     // 踢：大腿往後抬、膝蓋彎，一半的時間用力往前踢直，再收回（和 2D 的 rig.js 同一個節奏）
     if (C.kick && B.UpperLegR) {
       const u = clamp(tau / dur), wind = EZ.io(clamp(u / 0.38)), hit = EZ.o(clamp((u - 0.38) / 0.14)), back = EZ.io(clamp((u - 0.68) / 0.32));
@@ -1118,6 +1130,20 @@ export function applyPose(inst, st, t, height) {
 }
 /** 讓骨頭繞角色的左右軸（模型座標的 x 軸）轉 a：正的是往前（腳往前抬、膝蓋往後彎是負的） */
 const SIDE = -1; // 模型座標 -x 軸轉正角度是往前（實際畫出來對過方向）
+/**
+ * 游泳：整個人往前趴平（繞模型的左右軸轉 90 度），身體中段移回原本站的位置，再往上浮 up。
+ * len 是身高、up 是離地高度（同一個單位：3D 動畫風用像素、3D 電影風用公尺）；動畫本身已經趴平的（寫實人物的游泳動畫）不再轉。
+ */
+export function swimBody(inst, st, len, up, flat = false) {
+  const k = st.swim ?? 0;
+  if (!k) return;
+  const { THREE } = T, r = inst.root;
+  if (!flat) r.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-SIDE, 0, 0), (Math.PI / 2) * k));
+  const d = new THREE.Vector3(0, 1, 0).applyQuaternion(r.quaternion);
+  if (!flat) { r.position.x -= d.x * len * 0.5; r.position.z -= d.z * len * 0.5; }
+  // 已經趴平的動畫：身體在原本骨盆的高度，往下移到水面
+  r.position.y += up + (flat ? -len * 0.5 : len * 0.1) * k;
+}
 function turnSide(inst, bone, a) {
   if (!a || !bone.parent) return;
   const { THREE } = T;
@@ -1212,6 +1238,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
     const up = ((C?.lift ?? 0) + (ch.swimY ?? 0) + (flier ? Math.sin(t * 2.4) * 12 : 0)) * (1 - clamp((st.pose?.lie ?? 0) + (st.pose?.sit ?? 0)) * 0.85);
     inst.root.position.set(st.x, -(GROUND - up * S), 0);
+    swimBody(inst, st, height, (st.swimUp ?? 0) * S);
     if (pel) {
       inst.root.updateMatrixWorld(true);
       const now = inst.root.localToWorld(pel.clone());

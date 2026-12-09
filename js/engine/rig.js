@@ -11,7 +11,7 @@ import { PEEP } from './peeps.js';
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN0 = '#ffd9bf';
 /** 球衣的袖子與褲長（2D）：短袖或無袖、短褲 */
-const KITS = { soccer: { sleeveless: false }, basketball: { sleeveless: true } };
+const KITS = { soccer: { sleeveless: false }, basketball: { sleeveless: true }, swimsuit: { sleeveless: true, swim: true } };
 
 // ======================================================================
 //  姿勢
@@ -55,6 +55,13 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(0.3, 2.8, air), 0.2]; p.armB = [lerp(-0.3, 2.6, air), 0.2]; p.expr = 'happy';
       // 擠壓伸展：蹲下與落地時壓扁，剛離地時拉長
       p.sq = 1 - 0.12 * crouch + 0.1 * (u > 0.22 && u < 0.5 ? s(((u - 0.22) / 0.28) * Math.PI) : 0); break;
+    }
+    case 'swim': {
+      // 自由式（側面看）：身體由 charState 轉成水平（rot），手臂一前一後整圈划水，腳上下打水，頭抬起來看前面
+      const ph = ctx.time * 5.2;
+      p.armF = [Math.PI - (ph % TAU), 0.15]; p.armB = [Math.PI - ((ph + Math.PI) % TAU), 0.15];
+      p.legF = [0.2 * s(ph * 2), 0.2]; p.legB = [-0.2 * s(ph * 2), 0.2];
+      p.head = -0.7; p.expr = 'happy'; p.mouth = 0.2; break;
     }
     case 'wave':
       p.armF = [2.6, 0.5 + 0.45 * s(tau * 14)]; p.head = 0.06; p.expr = 'happy'; p.mouth = 0.4; break;
@@ -420,7 +427,7 @@ function drawPerson(pt, ch, st, drawProp) {
   if (p.sitK) hipY = GROUND - lerp(reach, p.seatH ?? 36 * S, p.sitK) - p.bodyY * 0;
   const X = st.x;
   // 局部座標（面向右），最後依 facing 鏡射、依 rot 繞腳底旋轉
-  const pivot = [X, GROUND];
+  const pivot = [X, GROUND], swimMid = reach + torso * 0.45;
   // 擠壓伸展：以腳底為基準垂直縮放，水平反向補償，體積看起來不變
   const sq = p.sq ?? 1, sqX = 1 / Math.sqrt(sq);
   const tr = ([x, y]) => {
@@ -429,6 +436,8 @@ function drawPerson(pt, ch, st, drawProp) {
       const c = Math.cos(p.rot * f), s = Math.sin(p.rot * f), dx = lx, dy = ly - pivot[1];
       lx = dx * c - dy * s; ly = pivot[1] + dx * s + dy * c;
     }
+    // 游泳：趴平後把身體中段移回原本的位置，再浮到水面
+    if (p.swim) { lx -= f * swimMid * Math.sin(p.rot); ly -= (st.swimUp ?? 0) * S; }
     return [X + lx, ly];
   };
   const T = (P) => P.map(tr);
@@ -453,6 +462,8 @@ function drawPerson(pt, ch, st, drawProp) {
   // 球衣：足球隊服短袖、籃球背心無袖，都穿短褲（露出來的手腳畫膚色）
   const kit = KITS[ch.look?.outfit];
   const armUp = kit?.sleeveless ? SKIN : outfit, armLo = kit ? SKIN : outfit, legLo = kit ? SKIN : null;
+  // 泳裝：男生打赤膊（身體膚色、大腿是泳褲），女生連身泳衣（大腿露出來）
+  const male = ch.look?.gender !== 'female', top = kit?.swim && male ? SKIN : outfit, legUp = kit?.swim && !male ? SKIN : null;
 
   // 後方四肢
   pt.fill(T(capsulePts(...shB, ...elB, armW)), armUp === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB1', z: 'back' });
@@ -466,7 +477,7 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T(capsulePts(h[0] - u[0] * r * 0.9 - u[1] * r, h[1] - u[1] * r * 0.9 + u[0] * r, h[0] - u[0] * r * 0.9 + u[1] * r, h[1] - u[1] * r * 0.9 - u[0] * r, r * 0.42, r * 0.42, 8)), shade(mitt.color, -0.2), { key: key + k + 'c' });
   };
   drawHand(handB, elB, 11 * S, shade(SKIN, -0.08), 'hB');
-  pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(pants, -0.15), { key: key + 'lB1' });
+  pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(legUp ?? pants, -0.15), { key: key + 'lB1' });
   pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(legLo ?? pants, -0.15), { key: key + 'lB2' });
   pt.fill(T(ellipsePts(footB[0] + 8 * S, footB[1] - 4 * S, 18 * S, 10 * S, 0, 16)), shoe, { key: key + 'sB' });
   // 手繪繪本風：頭換成 Open Peeps 的手繪頭與表情臉（style.headArt，engine/peeps.js）
@@ -492,8 +503,9 @@ function drawPerson(pt, ch, st, drawProp) {
   // 身體
   // 角色建立的性別：女生身體窄一點、男生寬一點
   const tw = ch.look?.gender === 'female' ? 0.9 : ch.look?.gender === 'male' ? 1.06 : 1;
-  pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), outfit, { key: key + 'torso', role: 'outfit' });
-  pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
+  pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), top, { key: key + 'torso', role: 'outfit' });
+  if (top !== outfit) pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.08), lerp(hip[1], neck[1], 0.08)], 34.5 * S * tw, 34 * S * tw, 12)), pants, { key: key + 'trunks', role: 'outfit' }); // 泳褲
+  else pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
   // 高領毛衣：脖子一圈高領；羽絨外套：毛毛領（頭畫在後面會蓋住上緣）
   if (hasEx('turtleneck')) {
     pt.fill(T(capsulePts(neck[0], neck[1] + 8 * S, neck[0] + Math.sin(p.lean) * 14 * S, neck[1] - 12 * S, 17 * S, 15 * S, 12)), shade(hasEx('turtleneck'), -0.04), { key: key + 'turtle', role: 'outfit' });
@@ -518,7 +530,7 @@ function drawPerson(pt, ch, st, drawProp) {
   if (hasEx('puffer')) for (const t of [0.2, 0.38, 0.56, 0.74]) pt.line(T([along(t, -bodyW / S + 3), along(t - 0.03, 0), along(t, bodyW / S - 3)]), shade(outfit, -0.2), 2.5 * S, { key: key + 'puf' + t });
   if (hasEx('pocket')) pt.fill(T([along(0.7, 12), along(0.7, 24), along(0.56, 24), along(0.56, 12)]), shade(hasEx('pocket'), -0.08), { key: key + 'pocket' });
   // 前方腿
-  pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), pants, { key: key + 'lF1' });
+  pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), legUp ?? pants, { key: key + 'lF1' });
   pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), legLo ?? pants, { key: key + 'lF2' });
   pt.fill(T(ellipsePts(footF[0] + 8 * S, footF[1] - 4 * S, 19 * S, 10 * S, 0, 16)), shoe, { key: key + 'sF' });
   if (skirt) {

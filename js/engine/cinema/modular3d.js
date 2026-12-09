@@ -28,7 +28,7 @@ const OUTFIT = {
   suit: ['men_suit', 'women_suit'], office: ['men_suit', 'women_suit'], tuxedo: ['men_suit', 'women_formal'], classy: ['men_suit', 'women_formal'],
   dress: ['men_suit', 'women_formal'], skirt: ['men_casual_2', 'women_formal'], worker: ['men_worker', 'women_worker'], outdoor: ['men_adventurer', 'women_adventurer'],
   soldier: ['men_swat', 'women_soldier'], uniform: ['men_swat', 'women_soldier'], knight: ['men_king', 'women_medieval'], mage: ['men_adventurer', 'women_witch'],
-  street: ['men_punk', 'women_punk'], sport: ['men_beach', 'women_casual'], soccer: ['men_beach', 'women_casual'], basketball: ['men_beach', 'women_casual'], doctor: ['men_suit', 'women_suit'], cowboy: ['men_farmer', 'women_adventurer'],
+  street: ['men_punk', 'women_punk'], sport: ['men_beach', 'women_casual'], soccer: ['men_beach', 'women_casual'], swimsuit: ['men_beach', 'women_casual'], basketball: ['men_beach', 'women_casual'], doctor: ['men_suit', 'women_suit'], cowboy: ['men_farmer', 'women_adventurer'],
 };
 function choices(ch) {
   const f = ch.look ? ch.look.gender === 'female' : FEMALE.includes(ch.voice);
@@ -40,10 +40,23 @@ function choices(ch) {
   return f ? CASUAL.f : CASUAL.m;
 }
 
+/**
+ * 寫實人物沒有泳裝模型：男生用海灘裝（打赤膊＋短褲），短褲換成泳褲的顏色；
+ * 女生用休閒裝，上衣換成泳衣的顏色，長褲和鞋子換成膚色（光腿、打赤腳）
+ */
+function recolorOf(ch, model) {
+  const L = ch.look;
+  if (L?.outfit !== 'swimsuit') return null;
+  const skin = L.skin ?? '#f3c6a5';
+  if (model === 'men_beach') return { Red_Dark: L.main, LightBrown: skin };
+  if (model === 'women_casual') return { White: L.main, Grey: skin, Orange: skin };
+  return null;
+}
+
 /** 整個卡司一起分配：人物換成寫實模型（同一清單依出場順序輪流），動物照 3D 電影風的分配 */
 const casting = new Map();
 export function realAssign(cast) {
-  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}:${c.wear ? JSON.stringify(c.wear) : ''}`).join('|');
+  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}:${c.look?.main ?? ''}:${c.wear ? JSON.stringify(c.wear) : ''}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const base = assign(cast, true), out = new Map(), used = new Map();
   let n = 0;
@@ -54,7 +67,7 @@ export function realAssign(cast) {
     used.set(pick, (used.get(pick) ?? 0) + 1);
     const f = pick.startsWith('women');
     out.set(ch.id, { real: true, file: 'modular/' + pick, model: pick, anims: f ? 'anims_women' : 'anims_men', animal: false, order: n++,
-      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, lookKey: (ch.look?.skin ?? '') + (ch.wear ? JSON.stringify(ch.wear) : ''), wear: ch.wear ?? null });
+      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, recolor: recolorOf(ch, pick), lookKey: (ch.look?.skin ?? '') + JSON.stringify(recolorOf(ch, pick)) + (ch.wear ? JSON.stringify(ch.wear) : ''), wear: ch.wear ?? null });
   }
   casting.set(sig, out);
   return out;
@@ -108,6 +121,7 @@ export const REAL_CLIPS = {
   dribble: { clip: 'Walk_Loop', loop: true, stride: 0.93 }, // 運球：拍球的手由 three3d.js 的 applyPose 補
   shoot: { clip: 'Jump', fit: true, hop: true, shoot: true }, // 投籃：跳起來，雙手往上推
   trick: { clip: 'Idle_Loop', loop: true }, // 足球花式：腳和上身由 applyPose 依 st.legKick 擺
+  swim: { clip: 'Swim_Fwd_Loop', loop: true }, // 游泳：UAL 的自由式（身體本來就是平的）
 };
 
 /** 程式補的動作：跳躍、歡呼離地的高度（身高的倍數）、哭的時候低頭。seat：這個動作要放椅子 */
@@ -168,6 +182,8 @@ export function realInstance(a) {
     o.frustumCulled = false;
     o.castShadow = true; o.receiveShadow = true;
     if (skin && o.material?.name === 'Skin') { o.material = o.material.clone(); o.material.color.copy(skin); }
+    const rc = a.recolor?.[o.material?.name];
+    if (rc) { o.material = o.material.clone(); o.material.color.set(rc); }
   });
   if (wantsBag(a) && modelLoaded(BAG) && bones.Chest) {
     // 預設姿勢下量：背包貼在背後（模型面向 +z，背是身體的最後面），上緣在胸口骨頭附近，高約身高的 0.26

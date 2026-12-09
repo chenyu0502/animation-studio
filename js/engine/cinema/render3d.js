@@ -8,7 +8,7 @@ import { HOOP, charState, flying, groundProps, rimOf, stageX } from '../compile.
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -505,6 +505,23 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
+      swimBody(inst, st, hm, ((st.swimUp ?? 0) * S) / U, a.real);
+      // 在水面游泳：身邊一片半透明的水（海底場景本來就在水裡，不畫）
+      if (st.swim > 0 && s.scene !== 'sea') {
+        const w = solid('water:' + ch.id, () => {
+          const { THREE } = three();
+          const g = new THREE.Group();
+          const water = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: '#3f9fd8', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.78, depthWrite: false }));
+          water.rotation.x = -Math.PI / 2; water.name = 'w';
+          const foam = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#eaf8ff', transparent: true, opacity: 0.9, depthWrite: false }));
+          foam.rotation.x = -Math.PI / 2; foam.position.y = 0.002;
+          g.add(water, foam);
+          return g;
+        });
+        w.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material.opacity = (m.name === 'w' ? 0.78 : 0.9) * st.swim; } });
+        w.scale.set(hm * 0.85, 1, hm * 0.5);
+        w.position.set(X, Y + (((st.swimUp ?? 0) * S) / U) * 0.85, Z);
+      }
       // 正在上車：轉身背對鏡頭，往後走進車門（走到車身裡面就被車擋住），同時踏上一階
       if (st.boardK > 0) {
         const bz = (PROPS3D[propKindOf(st.boardOn)]?.z ?? -2.2) + 0.7, k = st.boardK;

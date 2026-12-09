@@ -14,6 +14,8 @@ const GRAVITY = 2450;
 /** 踢球時球在腳前面多遠（2D 世界座標） */
 const KICK_FOOT = 34 * CHAR_SCALE;
 /** 籃球架（2D 世界座標，乘 CHAR_SCALE）：籃框中心離柱子多遠、離地多高；投籃時站在籃框前多遠 */
+/** 游泳時身體中線離地面多高（像素，再乘角色大小）；海底場景再往上浮 */
+export const SWIM_UP = 40, SEA_UP = 120;
 export const HOOP = { rim: 75, height: 330, board: 42, r: 30, shot: 190 };
 /** 籃框中心（2D 世界座標） */
 export const rimOf = (p, x = stageX(p.x)) => ({ x: x + (p.facing ?? 1) * HOOP.rim * CHAR_SCALE, y: GROUND - HOOP.height * CHAR_SCALE });
@@ -943,7 +945,14 @@ export function charState(model, id, t) {
     boardK = clamp((t - (cur.t1 - cur.step)) / cur.step);
     if (boardK > 0) pose = { ...poseFn('walk', t - (cur.t1 - cur.step), boardK, { time: t, dist: dist + boardK * 80, moving: true }), expr: 'happy' };
   }
-  return { x, facing, pose, hold, dribble, footBall, legKick, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  // 游泳：身體轉成水平、浮在水面（海底場景浮在水中間）；開始和結束 0.35 秒慢慢趴下、站起來
+  let swim = 0, swimUp = 0;
+  if (cur?.act === 'swim' && isPerson) {
+    swim = clamp(Math.min(t - cur.t0, cur.t1 - t) / 0.35);
+    swimUp = swim * (SWIM_UP + (model.script.scene === 'sea' ? SEA_UP : 0));
+    pose = { ...pose, swim, rot: (Math.PI / 2) * swim };
+  }
+  return { x, facing, pose, hold, dribble, footBall, legKick, swim, swimUp, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
