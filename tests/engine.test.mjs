@@ -1176,3 +1176,15 @@ test('城市的車開在人行道後面的馬路上', () => {
   const m = build({ scene: 'city', props: [{ id: 'bus', kind: 'bus', x: 60 }] });
   assert.ok(groundProps(m, 1).some((p) => p.kind === 'bus'));
 });
+
+test('AI 沒用 board：走到校車、車停著時走出畫面都改成上車；車開走後走出畫面照常走', () => {
+  const r = normalizeScript({
+    duration: 12, scene: 'city',
+    characters: [{ id: 'a', kind: 'person', x: 20 }, { id: 'b', kind: 'person', x: 30 }, { id: 'm', kind: 'person', x: 10 }],
+    props: [{ id: 'bus', kind: 'schoolbus', x: 70, arrive: 3, leave: 8 }],
+    actions: [{ t: 4, who: 'a', do: 'walk', to: 'bus' }, { t: 4.5, who: 'b', do: 'walk', to: 120 }, { t: 10, who: 'm', do: 'walk', to: -20 }],
+  });
+  const acts = r.script.actions;
+  assert.deepEqual(acts.filter((a) => a.do === 'board').map((a) => a.who).sort(), ['a', 'b']);
+  assert.ok(acts.some((a) => a.who === 'm' && a.do === 'walk'), '車開走後的離場不該改成上車');
+});

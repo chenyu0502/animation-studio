@@ -301,6 +301,26 @@ export function boardUp(props, actions, duration, notes, chars = []) {
   for (let i = actions.length - 1; i >= 0; i--) { const a = actions[i]; if (a.do !== 'board' && inAt[a.who] !== undefined && a.t > inAt[a.who]) actions.splice(i, 1); }
 }
 
+/**
+ * AI 劇本沒用 board，而是寫「走到校車」或「車子停著時走出畫面」：改成上車。
+ * 只在車子之後會開走（有 leave）時才改；停在路邊不開走的車，走過去就只是走過去。
+ */
+export function autoBoard(props, actions, notes) {
+  const buses = props.filter((p) => DRIVES.has(p.kind) && p.drive?.leave != null);
+  if (!buses.length) return;
+  const MOVE = new Set(['walk', 'run', 'sneak']);
+  let n = 0;
+  for (const a of actions) {
+    if (!MOVE.has(a.do)) continue;
+    const stopped = (p) => a.t >= (p.drive.arrive ?? 0) - 0.5 && a.t < p.drive.leave;
+    let v = buses.find((p) => p.id === a.to && a.t < p.drive.leave);
+    if (!v && (a.to === OFF_LEFT || a.to === OFF_RIGHT)) v = buses.find(stopped);
+    if (!v) continue;
+    a.do = 'board'; a.prop = v.id; delete a.to; delete a.target; n++;
+  }
+  if (n) notes.push('走向車子、走出畫面的人改成上車');
+}
+
 export function normalizeScript(raw) {
   const notes = [];
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -575,6 +595,7 @@ export function normalizeScript(raw) {
   actions.sort((a, b) => a.t - b.t);
   paceEntrances(chars, actions, duration);
   actions.sort((a, b) => a.t - b.t);
+  autoBoard(props, actions, notes);
   queueUp(chars, props, actions);
   actions.sort((a, b) => a.t - b.t);
   boardUp(props, actions, duration, notes, chars);
