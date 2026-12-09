@@ -1326,3 +1326,38 @@ test('一個人踢足球改成盤球（有時花式：挑起、胸口停球、�
   const kicks = d.script.actions.filter((a) => a.do === 'kick');
   assert.deepEqual(kicks.map((a) => a.target), ['b', 'a'], '兩個人要互相傳球');
 });
+
+test('服裝配合活動：踢足球穿球隊服、打籃球穿籃球背心、房間睡覺穿睡衣、下雪的戶外穿羽絨外套；指定的服裝照原樣', () => {
+  const r = normalizeScript({
+    duration: 8, scene: 'park',
+    characters: [
+      { id: 'a', name: '小明', voice: 'boy', color: 'blue', size: 'small', x: 15 },
+      { id: 'b', name: '小華', voice: 'girl', color: 'green', size: 'small', x: 40 },
+      { id: 'c', name: '阿傑', voice: 'man', color: 'purple', x: 62 },
+      { id: 'd', name: '媽媽', voice: 'woman', color: 'pink', x: 85 },
+      { id: 'e', name: '爸爸', voice: 'man', x: 70, outfit: '西裝' },
+      { id: 'f', name: '演員', look: { gender: 'female', outfit: 'chef' }, x: 30 },
+    ],
+    props: [{ id: 's', kind: 'soccer', x: 22 }, { id: 'bb', kind: 'basketball', holder: 'c' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.5, who: 'a', do: 'kick', prop: 's' }, { t: 3, who: 'b', do: 'kick', prop: 's' }, { t: 0.5, who: 'c', do: 'shoot' }, { t: 5, who: 'f', do: 'kick', prop: 's' }],
+  });
+  const by = Object.fromEntries(r.script.characters.map((c) => [c.id, c]));
+  assert.equal(by.a.look.outfit, 'soccer');
+  assert.equal(by.b.look.outfit, 'soccer');
+  assert.equal(by.c.look.outfit, 'basketball');
+  assert.equal(by.d.look, undefined, '沒在運動的人不換');
+  assert.equal(by.e.look.outfit, 'suit', '劇本指定的服裝照用');
+  assert.equal(by.f.look.outfit, 'chef', '角色建立選好的服裝不換');
+  // 聲音、髮型、上衣顏色都保留；小孩的身高和原本寫 small 一樣
+  assert.equal(by.a.voice, 'boy'); assert.equal(by.b.voice, 'girl'); assert.equal(by.b.look.gender, 'female');
+  assert.notEqual(by.a.color, by.b.color, '同隊的人顏色還是分得出來');
+  assert.equal(by.a.size, 'normal'); assert.equal(by.a.look.hk, 0.78);
+  // 重新正規化結果一樣
+  assert.deepEqual(normalizeScript(r.script).script.characters, r.script.characters);
+
+  const snow = normalizeScript({ duration: 4, scene: 'snow', characters: [{ id: 'a', voice: 'boy', x: 30 }, { id: 'b', voice: 'girl', x: 60 }], actions: [] });
+  assert.deepEqual(snow.script.characters.map((c) => c.look?.outfit), ['puffer', 'puffer']);
+  assert.notEqual(snow.script.characters[0].color, snow.script.characters[1].color);
+  const bed = normalizeScript({ duration: 4, scene: 'room', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 1, who: 'a', do: 'sleep' }] });
+  assert.equal(bed.script.characters[0].look.outfit, 'pajamas');
+});

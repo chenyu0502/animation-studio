@@ -42,6 +42,9 @@ export const OUTFITS = {
   elf: ['精靈', 'elf', 'elf', ['#375e2c', '#223c2a', '#916f38'], 'linen'],
   soldier: ['軍裝', 'soldier_male', 'soldier_female', ['#49563c', '#353d23', '#2b2b2b'], 'cotton'],
   // 日常與冬季：用紳士淑女模型的長袖襯衫＋長褲當底（帽子拿掉、吊帶和衣服同色），其他用程式加（three3d.js 的 addExtras）
+  // 球隊服：T 恤短褲、背心短褲的模型換成球衣配色（男女都是短褲，不加裙子）
+  soccer: ['足球隊服', 'casual_male', 'casual_female', ['#d63a3a', '#f2f2f2', '#f2f2f2'], 'cotton'],
+  basketball: ['籃球背心', 'casual3_male', 'casual3_female', ['#e8792b', '#e8792b', '#f2f2f2'], 'cotton'],
   sport: ['運動服', 'oldclassy_male', 'oldclassy_female', ['#2f5fb3', '#2f5fb3', '#f2f2f2'], 'cotton'],
   pajamas: ['睡衣', 'oldclassy_male', 'oldclassy_female', ['#9cc0e8', '#9cc0e8', '#f6f2e8'], 'cotton'],
   sweater: ['高領毛衣', 'oldclassy_male', 'oldclassy_female', ['#b5483a', '#3b4152', '#efe4cc'], 'knit'],
@@ -68,7 +71,7 @@ const OUTFIT_SWAP = { royal: 'gown', gown: 'royal', suit: 'office', tuxedo: 'dre
 const OUTFIT_NAMES = {
   casual: ['休閒 T 恤短褲', '休閒 T 恤短裙'], street: ['街頭風長褲', '街頭風窄裙'], outdoor: ['戶外背心短褲', '戶外背心短裙'],
   classy: ['紳士禮服', '淑女長裙'], chef: ['廚師服', '廚師裙裝'], doctor: ['醫師袍領帶', '醫師袍窄裙'], worker: ['工作吊帶褲', '工作吊帶裙'],
-  sport: ['運動服', '運動服'], pajamas: ['睡衣', '睡衣'], sweater: ['高領毛衣長褲', '高領毛衣長褲'], puffer: ['羽絨外套', '羽絨外套'], coat: ['長大衣', '長大衣'],
+  soccer: ['足球隊服', '足球隊服'], basketball: ['籃球背心', '籃球背心'], sport: ['運動服', '運動服'], pajamas: ['睡衣', '睡衣'], sweater: ['高領毛衣長褲', '高領毛衣長褲'], puffer: ['羽絨外套', '羽絨外套'], coat: ['長大衣', '長大衣'],
   cowboy: ['牛仔', '牛仔長裙'], pirate: ['海盜', '海盜長裙'], ninja: ['忍者', '女忍者短裙'], knight: ['騎士盔甲披風', '騎士盔甲戰裙'],
   viking: ['維京', '維京長裙'], kimono: ['和服', '和服長袍'], mage: ['巫師袍', '女巫裝'], elf: ['精靈', '精靈短裙'], soldier: ['軍裝', '軍裝窄裙'],
 };
@@ -128,7 +131,7 @@ export const extrasOf = (look, flat = true) => (styleOf(look)?.extras ?? []).fil
 export const OUTFIT_SLOTS = {
   sport: [['Shirt', 'Detail'], ['Pants'], ['Belt']], pajamas: [['Shirt', 'Detail', 'Belt'], ['Pants'], []],
   sweater: [['Shirt', 'Detail'], ['Pants'], ['Belt']], puffer: [['Shirt', 'Detail'], ['Pants'], ['Belt']], coat: [['Shirt', 'Detail'], ['Pants'], ['Belt']],
-  casual: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
+  casual: [['Shirt'], ['Pants'], ['Belt']], soccer: [['Shirt'], ['Pants'], ['Belt']], basketball: [['Shirt'], ['Pants'], ['Belt']], street: [['Shirt'], ['Pants'], ['Belt']], outdoor: [['Shirt'], ['Pants'], ['Belt']],
   suit: [['Black'], ['Shirt'], ['Details', 'Belt']], office: [['Black'], ['Shirt'], ['Details', 'Belt']],
   tuxedo: [['Black'], ['Shirt', 'Details'], ['Belt']], royal: [['Black'], ['Shirt'], ['Details', 'Belt']], gown: [['Shirt', 'Detail'], ['Pants'], ['Belt']], uniform: [['Black'], ['Shirt'], ['Details', 'Belt']], samurai: [['Clothes'], [], ['Band']],
   dress: [['Shirt'], [], ['Belt']], skirt: [['Shirt'], [], ['Belt']], classy: [['Shirt'], ['Pants'], ['Detail', 'Hat']],

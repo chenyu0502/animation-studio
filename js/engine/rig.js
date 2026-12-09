@@ -10,6 +10,8 @@ import { PEEP } from './peeps.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN0 = '#ffd9bf';
+/** 球衣的袖子與褲長（2D）：短袖或無袖、短褲 */
+const KITS = { soccer: { sleeveless: false }, basketball: { sleeveless: true } };
 
 // ======================================================================
 //  姿勢
@@ -448,10 +450,13 @@ function drawPerson(pt, ch, st, drawProp) {
   // 穿裙子：腿換成膚色（套裝窄裙的小腿和外套同色，像褲襪，和 3D 一樣）；長大衣的下擺裡面還是褲子
   const outfit = ch.color, sleeve = shade(outfit, -0.12), pants = skirt && !skirt.coat ? (skirt.legs ? SKIN : ch.color) : ch.pants, shoe = ch.look?.shoes ?? '#3a2f38';
   const legW = 15 * S, armW = 13 * S;
+  // 球衣：足球隊服短袖、籃球背心無袖，都穿短褲（露出來的手腳畫膚色）
+  const kit = KITS[ch.look?.outfit];
+  const armUp = kit?.sleeveless ? SKIN : outfit, armLo = kit ? SKIN : outfit, legLo = kit ? SKIN : null;
 
   // 後方四肢
-  pt.fill(T(capsulePts(...shB, ...elB, armW)), sleeve, { key: key + 'aB1', z: 'back' });
-  pt.fill(T(capsulePts(...elB, ...handB, armW * 0.92)), sleeve, { key: key + 'aB2', z: 'back' });
+  pt.fill(T(capsulePts(...shB, ...elB, armW)), armUp === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB1', z: 'back' });
+  pt.fill(T(capsulePts(...elB, ...handB, armW * 0.92)), armLo === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB2', z: 'back' });
   const mitt = ch.look ? accessoriesOf(ch.look).find((a) => a.kind === 'mittens') : null;
   // 連指手套：手換成圓圓的毛線手套，手腕一圈反摺
   const drawHand = (h, e, r, col, k) => {
@@ -462,7 +467,7 @@ function drawPerson(pt, ch, st, drawProp) {
   };
   drawHand(handB, elB, 11 * S, shade(SKIN, -0.08), 'hB');
   pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(pants, -0.15), { key: key + 'lB1' });
-  pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(pants, -0.15), { key: key + 'lB2' });
+  pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(legLo ?? pants, -0.15), { key: key + 'lB2' });
   pt.fill(T(ellipsePts(footB[0] + 8 * S, footB[1] - 4 * S, 18 * S, 10 * S, 0, 16)), shoe, { key: key + 'sB' });
   // 手繪繪本風：頭換成 Open Peeps 的手繪頭與表情臉（style.headArt，engine/peeps.js）
   const peep = pt.style.headArt?.(ch, p.expr, p.mouth) ?? null;
@@ -514,7 +519,7 @@ function drawPerson(pt, ch, st, drawProp) {
   if (hasEx('pocket')) pt.fill(T([along(0.7, 12), along(0.7, 24), along(0.56, 24), along(0.56, 12)]), shade(hasEx('pocket'), -0.08), { key: key + 'pocket' });
   // 前方腿
   pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), pants, { key: key + 'lF1' });
-  pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), pants, { key: key + 'lF2' });
+  pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), legLo ?? pants, { key: key + 'lF2' });
   pt.fill(T(ellipsePts(footF[0] + 8 * S, footF[1] - 4 * S, 19 * S, 10 * S, 0, 16)), shoe, { key: key + 'sF' });
   if (skirt) {
     // 裙子：腰到裙長的梯形，下擺依張開的倍數變寬；百褶裙的下擺畫成鋸齒
@@ -538,8 +543,8 @@ function drawPerson(pt, ch, st, drawProp) {
     drawHair(pt, ch, T, hc, R, p, 'front');
   }
   // 前方手臂與手上的東西
-  pt.fill(T(capsulePts(...shF, ...elF, armW)), outfit, { key: key + 'aF1' });
-  pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), outfit, { key: key + 'aF2' });
+  pt.fill(T(capsulePts(...shF, ...elF, armW)), armUp, { key: key + 'aF1' });
+  pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), armLo, { key: key + 'aF2' });
   const hand = tr(handF);
   if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
   // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上

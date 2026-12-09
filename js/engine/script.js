@@ -7,7 +7,7 @@ import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { CHAR_SCALE, hash } from './core.js';
-import { applyLook, VOICE_PRESETS } from './looks.js';
+import { applyLook, normalizeLook, VOICE_PRESETS, OUTFITS, outfitName } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
 export const WEARABLE = { backpack: '#c94b4b' };
@@ -360,6 +360,59 @@ export function boardUp(props, actions, duration, notes, chars = []) {
  * - 足球：兩個人以上時沒寫對象的踢是傳給最近的人；只有一個人時踢球改成盤球（帶著球往另一邊走），
  *   每第二次改成花式（挑球、胸口停球、顛球、一腳踢出去）；盤球沒寫去哪就往比較空的那一邊。
  */
+/** 服裝款式：OUTFITS 的鍵，或中文名稱（足球隊服、睡衣…） */
+const OUTFIT_WORDS = { 球衣: 'soccer', 足球衣: 'soccer', 足球服: 'soccer', 籃球衣: 'basketball', 籃球服: 'basketball', 球隊背心: 'basketball', 運動服: 'sport', 運動衣: 'sport', 睡衣: 'pajamas', 羽絨衣: 'puffer', 羽絨外套: 'puffer', 外套: 'coat', 大衣: 'coat', 毛衣: 'sweater', 西裝: 'suit', 制服: 'uniform', 洋裝: 'dress', 裙子: 'skirt', 和服: 'kimono', 廚師服: 'chef', 醫師袍: 'doctor', 白袍: 'doctor', 工作服: 'worker', 軍服: 'soldier', 便服: 'casual', 休閒服: 'casual', 背心: 'outdoor' };
+function outfitOf(v) {
+  const s = str(v, 20);
+  if (!s) return null;
+  if (Object.hasOwn(OUTFITS, s.toLowerCase())) return s.toLowerCase();
+  if (OUTFIT_WORDS[s]) return OUTFIT_WORDS[s];
+  return Object.keys(OUTFITS).find((k) => OUTFITS[k][0] === s || outfitName(k, 'male') === s || outfitName(k, 'female') === s) ?? null;
+}
+const FEMALE_VOICES = new Set(['girl', 'woman', 'old-woman']);
+/**
+ * 依活動換衣服：踢足球穿球隊服、打籃球穿籃球背心、在房間睡覺穿睡衣、下雪的戶外穿羽絨外套、海邊穿背心短褲。
+ * 劇本寫了 outfit、或角色建立時選好的服裝照原樣；沒有外觀的人物依聲音推性別與年齡，髮型、髮色、上衣顏色、聲音都保留，
+ * 只是衣服款式換了（球衣用原本的上衣顏色，同一齣戲裡每個人還是分得出來）。
+ */
+function dressUp(chars, props, actions, scene, weather) {
+  const kindOf = (id) => props.find((p) => p.id === id)?.kind;
+  for (const c of chars) {
+    if (c.kind !== 'person') continue;
+    let outfit = c.wantOutfit ?? null;
+    delete c.wantOutfit;
+    if (!outfit && c.outfitSet) { delete c.outfitSet; continue; }
+    delete c.outfitSet;
+    if (!outfit) {
+      const mine = actions.filter((a) => a.who === c.id);
+      const balls = new Set([...mine.map((a) => kindOf(a.prop)), ...props.filter((p) => p.holder === c.id).map((p) => p.kind)]);
+      const plays = (k, acts) => balls.has(k) && mine.some((a) => acts.includes(a.do) && kindOf(a.prop) === k);
+      if (plays('basketball', ['dribble', 'shoot']) || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
+      else if (plays('soccer', ['kick', 'trick', 'dribble'])) outfit = 'soccer';
+      else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
+      else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
+      else if (scene === 'beach') outfit = 'outdoor';
+    }
+    if (!outfit) continue;
+    if (c.look?.outfit === outfit) continue;
+    const voice = c.voice, size = c.size;
+    const base = c.look ?? {
+      gender: FEMALE_VOICES.has(voice) ? 'female' : 'male',
+      age: ['boy', 'girl'].includes(voice) ? 'child' : /^old-/.test(voice) ? 'elder' : 'adult',
+      hair: c.hair, hairColor: c.hairColor,
+    };
+    // 款式換了，配色重來：沒有外觀的人物用原本的上衣顏色當主色（每個人顏色不同，分得出誰是誰）
+    const look = normalizeLook({ ...base, outfit, main: undefined, second: undefined, accent: undefined, fabric: undefined, voice: VOICE_PRESETS[voice] ? voice : base.voice });
+    if (!c.look) {
+      look.main = c.color;
+      if (outfit === 'basketball') look.second = c.color;
+    }
+    applyLook(c, look);
+    c.voice = voice;
+    if (size === 'big') c.size = size;
+  }
+}
+
 export function ballGames(chars, props, actions, duration) {
   const kindOf = (id) => props.find((p) => p.id === id)?.kind;
   const people = chars.filter((c) => c.kind === 'person');
@@ -498,6 +551,10 @@ export function normalizeScript(raw) {
     if (wear.length && me.kind === 'person') me.wear = wear.filter((w, k) => wear.findIndex((x) => x.kind === w.kind) === k);
     // 角色建立的外觀（演員班底）：覆蓋種類、配色、髮型、配音
     if (c?.look && typeof c.look === 'object') { applyLook(me, c.look); if (c?.castId) me.castId = str(c.castId, 40); }
+    // 指定的服裝（劇本的 outfit，或外觀裡選好的款式）：之後不依活動自動換
+    const named = outfitOf(c?.outfit);
+    if (me.kind === 'person' && named) me.wantOutfit = named;
+    else if (me.look && outfitOf(c?.look?.outfit)) me.outfitSet = true;
   });
   if (!chars.length) {
     notes.push('劇本沒有角色，加入一個小朋友');
@@ -736,6 +793,7 @@ export function normalizeScript(raw) {
   actions.sort((a, b) => a.t - b.t);
   ballGames(chars, props, actions, duration);
   actions.sort((a, b) => a.t - b.t);
+  dressUp(chars, props, actions, scene, weather);
   paceEntrances(chars, actions, duration);
   actions.sort((a, b) => a.t - b.t);
   autoBoard(props, actions, notes);

@@ -28,7 +28,7 @@ const OUTFIT = {
   suit: ['men_suit', 'women_suit'], office: ['men_suit', 'women_suit'], tuxedo: ['men_suit', 'women_formal'], classy: ['men_suit', 'women_formal'],
   dress: ['men_suit', 'women_formal'], skirt: ['men_casual_2', 'women_formal'], worker: ['men_worker', 'women_worker'], outdoor: ['men_adventurer', 'women_adventurer'],
   soldier: ['men_swat', 'women_soldier'], uniform: ['men_swat', 'women_soldier'], knight: ['men_king', 'women_medieval'], mage: ['men_adventurer', 'women_witch'],
-  street: ['men_punk', 'women_punk'], sport: ['men_beach', 'women_casual'], doctor: ['men_suit', 'women_suit'], cowboy: ['men_farmer', 'women_adventurer'],
+  street: ['men_punk', 'women_punk'], sport: ['men_beach', 'women_casual'], soccer: ['men_beach', 'women_casual'], basketball: ['men_beach', 'women_casual'], doctor: ['men_suit', 'women_suit'], cowboy: ['men_farmer', 'women_adventurer'],
 };
 function choices(ch) {
   const f = ch.look ? ch.look.gender === 'female' : FEMALE.includes(ch.voice);
