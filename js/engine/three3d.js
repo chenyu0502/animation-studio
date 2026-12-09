@@ -156,7 +156,9 @@ const PEOPLE_CLIPS = {
   fall: { clip: 'Death', hold: true },
   spin: { clip: 'Idle', loop: true, spin: true },
   throw: { clip: 'Punch', fit: true },
-  kick: { clip: 'Idle', loop: true, kick: true }, // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
+  kick: { clip: 'Idle', loop: true, kick: true },
+  dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
+  shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推 // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
   pickup: { clip: 'PickUp', fit: true },
   open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
   give: { clip: 'Walk_Carry', still: 0.3 },
@@ -1080,6 +1082,20 @@ export function applyPose(inst, st, t, height) {
       const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3)));
       turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
+    }
+    // 運球：右手往前下方伸，跟著球的高度上下拍（compile.js 算的 dribble.phase）
+    if (st.dribble && B.UpperArmR) {
+      const up = Math.sin(Math.PI * st.dribble.phase);
+      turnSide(inst, B.UpperArmR, lerp(0.35, 0.95, up));
+      if (B.LowerArmR) turnSide(inst, B.LowerArmR, lerp(0.05, 0.45, up));
+    }
+    // 投籃：雙手從胸前往上推到頭上（球出手那一刻最高），再放下
+    if (C.shoot && B.UpperArmR && B.UpperArmL) {
+      const u = clamp(tau / dur), lift = EZ.io(clamp(u / 0.3)) * (1 - EZ.io(clamp((u - 0.75) / 0.25))), push = EZ.o(clamp((u - 0.4) / 0.18)) * (1 - EZ.io(clamp((u - 0.75) / 0.25)));
+      for (const sd of ['R', 'L']) {
+        turnSide(inst, B['UpperArm' + sd], lift * 1.2 + push * 1.6);
+        if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], lift * 1.1 * (1 - push));
+      }
     }
     // 踢：大腿往後抬、膝蓋彎，一半的時間用力往前踢直，再收回（和 2D 的 rig.js 同一個節奏）
     if (C.kick && B.UpperLegR) {

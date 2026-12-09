@@ -94,6 +94,8 @@ export const ACTIONS = {
   sleep: ['睡覺', 2.5, false],
   fall: ['跌倒', 1.2, false],
   spin: ['轉圈', 1, false],
+  dribble: ['運球（拿著籃球用手一下一下拍；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球）', 2, true],
+  shoot: ['投籃（prop 填籃球；會運球走到籃框前，跳起來雙手把球投進籃框；場上沒有籃框會自動放一個）', 2.2, false],
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
@@ -113,13 +115,14 @@ export const PROPS = {
   ball: '球', snowball: '雪球', fish: '魚', bone: '骨頭', gift: '禮物（可以打開：裡面的道具寫 in）', cake: '蛋糕', flower: '花',
   balloon: '氣球', star: '星星', heart: '愛心', book: '書', apple: '蘋果', icecream: '冰淇淋', umbrella: '雨傘',
   snowman: '雪人（大型，放在地上；被雪球打中帽子會飛掉）',
+  hoop: '籃球架（大型，放在地上；投籃用，籃框朝向畫面中間）',
   dock: '碼頭（大型，放在地上，木頭棧橋）', boat: '小船（大型，放在地上，木頭划船）',
   chest: '寶箱（大型，放在地上；裡面的道具寫 in，打開時才跳出來）',
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => kind === 'chest' || kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'chest' || kind === 'hoop' || kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
 /**
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
@@ -205,7 +208,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -219,7 +222,7 @@ const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'let
 const PROP_ALIASES = {
   寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
   小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
-  snow: 'snowball', present: 'gift', 雪人: 'snowman', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
+  snow: 'snowball', present: 'gift', 雪人: 'snowman', 籃框: 'hoop', 籃球框: 'hoop', 籃球架: 'hoop', basket: 'hoop', basketball_hoop: 'hoop', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
 };
@@ -467,6 +470,8 @@ export function normalizeScript(raw) {
     const inRef = str(p?.in ?? p?.inside ?? p?.container, 20);
     if (inRef && !isBigProp(kind)) prop.in = inRef;
     if (p?.appear !== undefined && p?.appear !== null && p?.appear !== '' && Number.isFinite(Number(p.appear)) && Number(p.appear) > 0) prop.appear = Math.min(duration - 0.3, Number(p.appear));
+    // 籃球架：籃框朝畫面中間（或劇本指定的方向）
+    if (kind === 'hoop') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
     if (kind === 'chair') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
     props.push(prop);
   });
@@ -622,6 +627,24 @@ export function normalizeScript(raw) {
       if (v) { out.prop = v.id; delete out.target; est[who] = v.x; } else { out.do = 'wave'; notes.push('沒有可以上的車，上車改成揮手'); }
     }
     if (a?.text) out.text = str(a.text, 40);
+    // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
+    if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
+    if (act === 'shoot' || act === 'dribble') {
+      const own = propRef(a?.prop, who);
+      const ball = own && props.find((q) => q.id === own)?.kind === 'basketball' ? own : propRef('basketball', who);
+      if (ball) out.prop = ball;
+      if (act === 'shoot') {
+        const ref = [a?.target, a?.to, a?.hoop].map((v) => str(v, 20)).find((v) => v && (props.find((q) => q.id === v)?.kind === 'hoop' || propOf(v) === 'hoop'));
+        let h = ref ? props.find((q) => q.id === ref && q.kind === 'hoop') : null;
+        h ??= props.filter((q) => q.kind === 'hoop').sort((p2, q) => Math.abs(p2.x - est[who]) - Math.abs(q.x - est[who]))[0];
+        if (!h && props.length < LIMITS.maxProps) {
+          const x = est[who] > 50 ? 12 : 88;
+          h = { id: `hoop${props.length + 1}`, kind: 'hoop', x, holder: null, color: null, facing: x > 50 ? -1 : 1 };
+          props.push(h); propIds.add(h.id);
+        }
+        if (h) { out.hoop = h.id; delete out.target; est[who] = h.x + h.facing * 15; } else out.do = 'throw';
+      }
+    }
     if (['throw', 'kick', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
       // 踢：沒寫踢什麼就踢場上的足球（沒有就找球，都沒有就放一顆足球）
       const kickBall = () => (props.some((q) => q.kind === 'soccer') || !props.some((q) => q.kind === 'ball') ? propRef('soccer', who) : propRef('ball', who));

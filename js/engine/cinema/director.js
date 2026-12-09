@@ -39,7 +39,8 @@ export function planShots(model) {
       on = main.who;
       other = main.target ?? (typeof main.to === 'string' && chars.includes(main.to) ? main.to : null);
       // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
-      if (main.do === 'photo') { type = 'wide'; on = null; other = null; }
+      // 投籃：全景，投籃的人和籃框都要在畫面裡
+      if (main.do === 'photo' || main.do === 'shoot') { type = 'wide'; on = null; other = null; }
       else if (main.do === 'talk') {
         const listener = other ?? nearest(model, main.who, main.t);
         type = listener && last !== 'ots' && R.f() < 0.6 ? 'ots' : last === 'close' ? 'medium' : 'close';

@@ -1254,3 +1254,29 @@ test('足球用腳踢：丟足球改成踢；球在腳前的地上，踢出去�
   assert.ok(st.act === 'kick' && seg.t0 < p.t0 && p.t0 < seg.t1);
   assert.ok(top > 500, '踢的球應該飛得低');
 });
+
+test('籃球：拿著籃球走路會用手運球（球在身邊上下彈）；投籃會走到籃框前跳投，球進籃框後掉下來', () => {
+  const r = normalizeScript({
+    duration: 7, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 15 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.3, who: 'a', do: 'walk', to: 45, dur: 2.2 }, { t: 2.8, who: 'a', do: '投籃' }],
+  });
+  const shoot = r.script.actions.find((a) => a.do === 'shoot');
+  assert.ok(shoot && shoot.prop === 'bb', '投籃應該用籃球');
+  const hoop = r.script.props.find((p) => p.id === shoot.hoop);
+  assert.equal(hoop?.kind, 'hoop', '沒有籃框時要自動放一個');
+  const m = compile(r.script);
+  // 運球：走路時球不在手上，在腳邊上下彈，而且有碰地的聲音
+  const ys = [];
+  for (let t = 0.6; t < 2.2; t += 0.05) { const st = charState(m, 'a', t); assert.equal(st.hold, null); assert.ok(st.dribble, `${t.toFixed(2)} 秒沒有運球`); ys.push(st.dribble.y); }
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 60, '球應該上下彈');
+  assert.ok(m.sfx.filter((e) => e.kind === 'bounce' && e.t < 2.5).length >= 3, '運球要有咚咚聲');
+  // 投籃：球的拋物線終點在籃框，之後從籃網掉下來彈幾下
+  const shot = m.projectiles.find((p) => p.shot), fall = m.projectiles.find((p) => p.bounce && p.t0 === shot.t1);
+  assert.ok(shot && Math.abs(shot.x1 - (stageX(hoop.x) + hoop.facing * 75 * 1.7)) < 1, '球應該投向籃框');
+  assert.ok(fall && fall.arcs[0].kind === 'fall', '進籃後應該掉下來');
+  const peak = Math.min(...[0.3, 0.5, 0.7].map((k) => flying(m, shot.t0 + (shot.t1 - shot.t0) * k).find((f) => f.prop === 'bb').wy));
+  assert.ok(peak < shot.y1, '投籃要從上面落進籃框');
+  assert.ok(m.sfx.some((e) => e.kind === 'swish'));
+});

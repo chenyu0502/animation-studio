@@ -4,7 +4,7 @@
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
-import { charState, flying, groundProps, stageX } from '../compile.js';
+import { HOOP, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
@@ -228,6 +228,42 @@ function seat3d(p, X, groundY) {
   o.rotation.set(0, 0, 0);
   // 指定顏色：長椅只換木頭的顏色，椅子、沙發整個換
   if (S && p.color) o.traverse((m) => { if (m.isMesh && !m.userData.tinted && (!S.kit || m.material.name === 'Wood')) { m.material = m.material.clone(); m.material.color.set(p.color); m.userData.tinted = true; } });
+}
+
+/**
+ * 籃球架（低多邊形立體）：柱子在籃框後面，籃板正對球場，橘色籃框和白色籃網。
+ * 籃框的位置、高度和飛行中的球用同一套換算（compile.js 的 HOOP、rimOf；高度乘 0.85，和飛行道具一樣），球才會剛好穿過籃框。
+ */
+const HOOP_Z = 0.3, FLY_K = 0.85;
+function hoop3d(p, wx) {
+  const { THREE } = three();
+  const f = p.facing ?? 1;
+  const o = solid('hoop:' + p.id, () => {
+    const g = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: '#5b6470', roughness: 0.5, metalness: 0.3 });
+    const white = new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.6 });
+    const red = new THREE.MeshStandardMaterial({ color: '#d8473c', roughness: 0.6 });
+    const orange = new THREE.MeshStandardMaterial({ color: '#f07a2c', roughness: 0.45, metalness: 0.2 });
+    const rimH = (HOOP.height * CHAR_SCALE) / U * FLY_K, rimOff = (HOOP.rim * CHAR_SCALE) / U, boardOff = (HOOP.board * CHAR_SCALE) / U, r = (HOOP.r * CHAR_SCALE) / U;
+    const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); g.add(me); return me; };
+    add(new THREE.CylinderGeometry(0.06, 0.07, rimH + 0.75, 10), steel, 0, (rimH + 0.75) / 2, 0);
+    add(new THREE.BoxGeometry(0.5, 0.08, 0.5), steel, 0, 0.04, 0);
+    add(new THREE.BoxGeometry(boardOff, 0.06, 0.08), steel, boardOff / 2, rimH + 0.45, 0);
+    // 籃板：正對球場（法線朝 x），白色板面、紅色小框
+    add(new THREE.BoxGeometry(0.04, 0.8, 1.1), white, boardOff, rimH + 0.32, 0);
+    add(new THREE.BoxGeometry(0.045, 0.3, 0.4), red, boardOff + 0.003, rimH + 0.2, 0).scale.set(1, 1, 1);
+    add(new THREE.BoxGeometry(0.05, 0.26, 0.34), white, boardOff + 0.006, rimH + 0.2, 0);
+    // 籃框（水平的圓環）和連到籃板的小鐵片
+    const rim = add(new THREE.TorusGeometry(r, 0.018, 8, 28), orange, rimOff, rimH, 0); rim.rotation.x = Math.PI / 2;
+    add(new THREE.BoxGeometry(rimOff - boardOff - r + 0.02, 0.02, 0.06), orange, (boardOff + rimOff - r) / 2, rimH, 0);
+    // 籃網：上寬下窄的線框
+    const net = add(new THREE.CylinderGeometry(r, r * 0.6, 0.4, 12, 3, true), new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true, transparent: true, opacity: 0.85 }), rimOff, rimH - 0.2, 0);
+    net.castShadow = false;
+    return g;
+  });
+  o.position.set(toX(wx), stage.world.heightAt(toX(wx), HOOP_Z), HOOP_Z);
+  // 模型的籃框朝 +x；朝左時轉半圈
+  o.rotation.set(0, f < 0 ? Math.PI : 0, 0);
 }
 
 function beastActor(ch, a, i) {
@@ -566,6 +602,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.rotation.set(0, 0, -(p.spin ?? 0));
       continue;
     }
+    if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }
     if (SEATS[p.kind]) { seat3d(p, X, stage.world.heightAt(X, SEAT_Z)); continue; }
     const o3 = prop3d('ground:' + p.id, p, 1);
     if (o3) {
@@ -727,7 +764,11 @@ function spread(model, t, states) {
     const half = a?.animal && CREATURES[a.model]?.len ? (heightM(ch, a) * CREATURES[a.model].len) / 2 : 0;
     xs.push(toX(x) - half, toX(x) + half);
   }
+  // 有人投籃：籃球架（柱子到籃框）也要在全景裡
+  // 籃框很高：鏡頭再拉遠一點，籃板和投出去的球才拍得到
+  let tall = 1;
+  if (model.script.actions.some((a) => a.do === 'shoot')) for (const p of model.script.props) if (p.kind === 'hoop') { xs.push(toX(stageX(p.x)), toX(rimOf(p).x)); tall = 1.45; }
   if (!xs.length) return { cx: 0, span: 6 };
   const lo = Math.min(...xs), hi = Math.max(...xs);
-  return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) };
+  return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) * tall };
 }

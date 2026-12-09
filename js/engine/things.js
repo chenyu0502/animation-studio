@@ -29,6 +29,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       break;
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
+    case 'hoop': drawHoop(pt, k, x, y, s, facing); break;
     case 'chair': case 'sofa': case 'bench': drawSeat(pt, p, k, x, y + 6, s, facing); break;
     case 'chest': drawChest(pt, p, k, x, y + 6, s); break;
     case 'dock': drawDock(pt, p, k, x, y + 6, s); break;
@@ -208,6 +209,29 @@ const ART_BOX = {
   umbrella: [190, 1, 10],
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, [e[3], e[4], e[5]]])),
 };
+/**
+ * 籃球架（側面，籃框朝 facing）：柱子、伸出去的橫桿、籃板（側面看是一片窄板，畫一點斜面）、
+ * 橘色籃框（橢圓）和白色籃網。尺寸和 compile.js 的 HOOP 一致（s = CHAR_SCALE）。
+ */
+function drawHoop(pt, k, x, y, s, f) {
+  const rimY = y - 330 * s, rx = x + f * 75 * s, bx = x + f * 42 * s, top = rimY - 95 * s;
+  pt.fill(rectPts(x - 7 * s, top - 10 * s, 14 * s, y - top + 10 * s), '#5b6470', { key: k + 'pole' });
+  pt.fill(rectPts(x - 34 * s, y - 8 * s, 68 * s, 10 * s), '#3f4650', { key: k + 'base' });
+  pt.fill([[x, top + 8 * s], [bx, top + 18 * s], [bx, top + 30 * s], [x, top + 22 * s]], '#5b6470', { key: k + 'arm' });
+  // 籃板：側面稍微斜一點，看得到板面和紅框
+  pt.fill([[bx - 6 * s, top], [bx + 6 * s, top - 8 * s], [bx + 6 * s, rimY + 6 * s], [bx - 6 * s, rimY + 14 * s]], '#f4f6f8', { key: k + 'board' });
+  pt.line([[bx, top + 30 * s], [bx, rimY - 4 * s]], '#d8473c', 4 * s, { key: k + 'bl', outline: false });
+  // 籃網：上寬下窄的幾條線
+  const net = [];
+  for (let i = 0; i <= 4; i++) { const a = -1 + i / 2; net.push([[rx + a * 28 * s, rimY], [rx + a * 16 * s, rimY + 42 * s]]); }
+  net.forEach((P, i) => pt.line(P, '#ffffff', 2.2 * s, { key: k + 'n' + i, outline: false }));
+  pt.line([[rx - 22 * s, rimY + 20 * s], [rx + 22 * s, rimY + 20 * s]], '#ffffff', 2 * s, { key: k + 'nh', outline: false });
+  pt.line([[rx - 17 * s, rimY + 40 * s], [rx + 17 * s, rimY + 40 * s]], '#ffffff', 2 * s, { key: k + 'nh2', outline: false });
+  // 籃框
+  pt.line(ellipsePts(rx, rimY, 30 * s, 7 * s, 0, 24).concat([[rx + 30 * s, rimY]]), '#f07a2c', 5 * s, { key: k + 'rim' });
+  pt.line([[bx, rimY], [rx - f * 30 * s, rimY]], '#f07a2c', 5 * s, { key: k + 'rb', outline: false });
+}
+
 /** 道具的圖往 y 下面延伸多少（sz 單位）：球這類置中對齊的圖，放在地上時下半顆在 y 下面 */
 export const propFoot = (kind) => { const b = ART_BOX[kind]; return b ? b[2] + b[0] * (1 - b[1]) : 0; };
 function artProp(pt, p, x, y, sz, facing, spin) {
