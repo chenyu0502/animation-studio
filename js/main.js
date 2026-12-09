@@ -9,6 +9,7 @@ import { SAMPLES } from './samples.js';
 import { canExportMp4, downloadBlob, exportMp4 } from './exporter.js';
 import { readKey, saveKey, waitForBridge } from './ai.js';
 import { createPostFx } from './postfx.js';
+import { loadVoice, saveVoice, voiceKey } from './voice-store.js';
 import { loadAnimalHeads, loadPixelArt } from './engine/kenney.js';
 import { loadFluent } from './engine/fluent.js';
 import cozy from './styles/cozy.js';
@@ -211,20 +212,29 @@ function syncVoice(text) {
   $('voiceBtn').disabled = state.voicing || !voiceLines(state.base ?? { actions: [], characters: [] }).length;
   $('voiceState').textContent = text || (has ? `已配音 ${state.model.voices.length} 句` : voiceLines(state.base).length ? '預覽時用瀏覽器語音念台詞；按「AI 配音」才會產生語音（會用 AI 額度，下載的 MP4 才有語音）' : '這部動畫沒有台詞');
 }
-/** 同一份劇本（配音前）在這次開啟網頁期間只配一次音：重開作品、切換回來直接套用，省 AI 額度 */
+/**
+ * 同一份劇本（配音前）只配一次音：配好的語音記在記憶體，也存進瀏覽器（voice-store.js 的 IndexedDB），
+ * 重新整理網頁、改天重開作品都直接套用，省 AI 額度。
+ */
 const voiceCache = new Map();
+/** 先找記憶體，再找瀏覽器存的 */
+async function cachedVoice(key) {
+  if (voiceCache.has(key)) return voiceCache.get(key);
+  const res = await loadVoice(await voiceKey(state.uid, key));
+  if (res?.clips?.length) voiceCache.set(key, res);
+  return res?.clips?.length ? res : null;
+}
 /**
  * 整部動畫的台詞一次請 AI 配音；失敗時保留瀏覽器語音預覽。
  * 只有按「AI 配音」按鈕才會真的呼叫 AI（省額度）；生成動畫、打開作品、套用 JSON 時用 cacheOnly，
- * 這次開啟網頁期間配過同一份劇本就直接套用，沒配過就不動。force（按「重新 AI 配音」）時不用快取。
+ * 配過同一份劇本（記憶體或瀏覽器存的）就直接套用，沒配過就不動。force（按「重新 AI 配音」）時不用存的。
  * 進行中的配音存在 state.voicing（Promise），下載 MP4 會先等它完成。
  */
 function voiceUp({ force = false, cacheOnly = false } = {}) {
   const lines = voiceLines(state.base);
   if (!lines.length) return null;
   const base = state.base, key = JSON.stringify(base);
-  if (cacheOnly && !voiceCache.has(key)) return null;
-  if (state.voicing) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
+  if (state.voicing && !cacheOnly) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
   const apply = (res) => {
     if (state.base !== base) return; // 配音期間換了別的劇本
     const secs = res.clips.map((c) => (c ? decodePcm(c.pcm).length / c.sampleRate : null));
@@ -235,9 +245,20 @@ function voiceUp({ force = false, cacheOnly = false } = {}) {
     state.playing = wasPlaying; syncPlay();
     $('scriptMeta').textContent = $('scriptMeta').textContent.replace(/[\d.]+ 秒$/, `${script.duration.toFixed(1)} 秒`);
     if (state.sound && state.playing) startAudio(0);
-    syncVoice(`AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}${res.usage ? `，今天已用 ${res.usage.used}／${res.usage.limit} 字` : ''}）；下載的 MP4 也有語音`);
+    syncVoice(res.saved ? `已套用先前的 AI 配音（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}）；要重配請按「重新 AI 配音」`
+      : `AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}${res.usage ? `，今天已用 ${res.usage.used}／${res.usage.limit} 字` : ''}）；已存在這個瀏覽器，下載的 MP4 也有語音`);
   };
-  if (!force && voiceCache.has(key)) { apply(voiceCache.get(key)); return null; }
+  if (cacheOnly || !force) {
+    const p = cachedVoice(key).then((res) => {
+      if (res) { apply({ ...res, saved: true }); return true; }
+      return false;
+    });
+    if (cacheOnly) return p;
+    if (!state.voicing) {
+      state.voicing = p.then((hit) => { state.voicing = null; return hit ? null : voiceUp({ force: true }); });
+      return state.voicing;
+    }
+  }
   if (!state.bridge) { syncVoice('從 Claude Flow 登入後才能用 AI 配音；預覽時先用瀏覽器語音。'); return null; }
   syncVoice('AI 配音中…（約 5～15 秒）');
   $('voiceBtn').disabled = true;
@@ -247,6 +268,7 @@ function voiceUp({ force = false, cacheOnly = false } = {}) {
       if (!res.available || !res.clips?.length) { if (state.base === base) syncVoice(res.reason ?? 'AI 配音失敗，預覽時先用瀏覽器語音。'); return; }
       voiceCache.set(key, res);
       apply(res);
+      saveVoice(await voiceKey(state.uid, key), res);
     } catch (e) {
       console.error(e);
       if (state.base === base) syncVoice('AI 配音失敗，預覽時先用瀏覽器語音。');
