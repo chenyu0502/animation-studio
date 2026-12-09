@@ -2,7 +2,7 @@
 import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
-import { NOSE, SEATS, sizeK } from './script.js';
+import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
 import { charState, flying, groundProps, halfWidth } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
@@ -147,10 +147,13 @@ export function renderFrame(ctx, model, style, tReal) {
   }
   setM(camMatrix(cam, 1));
   // 地上的道具
-  for (const p of groundProps(model, t)) prop(p, p.wx, GROUND - 6 - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
+  // 城市的車子開在人行道後面的馬路上（scene.js 的 road，輪子落在 y ≈ 860），其他場景停在地上
+  const roadY = (p) => (s.scene === 'city' && DRIVES.has(p.kind) ? 862 : GROUND - 6);
+  for (const p of groundProps(model, t)) prop(p, p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
   // 角色（影子先畫）
   const anchors = {};
-  const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) }));
+  // 上了車的人不畫（在車裡）
+  const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) })).filter(({ st }) => !st.gone);
   for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;

@@ -439,7 +439,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   stage.world.update(t);
 
   const roles = rolesOf(s.characters, real);
-  const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) }));
+  // 上了車的人不畫（在車裡）
+  const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) })).filter(({ st }) => !st.gone);
   for (const inst of stage.actors.values()) inst.root.visible = false;
   for (const b of stage.boards.values()) b.sp.visible = false;
   for (const p of stage.props.values()) p.sp.visible = false;

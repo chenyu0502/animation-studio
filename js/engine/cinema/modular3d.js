@@ -74,6 +74,7 @@ export const REAL_CLIPS = {
   flee: { clip: 'Sprint_Loop', loop: true, stride: 1.52 },
   jump: { clip: 'Jump', fit: true, hop: true },
   wave: { clip: 'Wave', loop: true },
+  board: { clip: 'Wave', loop: true }, // 上車：走到車門、揮手道別，接著上車（之後不畫）
   cheer: { clip: 'Wave', loop: true, hop: true },
   dance: { clip: 'Dance_Loop', loop: true },
   talk: { clip: 'Idle_Talking_Loop', loop: true },

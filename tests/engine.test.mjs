@@ -1132,3 +1132,47 @@ test('角色建立的固定聲音：存在外觀裡、劇本照用；清單和 C
     for (const k of Object.keys(VOICE_PRESETS)) assert.ok(src.includes(`'${k}':`), `Claude Flow 也有 ${k}`);
   }
 });
+
+test('排隊：一起走向同一個地方時排成一列，走路途中不會疊在一起或穿過去', () => {
+  const kids = ['a', 'b', 'c'];
+  const m = build({
+    scene: 'city',
+    characters: kids.map((id, i) => ({ id, kind: 'person', size: 'small', x: 20 + i * 8 })),
+    actions: kids.map((who, i) => ({ t: 1 + i * 0.2, who, do: 'walk', to: 60, dur: 2 })),
+  });
+  for (let t = 0.5; t <= 4.5; t += 0.25) {
+    const xs = kids.map((id) => xAt(m, id, t));
+    for (let i = 1; i < xs.length; i++) {
+      assert.ok(xs[i] > xs[i - 1], `${t}s 順序亂了：${xs.map(Math.round)}`);
+      assert.ok(xs[i] - xs[i - 1] >= (halfWidth(m.byId[kids[i]]) + halfWidth(m.byId[kids[i - 1]])) * 0.7, `${t}s 疊在一起：${xs.map(Math.round)}`);
+    }
+  }
+});
+
+test('上車：等車到站才上、一個接一個、上完車才開走，上車後不畫也不再做別的事', () => {
+  const r = normalizeScript({
+    duration: 10, scene: 'city',
+    characters: [{ id: 'a', kind: 'person', x: 20 }, { id: 'b', kind: 'person', x: 30 }],
+    props: [{ id: 'bus', kind: 'schoolbus', x: 70, arrive: 4, leave: 5, from: 'right' }],
+    actions: [{ t: 1, who: 'a', do: 'board', prop: '校車' }, { t: 1, who: 'b', do: 'board' }, { t: 8, who: 'a', do: 'wave' }],
+  });
+  const boards = r.script.actions.filter((a) => a.do === 'board');
+  assert.equal(boards.length, 2);
+  assert.ok(boards.every((a) => a.prop === 'bus' && a.t >= 4), '車到站前就上車');
+  assert.equal(boards[0].who, 'b', '離車近的先上');
+  assert.ok(boards[1].t - boards[0].t >= 0.4);
+  assert.ok(!r.script.actions.some((a) => a.who === 'a' && a.do === 'wave'), '上車後的動作沒拿掉');
+  const leave = r.script.props[0].drive.leave, last = boards[1].t + boards[1].dur;
+  assert.ok(leave >= last, `車在 ${leave} 秒就開走，最後一個人 ${last} 秒才上車`);
+  const m = compile(r.script);
+  assert.equal(charState(m, 'a', boards[1].t - 0.1).gone, false);
+  assert.equal(charState(m, 'a', last + 0.1).gone, true);
+  // 上車前站在車門旁（車頭那一端，車從右邊開來所以車頭朝左）
+  const door = charState(m, 'b', boards[0].t + boards[0].dur - 0.05).x;
+  assert.ok(door < stageX(70) && door > stageX(70) - 400, `車門位置 ${Math.round(door)}`);
+});
+
+test('城市的車開在人行道後面的馬路上', () => {
+  const m = build({ scene: 'city', props: [{ id: 'bus', kind: 'bus', x: 60 }] });
+  assert.ok(groundProps(m, 1).some((p) => p.kind === 'bus'));
+});

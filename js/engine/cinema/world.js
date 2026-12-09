@@ -103,7 +103,8 @@ export function buildWorld(THREE, script, kit = {}) {
       p.setY(i, heightAt(x, z));
       const c = a.clone().lerp(b, (Math.sin(x * 1.3 + z * 0.7) * 0.5 + 0.5) * 0.7);
       if (path) c.lerp(path, Math.min(1, Math.max(0, 1 - Math.abs(z - Math.sin(x * 0.12) * 0.5) / 1.3) * 1.7));
-      if (sceneId === 'city') c.set(Math.abs(z - 3.4) < 2.2 ? '#4a4f58' : z < -2.2 && z > -9 ? '#b9b2a6' : P.ground[0]);
+      // 城市：角色站的人行道（z > -1）、後面是馬路（車子開在這裡）、再後面是對面的人行道與建築
+      if (sceneId === 'city') c.set(z > -1.0 && z < 7 ? '#b9b2a6' : z <= -1.0 && z > -5.4 ? '#4a4f58' : z <= -5.4 && z > -12 ? '#b9b2a6' : P.ground[0]);
       col.push(c.r, c.g, c.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -360,7 +361,7 @@ export function buildWorld(THREE, script, kit = {}) {
       particles(160, '#e8fbff', 0.07, (i, t, b) => [b[0] + Math.sin(t + i) * 0.2, ((b[1] + t * 0.6) % 9), b[2]], [-14, 14], [0, 9], [-8, 4]);
     },
     city() {
-      // 人行道在舞台（z ≈ 0），後面是一整排建築，前面是馬路
+      // 人行道在舞台（z ≈ 0），後面是馬路（z -1 ～ -5.4，車子停在近的車道 z ≈ -2.2），再後面是對面的人行道與一整排建築
       // 窗戶貼圖；晚上另外做一張只有亮著的窗是黃色、其他全黑的發光貼圖，牆才不會跟著發光
       const windowTex = (lit) => {
         const mk = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; return c; };
@@ -392,7 +393,7 @@ export function buildWorld(THREE, script, kit = {}) {
             if (night && m.material?.name === 'DarkGrey') m.material = winGlow; // 晚上窗戶的玻璃亮燈
           });
           const g = new THREE.Group(); g.add(o); o.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -b.max.z);
-          g.scale.setScalar(k); g.position.set(x + (sz.x * k) / 2, 0, -3.2); root.add(g);
+          g.scale.setScalar(k); g.position.set(x + (sz.x * k) / 2, 0, -7.4); root.add(g);
           x += sz.x * k + rr(0.1, 0.5);
         }
       }
@@ -400,18 +401,20 @@ export function buildWorld(THREE, script, kit = {}) {
         const w = rr(4, 7), h = rr(5, 16), d = rr(4, 7), tex = windowTex(night);
         tex.repeat.set(Math.round(w / 1.8), Math.round(h / 3.2)); tex.glow.repeat.copy(tex.repeat);
         const m = new THREE.MeshStandardMaterial({ color: pick(cols), map: tex, emissive: night ? '#ffffff' : '#000000', emissiveMap: night ? tex.glow : null, emissiveIntensity: night ? 0.9 : 0, roughness: 0.85 });
-        const b = mesh(new THREE.BoxGeometry(w, h, d), m, x + w / 2, h / 2, -3.2 - d / 2);
-        mesh(new THREE.BoxGeometry(w + 0.2, 0.3, d + 0.2), mat('#6a6f78'), x + w / 2, h + 0.15, -3.2 - d / 2);
-        if (rnd() < 0.5) { const aw = mesh(new THREE.BoxGeometry(w * 0.8, 0.1, 1.0), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230'])), x + w / 2, 2.6, -2.75); aw.rotation.x = 0.25; }
+        const b = mesh(new THREE.BoxGeometry(w, h, d), m, x + w / 2, h / 2, -7.4 - d / 2);
+        mesh(new THREE.BoxGeometry(w + 0.2, 0.3, d + 0.2), mat('#6a6f78'), x + w / 2, h + 0.15, -7.4 - d / 2);
+        if (rnd() < 0.5) { const aw = mesh(new THREE.BoxGeometry(w * 0.8, 0.1, 1.0), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230'])), x + w / 2, 2.6, -6.95); aw.rotation.x = 0.25; }
         x += w + rr(0.2, 0.8);
         b.castShadow = true;
       }
       // 遠方天際線
       for (let i = 0; i < 30; i++) { const h = rr(10, 35); const m = new THREE.Mesh(new THREE.BoxGeometry(rr(4, 8), h, 4), mat(night ? '#2a3550' : '#a9b6c8')); m.position.set(-80 + i * 5.5, h / 2, -45 + rr(-5, 5)); root.add(m); }
       // 馬路的白線、路燈、行道樹
-      for (let i = -20; i < 20; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.15), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); l.rotation.x = -Math.PI / 2; l.position.set(i * 3, 0.01, 3.4); root.add(l); }
-      for (const lx of [-10, -2.5, 5, 12]) lamp(lx, -2.2, night);
-      for (const tx of [-6.5, 8.5]) { const t = tree(tx, -2.4, 0.9); t.rotation.y = 0; }
+      for (let i = -20; i < 20; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.15), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); l.rotation.x = -Math.PI / 2; l.position.set(i * 3, 0.01, -3.2); root.add(l); }
+      // 兩邊人行道的路緣石
+      for (const cz of [-1.0, -5.4]) mesh(new THREE.BoxGeometry(80, 0.12, 0.18), mat('#d8d3ca'), 0, 0.06, cz);
+      for (const lx of [-10, -2.5, 5, 12]) lamp(lx, -6.0, night);
+      for (const tx of [-6.5, 8.5]) { const t = tree(tx, -6.2, 0.9); t.rotation.y = 0; }
     },
     room() {
       // 客廳：木地板、牆、窗戶、沙發、檯燈、地毯、畫、盆栽

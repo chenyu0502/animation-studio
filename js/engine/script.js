@@ -103,6 +103,7 @@ export const ACTIONS = {
   roll: ['滾雪球（prop 填雪球；滾越久雪球越大，可以從 t=0 一直滾）', 3, false],
   lift: ['舉起（prop 填道具，大雪球也舉得起來）', 1, false],
   open: ['打開（prop 填寶箱或禮物；會先走過去，裡面的道具這時才跳出來）', 1.4, false],
+  board: ['上車（prop 填交通工具，例如校車、公車；會先走到車門，上車後就在車裡、跟著車開走。車子要先 arrive 到站；好幾個人上車時依序排隊上）', 1.2, false],
   photo: ['幫人拍照（target 填被拍的人，可以是陣列；不填就是其他所有人。拍照的人走到另一端、雙手舉相機，被拍的人聚在一起）', 2.6, false],
 };
 
@@ -225,6 +226,82 @@ const PROP_ALIASES = {
  * @param {any} raw AI 或使用者給的劇本
  * @returns {{ script: object, notes: string[] }}
  */
+/**
+ * 排隊：好幾個人在差不多的時間（1.5 秒內）走向差不多的地方（相差 6% 內，或同一個道具，例如校車），
+ * 排成一列：離目的地最近的人站最前面，後面的人依序往後站一個身位；出發時間也照前後順序，
+ * 前面的人先走，後面的人才不會追上、和前面的人疊在一起或穿過去。
+ */
+export function queueUp(chars, props, actions) {
+  const MOVE = new Set(['walk', 'run', 'sneak']);
+  const at = Object.fromEntries(chars.map((c) => [c.id, c.x]));
+  const destOf = (a) => (typeof a.to === 'number' ? a.to : props.find((p) => p.id === a.to)?.x ?? null);
+  const gapOf = (id) => { const c = chars.find((x) => x.id === id); return c?.kind !== 'person' ? 9 : c.size === 'small' ? 7.5 : 9; };
+  const done = new Set();
+  for (const a of [...actions]) {
+    if (!done.has(a) && MOVE.has(a.do) && destOf(a) !== null) {
+      const d = destOf(a);
+      const group = [];
+      for (const b of actions) {
+        if (done.has(b) || !MOVE.has(b.do) || b.t < a.t || b.t - a.t > 1.5 || destOf(b) === null || Math.abs(destOf(b) - d) > 6) continue;
+        if (!group.some((g) => g.who === b.who)) group.push(b);
+      }
+      const dirs = group.map((b) => Math.sign(d - at[b.who]));
+      const dir = dirs[0];
+      if (group.length >= 2 && dir && dirs.every((x) => x === dir)) {
+        // 離目的地最近的在最前面
+        group.sort((p, q) => Math.abs(d - at[p.who]) - Math.abs(d - at[q.who]));
+        const times = group.map((b) => b.t).sort((p, q) => p - q);
+        let x = d;
+        group.forEach((b, k) => {
+          if (k) x -= dir * (gapOf(group[k - 1].who) + gapOf(b.who)) / 2;
+          b.t = times[k];
+          b.to = Math.min(95, Math.max(5, x));
+          done.add(b);
+        });
+      }
+    }
+    if (MOVE.has(a.do) && destOf(a) !== null) at[a.who] = destOf(a);
+  }
+}
+
+/**
+ * 上車的時間整理：
+ * - 車子還沒到站就上車：等車停好（arrive 之後）才上。
+ * - 好幾個人上同一台車：照時間一個接一個，每人間隔 0.8 秒，不會同時擠在車門。
+ * - 車子在大家上完之前就開走：開走的時間延後到最後一個人上車之後（片長不夠時縮短上車的間隔）。
+ * - 上車之後這個人就在車裡了：他之後的動作拿掉。
+ */
+export function boardUp(props, actions, duration, notes, chars = []) {
+  // 上車前最後站的位置（最後一次走到的地方），離車門近的先上
+  const posOf = (who, t) => { let x = chars.find((c) => c.id === who)?.x ?? 50; for (const a of actions) { if (a.t >= t) break; if (a.who === who && typeof a.to === 'number') x = a.to; } return x; };
+  const byVehicle = new Map();
+  for (const a of actions) if (a.do === 'board' && a.prop) { if (!byVehicle.has(a.prop)) byVehicle.set(a.prop, []); byVehicle.get(a.prop).push(a); }
+  for (const [vid, list] of byVehicle) {
+    const v = props.find((p) => p.id === vid);
+    const vx = v?.x ?? 50;
+    list.sort((p, q) => Math.abs(posOf(p.who, p.t) - vx) - Math.abs(posOf(q.who, q.t) - vx) || p.t - q.t);
+    const ready = v?.drive?.arrive != null ? v.drive.arrive + 0.2 : 0;
+    // 每人一個 0.8 秒的間隔；片長不夠就縮短（最少 0.4）
+    const room = Math.max(0.5, duration - 0.6 - Math.max(ready, list[0].t));
+    const step = Math.max(0.4, Math.min(0.8, room / Math.max(1, list.length)));
+    let next = ready;
+    for (const a of list) {
+      a.t = Math.min(duration - 0.6, Math.max(a.t, next));
+      a.dur = Math.max(0.6, Math.min(a.dur, duration - a.t));
+      next = a.t + step;
+    }
+    const last = list[list.length - 1], done = last.t + last.dur;
+    if (v?.drive && v.drive.leave != null && v.drive.leave < done + 0.3) {
+      v.drive.leave = Math.min(duration, done + 0.3);
+      notes.push('車子等大家上完車才開走');
+    }
+  }
+  // 上車之後的動作拿掉（人已經在車裡）
+  const inAt = {};
+  for (const a of actions) if (a.do === 'board') inAt[a.who] = Math.min(inAt[a.who] ?? Infinity, a.t);
+  for (let i = actions.length - 1; i >= 0; i--) { const a = actions[i]; if (a.do !== 'board' && inAt[a.who] !== undefined && a.t > inAt[a.who]) actions.splice(i, 1); }
+}
+
 export function normalizeScript(raw) {
   const notes = [];
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -467,6 +544,13 @@ export function normalizeScript(raw) {
       }
       if (c) { out.prop = c.id; delete out.target; if (!c.holder) est[who] = c.x; } else out.do = 'idle';
     }
+    // 上車：prop 是交通工具（寫成種類也行）；沒寫就上最近的一台；都沒有就改成揮手
+    if (act === 'board') {
+      const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => v && (propIds.has(v) || DRIVES.has(propOf(v))));
+      let v = ref ? props.find((p) => p.id === ref && DRIVES.has(p.kind)) ?? null : null;
+      if (!v) { const list = props.filter((p) => DRIVES.has(p.kind) && (!ref || p.kind === propOf(ref))); v = list.sort((p, q) => Math.abs(p.x - est[who]) - Math.abs(q.x - est[who]))[0] ?? null; }
+      if (v) { out.prop = v.id; delete out.target; est[who] = v.x; } else { out.do = 'wave'; notes.push('沒有可以上的車，上車改成揮手'); }
+    }
     if (a?.text) out.text = str(a.text, 40);
     if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
       let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : act === 'roll' ? propRef('snowball', who) : null);
@@ -491,6 +575,10 @@ export function normalizeScript(raw) {
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   actions.sort((a, b) => a.t - b.t);
   paceEntrances(chars, actions, duration);
+  actions.sort((a, b) => a.t - b.t);
+  queueUp(chars, props, actions);
+  actions.sort((a, b) => a.t - b.t);
+  boardUp(props, actions, duration, notes, chars);
   actions.sort((a, b) => a.t - b.t);
   // 劇本有打開容器、卻沒寫哪些道具在裡面（AI 常把寶物直接擺在地上）：打開之前沒被用到、
   // 打開後才第一次用到或像寶物的道具，當成本來就在第一個打開的容器裡

@@ -456,10 +456,15 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#7d7f8a', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
     if (scene === 'room') for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
-    if (scene === 'city') for (let i = 0; i < 9; i++) pt.fill(rectPts(-100 + i * 250, 990, 130, 16), '#f4f1ea', { key: 'lane' + i, outline: false });
+    // 城市：角色站的人行道在前面，後面是馬路（車子開在這裡，CITY_ROAD_Y），再後面是對面的人行道與建築
+    if (scene === 'city') {
+      pt.fill([[-400, 812], [W + 400, 812], [W + 400, 880], [-400, 880]], dim('#6f727c', 0.3), { key: 'road', outline: false, flat: true });
+      for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, 843, 110, 7), '#f4f1ea', { key: 'lane' + i, outline: false });
+      pt.fill([[-400, 880], [W + 400, 880], [W + 400, 892], [-400, 892]], dim('#dcd7ce', 0.3), { key: 'curb', outline: false, flat: true });
+    }
     if (scene === 'park' || scene === 'forest' || scene === 'mushroom') for (let i = 0; i < 22; i++) { const x = R.r(-100, W + 100), y = R.r(GROUND + 30, H - 20); pt.fill(circlePts(x, y, 7, 8), ['#ffffff', '#f2c230', '#f08bb0'][i % 3], { key: 'fl' + i, outline: false }); }
     if (scene === 'snow') for (let i = 0; i < 10; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), R.r(60, 160), R.r(8, 16), 0, 18), '#e3eef8', { key: 'sd' + i, outline: false });
     if (scene === 'sea') for (let i = 0; i < 8; i++) {

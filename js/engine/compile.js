@@ -2,6 +2,7 @@
 // 自動加上的特效與音效（丟中時的撞擊、跳躍、說話），以及鏡頭。
 import { ACTIONS, DRIVE_SEC, SEATS, SEAT_H, seatSlots, sizeK } from './script.js';
 import { CRITTERS } from './critters.js';
+import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -177,13 +178,25 @@ export function compile(script) {
    * partner 是走過去之後要互動的對象：要站在碰得到他的距離（左右兩側都試）。
    * 用打分數而不是一個推一個，角色很多時才不會被推回原地或推到舞台邊。
    */
-  const placeFor = (dest, who, t, partner, fromX, propX = null) => {
+  const placeFor = (dest, who, t, partner, fromX, propX = null, fromT = null) => {
     const me = byId[who];
-    const others = chars.filter((c) => c.id !== who && c.id !== partner).map((c) => ({ x: placeAt(c.id, t).x, gap: minGap(me, c) }));
+    const others = chars.filter((c) => c.id !== who && c.id !== partner).map((c) => {
+      const o = { x: placeAt(c.id, t).x, gap: minGap(me, c) };
+      // 同一段時間也在走的人（例如一起走去排隊）：記下他出發與到達的位置，不要和他交叉、穿過去
+      if (fromT !== null) {
+        const x0 = placeAt(c.id, fromT).x, xm = placeAt(c.id, (fromT + t) / 2).x;
+        if (Math.abs(o.x - x0) > 4 || Math.abs(xm - x0) > 4) o.x0 = x0;
+      }
+      return o;
+    });
     const px = partner ? placeAt(partner, t).x : null, touch = partner ? touchGap(me, byId[partner]) : 0;
     const cost = (x) => {
       let c = 0;
-      for (const o of others) c += Math.max(0, o.gap - Math.abs(x - o.x)) * 4;
+      for (const o of others) {
+        c += Math.max(0, o.gap - Math.abs(x - o.x)) * 4;
+        // 一起走的人前後順序不變：本來在他前面的，到了還在他前面（排隊不會疊在一起、互相穿過）
+        if (o.x0 !== undefined && Math.abs(fromX - o.x0) > 4 && Math.sign(fromX - o.x0) !== Math.sign(x - o.x)) c += 400; // 比疊在一起輕：空間不夠時寧可換順序也不要疊
+      }
       if (partner) c += Math.abs(Math.abs(x - px) - touch) * 6 + Math.max(0, touch * 0.8 - Math.abs(x - px)) * 20;
       // 走過去要撿的道具：手（人）或嘴（貓狗）要碰得到道具（誤差 60px 內），比避開別人重要
       if (propX !== null) c += Math.max(0, Math.abs(Math.abs(x - propX) - reach(me)) - 60) * 30;
@@ -225,6 +238,8 @@ export function compile(script) {
     return xs[i];
   };
 
+  /** 上車的人：幾秒時上了車（之後不畫） */
+  const gone = {};
   for (const a of script.actions) {
     const ch = byId[a.who];
     if (!ch) continue;
@@ -261,7 +276,7 @@ export function compile(script) {
       // 走過去之後馬上坐下：直接走到要坐的位子
       const sitSoon = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'sit' && b.seat && propById[b.seat]);
       // 走到畫面外（離場）：直接走出去，不用找落腳點
-      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX), stageLo(ch), stageHi(ch));
+      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
@@ -300,6 +315,21 @@ export function compile(script) {
         x1 = here.x = ox;
         if (Math.abs(g.x - ox) > 4) facing = g.x > ox ? 1 : -1;
       }
+    }
+    // 上車：走到車門旁（車頭那一端），面向車子；這段結束時人就上車了（之後不畫，跟著車開走）
+    if (a.do === 'board' && a.prop && propById[a.prop]) {
+      const p = propById[a.prop], dir = p.drive?.from === 'right' ? -1 : 1;
+      const len = (EXTRA_PROPS[p.kind]?.[3] ?? 500) * CHAR_SCALE;
+      const door = clamp(stageX(p.x) + dir * len * 0.28, MIN_X, MAX_X), d = Math.abs(door - here.x);
+      if (d > 6) {
+        const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.5)), f = door > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+        segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: door, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(here.x, door, (t - t0) / w) - 960) / 1400, -0.6, 0.6) });
+        t0 += w;
+      }
+      x1 = here.x = door;
+      if (Math.abs(stageX(p.x) - door) > 4) facing = stageX(p.x) > door ? 1 : -1;
+      gone[a.who] = Math.min(gone[a.who] ?? Infinity, t1);
     }
     // 拍照：被拍的人（沒在做別的事的）走過來聚在一起，拍照的人走到隊伍另一端、面向大家；
     // 走路的時間從這段的前半扣，後面留至少 1.1 秒舉相機、按快門
@@ -563,7 +593,7 @@ export function compile(script) {
   }
 
   return {
-    script, byId, segs, start, projectiles, propEvents, propById, opened, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
+    script, byId, segs, start, projectiles, propEvents, propById, opened, gone, effects, rolls, hatOff, hats, sfx: sfx.sort((a, b) => a.t - b.t),
     duration: script.duration, placeAt, propPlaceAt, mentions, rumbles,
   };
 }
@@ -679,7 +709,7 @@ export function charState(model, id, t) {
     const last = list.filter((s) => s.t1 <= t).pop();
     if (last) Object.assign(anim, { tau: t - last.t1, dur: 1, prevAct: last.act, prevTau: last.t1 - last.t0, prevDur: last.t1 - last.t0 });
   }
-  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null };
+  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity) };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
