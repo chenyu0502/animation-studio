@@ -322,7 +322,7 @@ export function compile(script) {
       const len = (EXTRA_PROPS[p.kind]?.[3] ?? 500) * CHAR_SCALE;
       const door = clamp(stageX(p.x) + dir * len * 0.28, MIN_X, MAX_X), d = Math.abs(door - here.x);
       if (d > 6) {
-        const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.5)), f = door > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+        const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 1.1)), f = door > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
         segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: door, move: true, facing: f, text: null, target: null, dist0: 0 });
         for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(here.x, door, (t - t0) / w) - 960) / 1400, -0.6, 0.6) });
         t0 += w;
@@ -374,7 +374,7 @@ export function compile(script) {
       }
     }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -709,7 +709,13 @@ export function charState(model, id, t) {
     const last = list.filter((s) => s.t1 <= t).pop();
     if (last) Object.assign(anim, { tau: t - last.t1, dur: 1, prevAct: last.act, prevTau: last.t1 - last.t0, prevDur: last.t1 - last.t0 });
   }
-  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity) };
+  // 上車：揮手之後最後一小段踏上車（boardK 0 → 1：往車裡走、往上踏一階），renderer 依 boardK 把人移進車門
+  let boardK = 0;
+  if (cur?.board && cur.step) {
+    boardK = clamp((t - (cur.t1 - cur.step)) / cur.step);
+    if (boardK > 0) pose = { ...poseFn('walk', t - (cur.t1 - cur.step), boardK, { time: t, dist: dist + boardK * 80, moving: true }), expr: 'happy' };
+  }
+  return { x, facing, pose, hold, talking, act: cur?.act ?? 'idle', ...anim, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */

@@ -2,7 +2,7 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
-import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg } from '../core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { charState, flying, groundProps, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
@@ -469,6 +469,13 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
+      // 正在上車：轉身背對鏡頭，往後走進車門（走到車身裡面就被車擋住），同時踏上一階
+      if (st.boardK > 0) {
+        const bz = (PROPS3D[propKindOf(st.boardOn)]?.z ?? -2.2) + 0.7, k = st.boardK;
+        inst.root.rotation.y = lerp(inst.root.rotation.y, Math.PI, clamp(k * 2.5));
+        inst.root.position.z = lerp(Z, bz, EZ.io(k));
+        inst.root.position.y += 0.28 * clamp((k - 0.35) / 0.3);
+      }
       // 坐在椅子、沙發、長椅上：轉向鏡頭，骨盆對準椅面（坐下、站起來的過程跟著 sitK 移過去）
       if (pel) {
         inst.root.rotation.y = lerp(inst.root.rotation.y, st.facing * 0.35, sk);

@@ -267,7 +267,7 @@ export function queueUp(chars, props, actions) {
 /**
  * 上車的時間整理：
  * - 車子還沒到站就上車：等車停好（arrive 之後）才上。
- * - 好幾個人上同一台車：照時間一個接一個，每人間隔 0.8 秒，不會同時擠在車門。
+ * - 好幾個人上同一台車：照時間一個接一個，每人間隔 1.3 秒（片長不夠時縮短，最少 0.5），不會同時擠在車門。
  * - 車子在大家上完之前就開走：開走的時間延後到最後一個人上車之後（片長不夠時縮短上車的間隔）。
  * - 上車之後這個人就在車裡了：他之後的動作拿掉。
  */
@@ -281,13 +281,12 @@ export function boardUp(props, actions, duration, notes, chars = []) {
     const vx = v?.x ?? 50;
     list.sort((p, q) => Math.abs(posOf(p.who, p.t) - vx) - Math.abs(posOf(q.who, q.t) - vx) || p.t - q.t);
     const ready = v?.drive?.arrive != null ? v.drive.arrive + 0.2 : 0;
-    // 每人一個 0.8 秒的間隔；片長不夠就縮短（最少 0.4）
     const room = Math.max(0.5, duration - 0.6 - Math.max(ready, list[0].t));
-    const step = Math.max(0.4, Math.min(0.8, room / Math.max(1, list.length)));
+    const step = Math.max(0.5, Math.min(1.3, room / Math.max(1, list.length))); // 前一個人踏上車了，下一個才走到車門
     let next = ready;
     for (const a of list) {
       a.t = Math.min(duration - 0.6, Math.max(a.t, next));
-      a.dur = Math.max(0.6, Math.min(a.dur, duration - a.t));
+      a.dur = Math.max(0.6, Math.min(Math.max(a.dur, 1.8), duration - a.t)); // 走到車門、揮手、踏上車
       next = a.t + step;
     }
     const last = list[list.length - 1], done = last.t + last.dur;

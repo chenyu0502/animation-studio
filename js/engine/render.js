@@ -3,7 +3,7 @@ import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
-import { charState, flying, groundProps, halfWidth } from './compile.js';
+import { charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
@@ -149,12 +149,23 @@ export function renderFrame(ctx, model, style, tReal) {
   // 地上的道具
   // 城市的車子開在人行道後面的馬路上（scene.js 的 road，輪子落在 y ≈ 860），其他場景停在地上
   const roadY = (p) => (s.scene === 'city' && DRIVES.has(p.kind) ? 862 : GROUND - 6);
-  for (const p of groundProps(model, t)) prop(p, p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
-  // 角色（影子先畫）
-  const anchors = {};
   // 上了車的人不畫（在車裡）
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) })).filter(({ st }) => !st.gone);
-  for (const { ch, st } of states) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
+  // 正在上車的人：往車門走、踏上一階（往上）；踏上去之後（後半段）畫在車子後面，看起來是走進車門
+  const anchors = {};
+  const boarding = [];
+  for (const o of states) {
+    const k = o.st.boardK ?? 0;
+    if (!k || style.ownsCharacter?.(o.ch, s.characters)) continue;
+    if (k < 0.55) { const bx = stageX(model.propById[o.st.boardOn].x); o.st = { ...o.st, x: o.st.x + Math.sign(bx - o.st.x) * 50 * CHAR_SCALE * k, pose: { ...o.st.pose, bodyY: (o.st.pose.bodyY ?? 0) + 34 * clamp(k / 0.5) } }; continue; }
+    const bx = stageX(model.propById[o.st.boardOn].x);
+    o.st = { ...o.st, x: o.st.x + Math.sign(bx - o.st.x) * 50 * CHAR_SCALE * k, pose: { ...o.st.pose, bodyY: (o.st.pose.bodyY ?? 0) + 34 * k } };
+    boarding.push(o);
+  }
+  for (const { ch, st } of boarding) anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
+  for (const p of groundProps(model, t)) prop(p, p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
+  // 角色（影子先畫）
+  for (const { ch, st } of states.filter((o) => !boarding.includes(o))) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;
   // 2D 畫風的恐龍用 3D 模型算圖（dino2d.js）
@@ -165,8 +176,9 @@ export function renderFrame(ctx, model, style, tReal) {
   const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'), cast)); };
   // 2D 畫風的恐龍又大又長（尾巴、脖子），先畫在後面，人和小動物才不會被蓋住
   if (dino2d) draw3dNow();
-  for (const { ch, st } of states) {
-    if (owns(ch)) continue;
+  for (const o of states) {
+    const { ch, st } = o;
+    if (owns(ch) || boarding.includes(o)) continue;
     anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
   }
   if (!dino2d) draw3dNow();
