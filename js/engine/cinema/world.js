@@ -539,6 +539,16 @@ export function buildWorld(THREE, script, kit = {}) {
   const fill = new THREE.DirectionalLight(night ? '#5070c0' : '#a8c6ff', night ? 0.35 : 0.5);
   fill.position.set(-8, 5, 10);
   root.add(fill);
+  // 晚上的人物主光：月光從背後打，臉和衣服都暗成剪影、看不清楚。
+  // 從鏡頭這一側補一盞偏暖的柔光（像路燈、店家招牌照到人），不投影，地面只稍微亮一點。
+  if (night && sceneId !== 'room') {
+    const key = new THREE.DirectionalLight('#ffe2bf', 1.3);
+    key.position.set(3, 4, 14);
+    root.add(key);
+    const rim = new THREE.DirectionalLight('#9fb8ff', 0.6); // 背後的冷色輪廓光，人物和背景分得開
+    rim.position.set(-4, 6, -10);
+    root.add(rim);
+  }
   const fog = new THREE.Fog(look.fog, sceneId === 'sea' ? 3 : sceneId === 'room' ? 30 : 28, sceneId === 'sea' ? 30 : sceneId === 'room' ? 80 : 110);
 
   return {
