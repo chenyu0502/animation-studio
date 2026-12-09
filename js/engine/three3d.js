@@ -139,7 +139,7 @@ const PEOPLE_CLIPS = {
   flee: { clip: 'Run', loop: true, stride: 1.4 },
   jump: { clip: 'Jump', fit: true },
   wave: { clip: 'Idle', loop: true, wave: true },
-  board: { clip: 'Idle', loop: true, wave: true }, // 上車：揮手道別
+  board: { clip: 'Idle', loop: true }, // 上車：在車門前站好
   cheer: { clip: 'Victory', loop: true },
   dance: { clip: 'Victory', loop: true, dance: true },
   talk: { clip: 'Idle', loop: true, nod: true },

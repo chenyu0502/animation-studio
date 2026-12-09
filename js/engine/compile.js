@@ -276,7 +276,8 @@ export function compile(script) {
       // 走過去之後馬上坐下：直接走到要坐的位子
       const sitSoon = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'sit' && b.seat && propById[b.seat]);
       // 走到畫面外（離場）：直接走出去，不用找落腳點
-      x1 = sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
+      // 排隊上車：script.js 已經排好每個人的位置（一人一個身位），照原樣站，不用再找落腳點
+      x1 = a.queue && typeof a.to === 'number' ? clamp(dest, stageLo(ch), stageHi(ch)) : sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
@@ -316,6 +317,8 @@ export function compile(script) {
         if (Math.abs(g.x - ox) > 4) facing = g.x > ox ? 1 : -1;
       }
     }
+    // 排隊等上車：站好後面向車門（車頭的方向）
+    if (a.queue && propById[a.queue] && !ACTIONS[a.do][2]) facing = propById[a.queue].drive?.from === 'right' ? -1 : 1;
     // 上車：走到車門旁（車頭那一端），面向車子；這段結束時人就上車了（之後不畫，跟著車開走）
     if (a.do === 'board' && a.prop && propById[a.prop]) {
       const p = propById[a.prop], dir = p.drive?.from === 'right' ? -1 : 1;

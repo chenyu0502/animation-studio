@@ -54,7 +54,7 @@ export function personPose(act, tau, u, ctx) {
       // 擠壓伸展：蹲下與落地時壓扁，剛離地時拉長
       p.sq = 1 - 0.12 * crouch + 0.1 * (u > 0.22 && u < 0.5 ? s(((u - 0.22) / 0.28) * Math.PI) : 0); break;
     }
-    case 'wave': case 'board':
+    case 'wave':
       p.armF = [2.6, 0.5 + 0.45 * s(tau * 14)]; p.head = 0.06; p.expr = 'happy'; p.mouth = 0.4; break;
     case 'cheer': {
       const hop = Math.max(0, s(tau * 9));
@@ -264,7 +264,7 @@ export function animalPose(act, tau, u, ctx) {
         p.sq = 1 - 0.14 * crouch + 0.1 * (u > 0.2 && u < 0.45 ? s(((u - 0.2) / 0.25) * Math.PI) : 0); }
       break;
     }
-    case 'wave': case 'board': case 'cheer': case 'dance': case 'laugh':
+    case 'wave': case 'cheer': case 'dance': case 'laugh':
       p.wag = 1; p.bodyY = Math.max(0, s(tau * (act === 'dance' ? 7 : 9))) * (act === 'wave' ? 6 : 20); p.expr = 'happy'; p.mouth = act === 'laugh' ? 1 : 0.6;
       if (act === 'dance') p.tilt = 0.12 * s(tau * 7); break;
     case 'talk': p.mouth = Math.max(0, s(tau * 14)) * 0.9; p.head = -0.15; p.wag = 0.4; break;

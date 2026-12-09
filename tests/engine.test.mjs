@@ -1188,3 +1188,24 @@ test('AI 沒用 board：走到校車、車停著時走出畫面都改成上車�
   assert.deepEqual(acts.filter((a) => a.do === 'board').map((a) => a.who).sort(), ['a', 'b']);
   assert.ok(acts.some((a) => a.who === 'm' && a.do === 'walk'), '車開走後的離場不該改成上車');
 });
+
+test('排隊上車：先在車門前排成一列、面向車門，前面的人上車後後面的人往前一格，不會一個一個從原位跑過去', () => {
+  const r = normalizeScript({
+    duration: 12, scene: 'city',
+    characters: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, kind: 'person', size: 'small', x: 15 + i * 10 })),
+    props: [{ id: 'bus', kind: 'schoolbus', x: 55, arrive: 3, leave: 7 }],
+    actions: ['a', 'b', 'c', 'd'].map((who, i) => ({ t: 4 + i * 0.3, who, do: 'board', prop: 'bus' })),
+  });
+  const m = compile(r.script);
+  const boards = r.script.actions.filter((a) => a.do === 'board').sort((p, q) => p.t - q.t);
+  const t0 = boards[0].t - 0.05;
+  const xs = boards.map((a) => charState(m, a.who, t0));
+  // 排成一列：一人一個身位，都面向車門（車從左邊來，車門在右邊）
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i - 1].x - xs[i].x > 120, `第 ${i} 和第 ${i + 1} 個太近：${xs[i - 1].x} ${xs[i].x}`);
+  assert.ok(xs.every((s) => s.facing === 1), '排隊時沒有面向車門');
+  // 每個人上車時都從車門出發（前面的人上車後往前移過來），不是從隊伍後面跑過去
+  const door = xs[0].x;
+  for (const a of boards) assert.ok(Math.abs(charState(m, a.who, a.t + 0.05).x - door) < 30, `${a.who} 上車時不在車門`);
+  // 再整理一次（我的作品重新打開）結果一樣
+  assert.deepEqual(normalizeScript(r.script).script.actions.map((a) => [a.t, a.who, a.do]), r.script.actions.map((a) => [a.t, a.who, a.do]));
+});

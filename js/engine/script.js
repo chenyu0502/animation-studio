@@ -6,6 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
+import { CHAR_SCALE } from './core.js';
 import { applyLook, VOICE_PRESETS } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
@@ -265,36 +266,82 @@ export function queueUp(chars, props, actions) {
 }
 
 /**
- * 上車的時間整理：
- * - 車子還沒到站就上車：等車停好（arrive 之後）才上。
- * - 好幾個人上同一台車：照時間一個接一個，每人間隔 1.3 秒（片長不夠時縮短，最少 0.5），不會同時擠在車門。
- * - 車子在大家上完之前就開走：開走的時間延後到最後一個人上車之後（片長不夠時縮短上車的間隔）。
- * - 上車之後這個人就在車裡了：他之後的動作拿掉。
+ * 上車：好幾個人上同一台車時真的排隊。
+ * 1. 排隊：大家先走到車門前排成一列（離車門近的站前面，往車尾方向一人一個身位），面向車門；
+ *    車子還沒到站就先在站牌排好等車。
+ * 2. 上車：車停好（arrive 之後）才開始，排第一個的踏上車；每上去一個，後面的人往前移一格。
+ * 3. 車子在大家上完之前就開走：開走的時間延後到最後一個人上車之後（片長不夠時縮短間隔，來不及往前移就直接從原位走過去）。
+ * 4. 上車之後這個人就在車裡了：他之後的動作拿掉；排隊期間原本寫的走路也拿掉（由排隊接手）。
  */
 export function boardUp(props, actions, duration, notes, chars = []) {
-  // 上車前最後站的位置（最後一次走到的地方），離車門近的先上
-  const posOf = (who, t) => { let x = chars.find((c) => c.id === who)?.x ?? 50; for (const a of actions) { if (a.t >= t) break; if (a.who === who && typeof a.to === 'number') x = a.to; } return x; };
+  const MOVE = new Set(['walk', 'run', 'sneak']);
+  // t 秒時站的位置（最後一次走到的地方）
+  const posOf = (who, t) => { let x = chars.find((c) => c.id === who)?.x ?? 50; for (const a of actions) { if (a.t >= t) break; if (a.who === who && MOVE.has(a.do) && typeof a.to === 'number') x = a.to; else if (a.who === who && MOVE.has(a.do)) { const q = props.find((p) => p.id === a.to); if (q) x = q.x; } } return x; };
+  // 排隊等車的間距比一般排隊寬一點（一人一個身位，頭不會疊在一起）
+  const gapOf = (id) => { const c = chars.find((x) => x.id === id); return c?.kind !== 'person' ? 12 : c.size === 'small' ? 11 : 12.5; };
+  const walkSec = (d) => Math.max(0.6, Math.abs(d) * 15.8 / 300);
   const byVehicle = new Map();
   for (const a of actions) if (a.do === 'board' && a.prop) { if (!byVehicle.has(a.prop)) byVehicle.set(a.prop, []); byVehicle.get(a.prop).push(a); }
+  const added = [];
   for (const [vid, list] of byVehicle) {
     const v = props.find((p) => p.id === vid);
-    const vx = v?.x ?? 50;
-    list.sort((p, q) => Math.abs(posOf(p.who, p.t) - vx) - Math.abs(posOf(q.who, q.t) - vx) || p.t - q.t);
-    const ready = v?.drive?.arrive != null ? v.drive.arrive + 0.2 : 0;
-    const room = Math.max(0.5, duration - 0.6 - Math.max(ready, list[0].t));
-    const step = Math.max(0.5, Math.min(1.3, room / Math.max(1, list.length))); // 前一個人踏上車了，下一個才走到車門
-    let next = ready;
-    for (const a of list) {
-      a.t = Math.min(duration - 0.6, Math.max(a.t, next));
-      a.dur = Math.max(0.6, Math.min(Math.max(a.dur, 1.8), duration - a.t)); // 走到車門、揮手、踏上車
-      next = a.t + step;
+    const vx = v?.x ?? 50, dir = v?.drive?.from === 'right' ? -1 : 1;
+    // 車門在車頭那一端（和 compile.js 的車門位置一致）
+    const door = Math.min(95, Math.max(5, vx + dir * ((EXTRA_PROPS[v?.kind]?.[3] ?? 500) * CHAR_SCALE * 0.28) / 15.8));
+    for (const a of list) a.q0 ??= a.t;
+    const gather = Math.min(...list.map((a) => a.q0));
+    // 排隊期間原本寫的走路拿掉；排隊前就在走的，等走完再去排
+    const ends = {};
+    for (let i = actions.length - 1; i >= 0; i--) {
+      const b = actions[i];
+      if (!list.some((a) => a.who === b.who) || !MOVE.has(b.do)) continue;
+      if (b.t >= gather - 0.01) actions.splice(i, 1); else ends[b.who] = Math.max(ends[b.who] ?? 0, b.t + b.dur);
     }
+    list.sort((p, q) => Math.abs(posOf(p.who, gather) - door) - Math.abs(posOf(q.who, gather) - door) || p.t - q.t);
+    // 隊伍的位置：第一個站在車門，後面往車尾方向排
+    const slots = [];
+    list.forEach((a, k) => slots.push(k ? slots[k - 1] - dir * (gapOf(list[k - 1].who) + gapOf(a.who)) / 2 : door));
+    const slotX = (k) => Math.min(95, Math.max(5, slots[k]));
+    const at = {}, here = {};
+    list.forEach((a, k) => {
+      const from = posOf(a.who, gather), go = Math.max(gather + k * 0.25, ends[a.who] ?? 0);
+      here[a.who] = slotX(k);
+      if (Math.abs(from - slotX(k)) < 1.5) { at[a.who] = go; added.push({ t: go, who: a.who, do: 'idle', dur: 0.4, queue: vid }); return; }
+      const dur = walkSec(slotX(k) - from);
+      added.push({ t: go, who: a.who, do: 'walk', to: slotX(k), dur, queue: vid });
+      added.push({ t: go + dur, who: a.who, do: 'idle', dur: 0.4, queue: vid });
+      at[a.who] = go + dur;
+    });
+    const ready = v?.drive?.arrive != null ? v.drive.arrive + 0.2 : 0;
+    const first = Math.min(duration - 0.6, Math.max(ready, ...list.map((a) => at[a.who]))); // 隊伍排好、車也停好，才開始上車
+    const room = Math.max(0.5, duration - 0.6 - first);
+    const step = Math.max(0.5, Math.min(1.5, room / Math.max(1, list.length)));
+    const shuffle = step >= 0.9; // 時間夠：每上去一個，後面的人往前移一格
+    let next = first;
+    list.forEach((a, k) => {
+      a.t = Math.min(duration - 0.6, Math.max(next, at[a.who]));
+      const walk = shuffle ? 0 : walkSec(here[a.who] - door) * 0.6;
+      a.dur = Math.max(0.6, Math.min(1.1 + walk, duration - a.t));
+      if (shuffle) for (let j = k + 1; j < list.length; j++) {
+        const w = list[j].who, to = slotX(j - k - 1);
+        // 前面的人踏上車了，後面的人才往前一格
+        added.push({ t: a.t + step * 0.4, who: w, do: 'walk', to, dur: step * 0.45, queue: vid });
+        added.push({ t: a.t + step * 0.85, who: w, do: 'idle', dur: step * 0.15, queue: vid });
+        here[w] = to;
+      }
+      next = a.t + step;
+    });
     const last = list[list.length - 1], done = last.t + last.dur;
     if (v?.drive && v.drive.leave != null && v.drive.leave < done + 0.3) {
       v.drive.leave = Math.min(duration, done + 0.3);
       notes.push('車子等大家上完車才開走');
     }
   }
+  // 排隊站好的動作碰到自己上車的時間就不用了（上車那段接手）
+  const boardAt = {};
+  for (const a of actions) if (a.do === 'board') boardAt[a.who] = Math.min(boardAt[a.who] ?? Infinity, a.t);
+  actions.push(...added.filter((a) => !(a.t >= (boardAt[a.who] ?? Infinity) - 0.01)));
+  actions.sort((a, b) => a.t - b.t);
   // 上車之後的動作拿掉（人已經在車裡）
   const inAt = {};
   for (const a of actions) if (a.do === 'board') inAt[a.who] = Math.min(inAt[a.who] ?? Infinity, a.t);
@@ -493,6 +540,9 @@ export function normalizeScript(raw) {
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
     const out = { t, who, do: act, dur };
+    // 上車排隊自動加的走路、站好（再整理一次時先拿掉，重新排）；q0 是上車原本寫的時間
+    if (typeof a?.queue === 'string' && a.queue) out.queue = str(a.queue, 20);
+    if (act === 'board' && Number.isFinite(a?.q0)) out.q0 = a.q0;
     // 吼叫：動作照生氣（恐龍是張嘴攻擊那段動畫），另外有吼聲與震動（compile.js）
     if (act === 'roar' || a?.roar === true) { out.do = 'angry'; out.roar = true; }
     // 對象可以是陣列（一次砸中好幾個人）或「c1,c2」
@@ -592,6 +642,7 @@ export function normalizeScript(raw) {
     lastAct[who] = out.do;
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
+  for (let i = actions.length - 1; i >= 0; i--) if (actions[i].queue) actions.splice(i, 1);
   actions.sort((a, b) => a.t - b.t);
   paceEntrances(chars, actions, duration);
   actions.sort((a, b) => a.t - b.t);
