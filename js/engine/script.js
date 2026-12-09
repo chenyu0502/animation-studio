@@ -94,6 +94,7 @@ export const ACTIONS = {
   sleep: ['睡覺', 2.5, false],
   fall: ['跌倒', 1.2, false],
   spin: ['轉圈', 1, false],
+  kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
   give: ['給（prop 填道具，target 填對象）', 1.2, false],
@@ -204,7 +205,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', kick: 'throw', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -621,8 +622,12 @@ export function normalizeScript(raw) {
       if (v) { out.prop = v.id; delete out.target; est[who] = v.x; } else { out.do = 'wave'; notes.push('沒有可以上的車，上車改成揮手'); }
     }
     if (a?.text) out.text = str(a.text, 40);
-    if (['throw', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
-      let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : act === 'roll' ? propRef('snowball', who) : null);
+    if (['throw', 'kick', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
+      // 踢：沒寫踢什麼就踢場上的足球（沒有就找球，都沒有就放一顆足球）
+      const kickBall = () => (props.some((q) => q.kind === 'soccer') || !props.some((q) => q.kind === 'ball') ? propRef('soccer', who) : propRef('ball', who));
+      let p = propRef(a?.prop, act === 'pickup' ? null : who) ?? (act === 'throw' ? propRef('ball', who) : act === 'kick' ? kickBall() : act === 'roll' ? propRef('snowball', who) : null);
+      // 足球用腳踢，不用手丟
+      if (act === 'throw' && p && props.find((x) => x.id === p)?.kind === 'soccer') out.do = 'kick';
       // 滾雪球只能滾雪球
       if (act === 'roll' && p && props.find((x) => x.id === p)?.kind !== 'snowball') p = propRef('snowball', who);
       // 雪球丟出去就碎了：同一顆再丟一次時，改成新做一顆
@@ -636,7 +641,7 @@ export function normalizeScript(raw) {
       const kindOfP = p && props.find((x) => x.id === p)?.kind;
       if (p && isBigProp(kindOfP)) { notes.push(`${PROPS[kindOfP].replace(/（.*）/, '')}太大，拿不起來，改成揮手`); p = null; }
       if (p && act === 'throw') thrown.add(p);
-      if (!p) { out.do = act === 'eat' ? 'laugh' : act === 'roll' || act === 'lift' ? 'idle' : 'wave'; } else out.prop = p;
+      if (!p) { if (act !== 'kick') out.do = act === 'eat' ? 'laugh' : act === 'roll' || act === 'lift' ? 'idle' : 'wave'; } else out.prop = p;
     }
     actions.push(out);
     lastAct[who] = out.do;

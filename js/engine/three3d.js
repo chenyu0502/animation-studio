@@ -156,6 +156,7 @@ const PEOPLE_CLIPS = {
   fall: { clip: 'Death', hold: true },
   spin: { clip: 'Idle', loop: true, spin: true },
   throw: { clip: 'Punch', fit: true },
+  kick: { clip: 'Idle', loop: true, kick: true }, // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
   pickup: { clip: 'PickUp', fit: true },
   open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
   give: { clip: 'Walk_Carry', still: 0.3 },
@@ -1080,7 +1081,30 @@ export function applyPose(inst, st, t, height) {
       turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
+    // 踢：大腿往後抬、膝蓋彎，一半的時間用力往前踢直，再收回（和 2D 的 rig.js 同一個節奏）
+    if (C.kick && B.UpperLegR) {
+      const u = clamp(tau / dur), wind = EZ.io(clamp(u / 0.38)), hit = EZ.o(clamp((u - 0.38) / 0.14)), back = EZ.io(clamp((u - 0.68) / 0.32));
+      // 繞角色的左右軸轉（每根骨頭自己的軸方向不一定一樣）：正的是往前抬
+      turnSide(inst, B.UpperLegR, lerp(lerp(0, -0.8, wind), 1.3, hit) * (1 - back));
+      if (B.LowerLegR) turnSide(inst, B.LowerLegR, -lerp(lerp(0, 1.3, wind), 0.1, hit) * (1 - back));
+      fixShoes(inst); // 鞋子是另外的物件：腳動了要重新對位
+    }
     bendSkirt(inst);
+}
+/** 讓骨頭繞角色的左右軸（模型座標的 x 軸）轉 a：正的是往前（腳往前抬、膝蓋往後彎是負的） */
+const SIDE = -1; // 模型座標 -x 軸轉正角度是往前（實際畫出來對過方向）
+function turnSide(inst, bone, a) {
+  if (!a || !bone.parent) return;
+  const { THREE } = T;
+  (inst.turned ??= new Map());
+  if (!inst.turned.has(bone)) inst.turned.set(bone, bone.quaternion.clone());
+  inst.root.updateMatrixWorld(true);
+  const rootQ = inst.root.getWorldQuaternion(new THREE.Quaternion());
+  const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  // 模型座標的 x 軸換到父骨頭的座標裡
+  const axis = new THREE.Vector3(SIDE, 0, 0).applyQuaternion(rootQ).applyQuaternion(parentQ.invert()).normalize();
+  bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, a));
+  bone.updateMatrixWorld(true);
 }
 
 /**

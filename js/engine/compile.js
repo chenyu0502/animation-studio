@@ -10,7 +10,11 @@ import { SNOWMAN_K } from './things.js';
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball']);
 /** 球在地上時球心的高度（2D 地上道具畫在 GROUND - 6，球的圖往上再 2） */
 const BALL_FLOOR = GROUND - 8;
-const GRAVITY = 2450; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
+const GRAVITY = 2450;
+/** 踢球時球在腳前面多遠（2D 世界座標） */
+const KICK_FOOT = 34 * CHAR_SCALE;
+/** 踢出去的球打到人的高度（2D 身高單位，大約肚子） */
+const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
 
@@ -323,6 +327,24 @@ export function compile(script) {
         if (Math.abs(g.x - ox) > 4) facing = g.x > ox ? 1 : -1;
       }
     }
+    // 踢：球在地上就先走到球後面（踢的方向的反方向），面向要踢的方向；球在手上就放到腳邊
+    if (a.do === 'kick') {
+      const tx = a.target && byId[a.target] ? placeAt(a.target, t0).x : null;
+      const g = a.prop && propById[a.prop] ? propPlaceAt(a.prop, t0) : null;
+      const bx = g && !g.holder ? g.x : here.x;
+      const dir = tx !== null && Math.abs(tx - bx) > 20 ? (tx > bx ? 1 : -1) : facing;
+      if (g && !g.holder) {
+        const ox = clamp(g.x - dir * KICK_FOOT, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        if (d > 6) {
+          const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.7)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+          segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+          for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: false, pan: clamp((lerp(here.x, ox, (t - t0) / w) - 960) / 1400, -0.6, 0.6) });
+          t0 += w;
+        }
+        x1 = here.x = ox;
+      }
+      facing = dir;
+    }
     // 排隊等上車：站好後面向車門（車頭的方向）
     if (a.queue && propById[a.queue] && !ACTIONS[a.do][2]) facing = propById[a.queue].drive?.from === 'right' ? -1 : 1;
     // 上車：走到車門旁（車頭那一端），面向車子；這段結束時人就上車了（之後不畫，跟著車開走）
@@ -437,15 +459,22 @@ export function compile(script) {
         propEvents[pid].push({ t: t1, type: 'drop', x: end.x + end.facing * (reach(ch) + 20 * CHAR_SCALE * snowK(pid, t1)) });
       }
       if (a.do === 'lift') propEvents[pid].push({ t: t0 + Math.min(0.35, a.dur * 0.4), type: 'hold', who: a.who });
-      if (a.do === 'throw') {
-        const rel = t0 + a.dur * 0.5;
+      if (a.do === 'throw' || a.do === 'kick') {
+        // 踢：球放在腳前面的地上，腳往後抬再往前踢，踢到時球從地面飛出去（低低的）
+        const kick = a.do === 'kick';
+        const rel = kick ? t0 + (t1 - t0) * 0.5 : t0 + a.dur * 0.5;
         const hold = propPlaceAt(pid, t0).holder;
-        if (hold !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
-        const from = placeAt(a.who, rel);
+        let ballX = null;
+        if (kick) {
+          const g = propPlaceAt(pid, t0);
+          ballX = g.holder ? here.x + facing * KICK_FOOT : g.x;
+          if (g.holder) propEvents[pid].push({ t: t0, type: 'drop', x: ballX });
+        } else if (hold !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
+        const from = kick ? { x: ballX } : placeAt(a.who, rel);
         const k = snowK(pid, rel), big = k > 1.8;
         const want = (a.targets ?? (a.target ? [a.target] : [])).filter((id) => byId[id]);
         let toX, hits = [], miss = false, snowman = null;
-        const flightOf = (x) => clamp(Math.abs(x - from.x) / 1300, 0.35, 0.85);
+        const flightOf = (x) => (kick ? clamp(Math.abs(x - from.x) / 1700, 0.3, 0.7) : clamp(Math.abs(x - from.x) / 1300, 0.35, 0.85));
         if (want.length) {
           toX = want.reduce((sum, id) => sum + placeAt(id, rel + 0.5).x, 0) / want.length;
           const tHit = rel + flightOf(toX);
@@ -453,7 +482,7 @@ export function compile(script) {
           hits = want.filter((id) => !script.actions.some((b) => b.who === id && b.do === 'duck' && b.t <= tHit + 0.3 && b.t + b.dur >= tHit - 0.3));
           miss = !hits.length;
         } else if (a.targetProp && propById[a.targetProp]) { snowman = a.targetProp; toX = propPlaceAt(snowman, rel).x; }
-        else toX = from.x + facing * 520;
+        else toX = from.x + facing * (kick ? 650 : 520);
         if (miss) {
           // 落空：繼續往後飛，後面有雪人就打中雪人
           const dir = toX >= from.x ? 1 : -1;
@@ -462,14 +491,14 @@ export function compile(script) {
         }
         const flight = flightOf(toX) * (big ? 1.25 : 1);
         const tEnd = rel + flight;
-        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x, x1: toX, hit: hits[0] ?? (snowman ? 'snowman' : null), high: snowman ? 1.15 : big ? 1.6 : 1, facing, k, big });
+        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x, x1: toX, hit: hits[0] ?? (snowman ? 'snowman' : null), high: snowman ? 1.15 : big ? 1.6 : 1, facing, k, big, ...(kick ? { kick: true } : {}) });
         propEvents[pid].push({ t: rel, type: 'fly' });
         const kind = propById[pid].kind;
-        sfx.push({ t: rel, kind: 'whoosh', pan: panOf(from.x) });
+        sfx.push({ t: rel, kind: kick ? 'kick' : 'whoosh', pan: panOf(from.x) });
         if (BOUNCY.has(kind)) {
           // 球：打到人就往回彈、掉下來；落在地上就往前彈幾下（一次比一次低），最後滾一小段停下
           const struck = hits.length || snowman;
-          const b = bounceOf(tEnd, toX, struck ? -facing : facing, struck ? (snowman ? 150 * SNOWMAN_K : 160) * CHAR_SCALE - 8 : 0, pid, k);
+          const b = bounceOf(tEnd, toX, struck ? -facing : facing, struck ? (snowman ? 150 * SNOWMAN_K : kick ? KICK_HIT : 160) * CHAR_SCALE - 8 : 0, pid, k);
           projectiles[projectiles.length - 1].floor = !struck;
           projectiles.push(b);
           propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
@@ -840,8 +869,11 @@ export function flying(model, t) {
     const dx = Math.abs(p.x1 - p.x0);
     const hi = p.high ?? 1;
     // 大雪球從頭上舉著丟出去；打雪人打在帽子的高度
-    const y0 = GROUND - (p.big ? 300 : 170) * CHAR_SCALE, y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - 160 * CHAR_SCALE : p.floor ? BALL_FLOOR : GROUND - 20;
-    return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx: lerp(p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * (120 + dx * 0.12) * hi, spin: u * 9 };
+    // 踢出去的球從腳邊的地面出發、飛得低（打到人打在肚子的高度）
+    const y0 = p.kick ? BALL_FLOOR : GROUND - (p.big ? 300 : 170) * CHAR_SCALE;
+    const y1 = p.hit === 'snowman' ? GROUND - 150 * SNOWMAN_K * CHAR_SCALE : p.hit ? GROUND - (p.kick ? KICK_HIT : 160) * CHAR_SCALE : p.floor ? BALL_FLOOR : GROUND - 20;
+    const arc = p.kick ? 40 + dx * 0.07 : 120 + dx * 0.12;
+    return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: p.k ?? 1, wx: lerp(p.kick ? p.x0 : p.x0 + p.facing * 40 * CHAR_SCALE, p.x1, u), wy: lerp(y0, y1, u) - Math.sin(u * Math.PI) * arc * hi, spin: p.kick ? (lerp(p.x0, p.x1, u) - p.x0) / (22 * CHAR_SCALE) : u * 9 };
   });
   for (const h of model.hats ?? []) {
     if (t < h.t0 || t >= h.t1) continue;

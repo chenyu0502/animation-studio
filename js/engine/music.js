@@ -238,6 +238,7 @@ export async function buildScore(model, sampleRate = 48000, opt = {}) {
       case 'stomp': tone(t, 70, 0.3, { type: 'sine', vol: 0.55 * (e.vol ?? 1), slideTo: 30, rel: 0.1, bus, pan: e.pan ?? 0 }); hiss(t, 0.12, { vol: 0.15 * (e.vol ?? 1), type: 'lowpass', f: 400, bus }); break;
       case 'thunder': hiss(t, 2.5, { vol: 0.45, type: 'lowpass', f: 800, f2: 120, bus }); tone(t, 50, 2, { type: 'sine', vol: 0.25, slideTo: 32, a: 0.05, rel: 0.6, bus }); break;
       case 'firework': tone(t, 300, 0.5, { type: 'sine', vol: 0.12, slideTo: 1400, rel: 0.05, bus }); hiss(t + 0.5, 0.4, { vol: 0.4, type: 'lowpass', f: 3000, f2: 600, bus }); break;
+      case 'kick': tone(t, 150, 0.14, { type: 'sine', vol: 0.7, slideTo: 55, rel: 0.04, bus, pan: e.pan ?? 0 }); hiss(t, 0.06, { vol: 0.35, type: 'lowpass', f: 1800, bus }); break;
       case 'bounce': tone(t, 190, 0.12, { type: 'sine', vol: 0.45 * (e.vol ?? 1), slideTo: 110, rel: 0.04, bus, pan: e.pan ?? 0 }); hiss(t, 0.04, { vol: 0.1 * (e.vol ?? 1), type: 'lowpass', f: 1200, bus }); break;
       case 'thud': tone(t, 110, 0.2, { type: 'sine', vol: 0.6, slideTo: 40, rel: 0.05, bus }); hiss(t, 0.1, { vol: 0.2, type: 'lowpass', f: 900, bus }); break;
       case 'shutter': // 相機快門：兩下很短的喀嚓

@@ -1231,3 +1231,26 @@ test('球有彈性：落地後會再彈起來幾次、越彈越低，滾一小�
   const s = m.projectiles.find((p) => p.prop === 's' && p.bounce);
   assert.ok(s.arcs[0].kind === 'fall' && s.x1 > s.x0, '打到人應該掉下來、往回彈');
 });
+
+test('足球用腳踢：丟足球改成踢；球在腳前的地上，踢出去從地面低低飛出；人先走到球後面', () => {
+  const r = normalizeScript({
+    duration: 6, scene: 'park',
+    characters: [{ id: 'a', kind: 'person', x: 25 }, { id: 'b', kind: 'person', x: 75 }],
+    props: [{ id: 's', kind: 'soccer', x: 40 }, { id: 'ball2', kind: 'ball', holder: 'b' }],
+    actions: [{ t: 0.5, who: 'a', do: 'throw', prop: 's', target: 'b' }, { t: 3, who: 'b', do: '踢球' }],
+  });
+  const acts = r.script.actions;
+  assert.equal(acts[0].do, 'kick', '丟足球應該改成踢');
+  assert.equal(acts[1].do, 'kick'); assert.equal(acts[1].prop, 's', '沒寫踢什麼時踢場上的足球');
+  const m = compile(r.script);
+  const p = m.projectiles.find((q) => q.kick && q.from === 'a');
+  const seg = m.segs.a.find((s) => s.act === 'kick');
+  const st = charState(m, 'a', p.t0);
+  assert.ok(Math.abs(p.x0 - st.x) < 80 && (p.x0 - st.x) * st.facing > 0, '球應該在踢的人腳前');
+  assert.ok(m.segs.a.some((s) => s.move && s.t1 <= seg.t0 + 1e-9), '應該先走到球那邊');
+  const f0 = flying(m, p.t0 + 0.01).find((f) => f.prop === 's');
+  const top = Math.min(...[0.2, 0.4, 0.6, 0.8].map((k) => flying(m, p.t0 + (p.t1 - p.t0) * k).find((f) => f.prop === 's').wy));
+  assert.ok(f0.wy > 900 - 30, '踢出去的球應該從地面出發');
+  assert.ok(st.act === 'kick' && seg.t0 < p.t0 && p.t0 < seg.t1);
+  assert.ok(top > 500, '踢的球應該飛得低');
+});

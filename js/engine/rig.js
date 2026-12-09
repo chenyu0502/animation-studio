@@ -127,6 +127,14 @@ export function personPose(act, tau, u, ctx) {
       p.armB = [lerp(0.2, 1.0, wind) - rel * 0.8, 0.5]; p.lean = lerp(-0.12 * wind, 0.22, rel);
       p.legF = [0.35 * wind, 0.1]; p.legB = [-0.3, 0.1]; p.expr = 'focus'; break;
     }
+    case 'kick': {
+      // 用腳踢：前腳往後抬（膝蓋彎），踢到球的那一刻（一半的時間）用力往前踢直，再收回來；手張開保持平衡、身體稍微往後仰
+      const wind = EZ.io(seg(u, 0, 0.38)), hit = EZ.o(seg(u, 0.38, 0.52)), back = EZ.io(seg(u, 0.68, 1));
+      const hip = lerp(lerp(0, -0.75, wind), 1.35, hit) * (1 - back), knee = lerp(lerp(0, 1.25, wind), 0.1, hit) * (1 - back);
+      p.legF = [hip, knee]; p.legB = [-0.12 * (1 - back), 0.15 * (1 - back)];
+      p.armF = [lerp(0.2, -0.7, wind) + hit * 0.9, 0.3]; p.armB = [lerp(0.2, 0.9, wind) - hit * 0.6, 0.4];
+      p.lean = (0.08 * wind - 0.16 * hit) * (1 - back); p.expr = 'focus'; p.mouth = hit * (1 - back) * 0.5; break;
+    }
     case 'pickup': {
       const k = s(seg(u, 0.1, 0.9) * Math.PI);
       p.lean = 0.85 * k; p.armF = [lerp(0.14, 0.25, k), 0]; p.legF = [0.3 * k, 0.5 * k]; p.legB = [-0.1, 0.5 * k]; p.bodyY = -16 * k; p.expr = 'neutral'; break;
@@ -277,7 +285,7 @@ export function animalPose(act, tau, u, ctx) {
     case 'sleep': p.lie = EZ.io(seg(u, 0, 0.3)); p.expr = 'sleep'; p.tail = -0.2; break;
     case 'fall': p.rot = (EZ.o(seg(u, 0, 0.3)) - EZ.io(seg(u, 0.78, 1))) * 1.4; p.expr = 'dizzy'; break;
     case 'spin': p.sx = Math.cos(u * TAU * 2); p.wag = 1; p.expr = 'happy'; break;
-    case 'throw': { const k = seg(u, 0.2, 0.5); p.head = -0.5 * s(k * Math.PI); p.tilt = -0.1 * s(k * Math.PI); p.expr = 'focus'; break; }
+    case 'throw': case 'kick': { const k = seg(u, 0.2, 0.5); p.head = -0.5 * s(k * Math.PI); p.tilt = -0.1 * s(k * Math.PI); p.expr = 'focus'; break; }
     case 'pickup': case 'eat': { const k = s(seg(u, 0.1, 0.9) * Math.PI); p.headDown = act === 'eat' ? 0.8 + 0.2 * s(tau * 12) : k; p.wag = 0.6; p.expr = act === 'eat' ? 'yum' : 'neutral'; break; }
     case 'hug': p.tilt = 0.08; p.wag = 1; p.expr = 'laugh'; break;
     default: break;
