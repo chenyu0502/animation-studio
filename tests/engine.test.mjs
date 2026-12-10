@@ -1524,3 +1524,21 @@ test('放風箏：風箏飛到天上、手舉高拉線；每個人放自己的�
   assert.equal(charState(m, 'a', 5.6).hold?.id, 'k1');
   assert.equal(charState(m, 'a', 5.6).kite, null);
 });
+
+test('衝浪：海邊先走進海裡，再站在衝浪板上隨浪起伏；會換泳裝', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '衝浪', to: 60, dur: 5 }] });
+  assert.equal(r.script.actions[0].do, 'surf');
+  assert.equal(r.script.characters[0].look.outfit, 'swimsuit');
+  const m = compile(r.script);
+  const wading = charState(m, 'a', 0.5);
+  assert.equal(wading.surf, 0);
+  assert.equal(wading.act, 'walk'); // 先走進海裡
+  assert.ok(wading.back > 0);
+  const riding = charState(m, 'a', 2.5);
+  assert.equal(riding.surf, 1);
+  assert.equal(riding.back, 1); // 在背景的海裡
+  assert.equal(riding.swim, 0); // 站著，不是趴著游
+  assert.ok(riding.surfUp > 0, '板子浮在浪上');
+  assert.ok(riding.pose.legF[0] > 0.3 && riding.pose.legB[0] < -0.3, '兩腳前後張開站在板上');
+  assert.equal(charState(m, 'a', 5.9).surf, 0);
+});

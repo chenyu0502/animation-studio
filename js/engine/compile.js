@@ -59,6 +59,8 @@ function trickAt(x, facing, u, k) {
 /** 沙堡的寬度（2D 像素，乘上 CHAR_SCALE；things.js 的 drawSandcastle） */
 export const SANDCASTLE_W = 170;
 /** 放風箏：風箏升上去、收回來的秒數，飛在天上的位置（離人多遠、多高，CHAR_SCALE 前的 px） */
+/** 衝浪：衝浪板浮在浪上的高度、上下起伏、前後傾斜（CHAR_SCALE 前的 px、弧度） */
+export const SURF = { up: 22, bob: 12, tilt: 0.1 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
@@ -1125,7 +1127,26 @@ export function charState(model, id, t) {
     }
     pose = { ...pose, swim, rot: (Math.PI / 2) * swim };
   }
-  return { x, facing, pose, hold, kite, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  // 衝浪：和游泳一樣，海邊先走進背景的海裡；到了水裡跳上衝浪板站著，隨著浪上下起伏、前後傾斜（surf 0 → 1）
+  let surf = 0, surfUp = 0, surfTilt = 0;
+  if (cur?.act === 'surf' && isPerson) {
+    const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
+    const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
+    back = beach ? EZ.io(clamp(edge / wade)) : 0;
+    surf = clamp((edge - wade * 0.8) / 0.3);
+    if (beach && surf === 0) {
+      act = 'walk';
+      pose = poseFn('walk', t - cur.t0, 0, { time: t, dist: dist + (t - cur.t0) * 160, moving: true });
+      anim.dist = (anim.dist ?? dist) + (t - cur.t0) * 160;
+    } else {
+      const ph = t * 2.3 + cur.t0 * 3;
+      surfUp = surf * (SURF.up + SURF.bob * Math.sin(ph));
+      surfTilt = surf * SURF.tilt * Math.sin(ph + 1.1);
+      // 跳上板子：剛站上去時從站姿過渡到衝浪的蹲姿
+      if (surf < 1) pose = blendPose(idle(t), pose, EZ.io(surf));
+    }
+  }
+  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */

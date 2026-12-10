@@ -148,6 +148,13 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'surf': {
+      // 衝浪：側身站在板子上，兩腳張開、膝蓋彎，前手往前、後手往後張開保持平衡，身體跟著浪輕輕晃
+      const w = s(ctx.time * 2.3);
+      p.legF = [0.5, 0.55]; p.legB = [-0.5, 0.55]; p.bodyY = -16 + 3 * w;
+      p.armF = [1.35 + 0.15 * w, 0.25]; p.armB = [-1.1 - 0.15 * w, 0.25];
+      p.lean = 0.12 + 0.06 * w; p.head = -0.08; p.expr = 'happy'; break;
+    }
     case 'flykite':
       // 放風箏：邊走邊放時照走路的腳步；前手舉高拉線（compile.js 依風箏的位置調整角度）、頭往上看
       if (ctx.moving) walkCycle(0.42, 6, 150);

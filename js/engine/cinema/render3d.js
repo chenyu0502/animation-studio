@@ -352,6 +352,35 @@ function solid(key, make) {
   o.visible = true;
   return o;
 }
+/** 衝浪板：長長的扁橢圓，上面一條白色條紋，板尾底下一片小舵（1 = 人的身高，板頭朝 +x） */
+const SURF_COLORS = ['#ffb703', '#4cc9f0', '#ff6b6b', '#80ed99', '#f72585'];
+function surfboard3d(id) {
+  return solid('surf:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const col = SURF_COLORS[[...id].reduce((n, q) => n + q.charCodeAt(0), 0) % SURF_COLORS.length];
+    const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, transparent: true });
+    const deck = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12), mat(col));
+    deck.scale.set(0.42, 0.025, 0.11);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.004, 0.018), mat('#ffffff'));
+    stripe.position.y = 0.024;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.008), mat('#2b2d42'));
+    fin.position.set(-0.32, -0.04, 0);
+    g.add(deck, stripe, fin);
+    return g;
+  });
+}
+/** 衝浪板四周、板尾後面的白色水花（平放在水面上） */
+function surfWake3d(id) {
+  return solid('wake:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40), new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    g.add(ring);
+    return g;
+  });
+}
 function snowman3d(key) {
   return solid(key, () => {
     const { THREE } = three();
@@ -501,6 +530,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     const S = sizeOf(ch) * CHAR_SCALE;
     let Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
     if (st.back && st.swim) Y = lerp(Y, SEA_LEVEL, st.swim);
+    if (st.back && st.surf) Y = lerp(Y, SEA_LEVEL, st.surf);
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
     const beast = !a ? beastOf(ch) : null;
     const r = beast ? { beast, animal: true } : a;
@@ -516,8 +546,23 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
+      // 衝浪：站在衝浪板上，和板子一起被浪抬高、前後傾斜；板子四周一圈白色水花
+      if (st.surf > 0) {
+        const th = hm * 0.05, up = ((st.surfUp ?? 0) * S) / U * 0.25, tilt = -(st.surfTilt ?? 0) * st.facing;
+        inst.root.position.y += up + th;
+        inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);
+        const b = surfboard3d(ch.id);
+        b.scale.setScalar(hm);
+        b.position.set(X, Y + up + th * 0.5, Z);
+        b.rotation.set(0, st.facing < 0 ? Math.PI : 0, tilt * st.facing);
+        b.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+        const w = surfWake3d(ch.id);
+        w.scale.set(hm * 0.75, 1, hm * 0.32);
+        w.position.set(X - st.facing * hm * 0.2, (st.back ? SEA_LEVEL : Y) + up * 0.6 + 0.01, Z);
+        w.children[0].material.opacity = 0.85 * st.surf * (0.75 + 0.25 * Math.sin(t * 6));
+      }
       // 在水面游泳：身邊一片半透明的水（海底場景本來就在水裡、海邊游進真的海裡，不畫）
-      if (st.swim > 0 && s.scene !== 'sea' && !st.back) {
+      if ((st.swim > 0 || st.surf > 0) && s.scene !== 'sea' && !st.back) {
         const w = solid('water:' + ch.id, () => {
           const { THREE } = three();
           const g = new THREE.Group();
@@ -528,7 +573,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
           g.add(water, foam);
           return g;
         });
-        w.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material.opacity = (m.name === 'w' ? 0.78 : 0.9) * st.swim; } });
+        w.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.material.opacity = (m.name === 'w' ? 0.78 : 0.9) * Math.max(st.swim, st.surf ?? 0); } });
         w.scale.set(hm * 0.85, 1, hm * 0.5);
         w.position.set(X, Y + (((st.swimUp ?? 0) * S) / U) * 0.85, Z);
       }

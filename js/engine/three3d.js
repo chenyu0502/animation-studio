@@ -159,6 +159,7 @@ const PEOPLE_CLIPS = {
   throw: { clip: 'Punch', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
+  surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
   shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
@@ -1129,6 +1130,16 @@ export function applyPose(inst, st, t, height) {
       turnSide(inst, B.UpperArmR, C.build + 0.45 * Math.max(0, Math.sin(ph)));
       turnSide(inst, B.UpperArmL, C.build + 0.45 * Math.max(0, -Math.sin(ph)));
     }
+    // 衝浪：兩腳前後張開、膝蓋彎，前手往前、後手往後張開保持平衡，身體跟著浪輕輕晃
+    if (C.surf && B.UpperArmR && B.UpperArmL) {
+      const w = Math.sin(t * 2.3);
+      turnSide(inst, B.UpperArmR, 1.25 + 0.12 * w); turnSide(inst, B.UpperArmR, 0.35, [0, 0, 1]);
+      turnSide(inst, B.UpperArmL, -0.9 - 0.12 * w); turnSide(inst, B.UpperArmL, -0.35, [0, 0, 1]);
+      if (B.UpperLegR) turnSide(inst, B.UpperLegR, 0.45);
+      if (B.UpperLegL) turnSide(inst, B.UpperLegL, -0.3);
+      turnKnee(inst, 'R', -0.35); turnKnee(inst, 'L', -0.25);
+      fixShoes(inst);
+    }
     // 放風箏：右手往風箏的方向舉高（往後上方時轉過頭頂），手肘微彎
     if (st.kite?.arm > 0 && B.UpperArmR) { const k = Math.min(1, st.kite.arm); turnSide(inst, B.UpperArmR, KITE_OUT * k, [0, 0, 1]); turnSide(inst, B.UpperArmR, Math.min(2.6, st.kite.arm) * 0.85); }
     // 接飛盤：右手往前上方伸出去
@@ -1282,6 +1293,8 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const kk = st.back ? lerp(1, SEA_K, st.back) : 1, y0 = GROUND - (GROUND - SEA_Y) * (st.back ?? 0);
     if (kk !== 1) inst.root.scale.multiplyScalar(kk);
     inst.root.position.set(st.x, -(y0 - up * S * kk), 0);
+    // 衝浪：和板子一起被浪抬高、繞腳底前後傾斜（和 render.js 的 onBoard 一樣）
+    if (st.surf) { inst.root.position.y += (st.surfUp ?? 0) * S * kk; inst.root.rotateOnWorldAxis(new T.THREE.Vector3(0, 0, 1), -(st.surfTilt ?? 0) * st.facing); }
     swimBody(inst, st, height * kk, (st.swimUp ?? 0) * S * kk);
     if (pel) {
       inst.root.updateMatrixWorld(true);

@@ -182,14 +182,19 @@ export function renderFrame(ctx, model, style, tReal) {
     const { ch, st } = o;
     if (owns(ch) || boarding.includes(o)) continue;
     anchors[ch.id] = inSea(c, st, () => {
-      const an = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
-      if (st.back) drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, true);
+      const S = sizeK(ch) * CHAR_SCALE;
+      const an = onBoard(c, st, S, ch, () => drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold')));
+      if (st.back && !st.surf) drawSwimWater(c, st, S, t, true);
+      if (st.surf) drawSurfWater(c, st, S, t, !!st.back);
       return an;
     });
   }
+  // 3D 畫的人衝浪：衝浪板先畫（人站在上面蓋住板子），浪之後再畫
+  if (!dino2d) for (const { ch, st } of mine) if (st.surf) inSea(c, st, () => onBoard(c, st, sizeK(ch) * CHAR_SCALE, ch, () => null));
   if (!dino2d) draw3dNow();
+  for (const { ch, st } of mine) if (st.surf) inSea(c, st, () => drawSurfWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
   // 在水面游泳的人：身邊一片半透明的水，蓋住下半身，水面有波紋與浪花（海底場景本來就在水裡，不畫；海邊的在背景的海裡，上面畫過了）
-  if (s.scene !== 'sea') for (const { ch, st } of states) if ((st.swim > 0 || st.back) && owns(ch)) inSea(c, st, () => drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
+  if (s.scene !== 'sea') for (const { ch, st } of states) if ((st.swim > 0 || st.back) && !st.surf && owns(ch)) inSea(c, st, () => drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
   for (const { ch, st } of states) if (st.swim > 0 && !st.back && !owns(ch) && s.scene !== 'sea') drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t);
   // 放風箏：手到風箏的線（往下垂的弧線），再畫天上的風箏
   for (const { ch, st } of states) {
@@ -296,5 +301,80 @@ function drawKiteString(c, [hx, hy], k, sk) {
   c.save();
   c.strokeStyle = 'rgba(60,60,60,0.85)'; c.lineWidth = 2.2 * Math.max(0.7, sk); c.lineCap = 'round';
   c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(mx, my, tx, ty); c.stroke();
+  c.restore();
+}
+
+/** 衝浪板的顏色：每個人一塊，依角色 id 挑 */
+const BOARDS = [['#ffb703', '#fb5607'], ['#4cc9f0', '#ffffff'], ['#ff6b6b', '#ffe66d'], ['#80ed99', '#2b9348'], ['#f72585', '#ffffff']];
+/** 衝浪：人和板子一起被浪抬高（surfUp）、繞腳底前後傾斜（surfTilt）；先畫腳下的衝浪板，再畫人（draw） */
+function onBoard(c, st, S, ch, draw) {
+  if (!st.surf) return draw();
+  const a = (st.surfTilt ?? 0) * st.facing, up = (st.surfUp ?? 0) * S, px = st.x, py = GROUND;
+  c.save();
+  c.translate(px, py - up); c.rotate(a); c.translate(-px, -py);
+  const [col, stripe] = BOARDS[[...ch.id].reduce((n, q) => n + q.charCodeAt(0), 0) % BOARDS.length];
+  const L = 200 * S, T = 14 * S, cx = px + st.facing * 6 * S, cy = py + 5 * S, f = st.facing;
+  c.globalAlpha = clamp(st.surf * 1.5);
+  // 板子：尖的板頭朝前、圓的板尾在後，底下一片小舵
+  c.fillStyle = '#2b2d42';
+  c.beginPath(); c.moveTo(cx - f * L * 0.36, cy + T * 0.4); c.lineTo(cx - f * L * 0.3, cy + T * 1.5); c.lineTo(cx - f * L * 0.25, cy + T * 0.4); c.fill();
+  c.beginPath();
+  c.moveTo(cx + f * L * 0.5, cy - T * 0.35);
+  c.quadraticCurveTo(cx + f * L * 0.3, cy - T * 0.55, cx, cy - T * 0.5);
+  c.lineTo(cx - f * L * 0.42, cy - T * 0.5);
+  c.quadraticCurveTo(cx - f * L * 0.52, cy, cx - f * L * 0.42, cy + T * 0.5);
+  c.lineTo(cx, cy + T * 0.5);
+  c.quadraticCurveTo(cx + f * L * 0.32, cy + T * 0.5, cx + f * L * 0.5, cy - T * 0.35);
+  c.closePath();
+  c.fillStyle = col; c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 2 * S; c.stroke();
+  c.strokeStyle = stripe; c.lineWidth = 3.5 * S; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(cx - f * L * 0.38, cy - T * 0.05); c.lineTo(cx + f * L * 0.4, cy - T * 0.05); c.stroke();
+  c.globalAlpha = 1;
+  const an = draw();
+  c.restore();
+  if (!an) return an;
+  const cs = Math.cos(a), sn = Math.sin(a);
+  const P = (q) => (Array.isArray(q) ? [px + (q[0] - px) * cs - (q[1] - py) * sn, py - up + (q[0] - px) * sn + (q[1] - py) * cs] : q);
+  return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), top: typeof an.top === 'number' ? an.top - up : an.top };
+}
+
+/** 衝浪的浪：板子下面一片水（上緣在板子底下、跟著起伏），身後捲起白色浪頭，板尾拖出白色水花 */
+function drawSurfWater(c, st, S, t, sea = false) {
+  const k = st.surf, up = (st.surfUp ?? 0) * S, f = st.facing, w = 300 * S;
+  const top = GROUND - up + 9 * S, x0 = st.x - w, x1 = st.x + w;
+  c.save();
+  // 身後的浪頭：比水面高一截的浪，頂上白色泡沫
+  c.globalAlpha = (sea ? 0.95 : 0.8) * k;
+  const bx = st.x - f * 170 * S, crest = top - 70 * S;
+  c.fillStyle = sea ? '#3a93d2' : '#4aaee2';
+  c.beginPath();
+  c.moveTo(bx - f * 130 * S, top + 10 * S);
+  c.quadraticCurveTo(bx - f * 90 * S, crest - 6 * S, bx + f * 10 * S, crest);
+  c.quadraticCurveTo(bx + f * 70 * S, crest + 4 * S, bx + f * 120 * S, top + 10 * S);
+  c.closePath(); c.fill();
+  c.strokeStyle = '#f4fbff'; c.lineWidth = 7 * S; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(bx - f * 95 * S, crest + 22 * S); c.quadraticCurveTo(bx - f * 60 * S, crest - 6 * S, bx + f * 10 * S, crest + 1 * S); c.quadraticCurveTo(bx + f * 40 * S, crest + 3 * S, bx + f * 52 * S, crest + 16 * S); c.stroke();
+  // 板子下的水
+  c.beginPath();
+  for (let i = 0; i <= 24; i++) { const x = lerp(x0, x1, i / 24), y = top + Math.sin(i * 1.3 + t * 5) * 3 * S; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.bezierCurveTo(x1 + 30 * S, GROUND + 10 * S, x1 - 40 * S, GROUND + 34 * S, st.x, GROUND + 34 * S);
+  c.bezierCurveTo(x0 + 40 * S, GROUND + 34 * S, x0 - 30 * S, GROUND + 10 * S, x0, top);
+  c.closePath();
+  const g = c.createLinearGradient(0, top, 0, GROUND + 34 * S);
+  if (sea) { g.addColorStop(0, '#3f9ad8'); g.addColorStop(1, '#2f8fd0'); } else { g.addColorStop(0, '#5ab8e8'); g.addColorStop(1, '#2f7fc4'); }
+  c.fillStyle = g; c.fill();
+  c.globalAlpha = 0.9 * k;
+  c.strokeStyle = '#eaf8ff'; c.lineWidth = 4 * S;
+  c.beginPath();
+  for (let i = 2; i <= 22; i++) { const x = lerp(x0, x1, i / 24), y = top + Math.sin(i * 1.3 + t * 5) * 3 * S; i > 2 ? c.lineTo(x, y) : c.moveTo(x, y); }
+  c.stroke();
+  // 板尾拖出的水花
+  c.fillStyle = '#ffffff';
+  for (let i = 0; i < 8; i++) {
+    const ph = (t * 2.6 + i * 0.29) % 1, x = st.x - f * (90 + ph * 120 + (i % 3) * 14) * S, y = top - (14 + (i % 4) * 7) * S * Math.sin(Math.PI * ph);
+    c.globalAlpha = (1 - ph) * 0.9 * k;
+    c.beginPath(); c.arc(x, y, (4 + (i % 3) * 2.5) * S, 0, Math.PI * 2); c.fill();
+  }
   c.restore();
 }
