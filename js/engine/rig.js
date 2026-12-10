@@ -148,6 +148,10 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'jetski':
+      // 騎水上摩托車：跨坐（屁股在座位上，compile.js 給 seatH），大腿往前、小腿往下，雙手往前握把手，身體微微前傾
+      p.legF = [1.5, 1.45]; p.legB = [1.4, 1.35]; p.sitK = 1; p.bodyY = -0.62;
+      p.armF = [1.05, 0.3]; p.armB = [0.95, 0.35]; p.lean = 0.2; p.expr = 'happy'; break;
     case 'surf': {
       // 衝浪：側身站在板子上，兩腳張開、膝蓋彎，前手往前、後手往後張開保持平衡，身體跟著浪輕輕晃
       const w = s(ctx.time * 2.3);

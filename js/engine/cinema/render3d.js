@@ -370,6 +370,36 @@ function surfboard3d(id) {
     return g;
   });
 }
+/**
+ * 水上摩托車（和 2D 的 render.js drawJetski 同一個側面形狀，單位是 2D 的 px，用的時候乘 S / U）：
+ * 白色船身、下半截是角色的顏色，深色座位、擋風罩，前面轉向柱和把手。原點是騎的人腳底（水面），船頭朝 +x
+ */
+function jetski3d(id) {
+  return solid('jet:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const col = SURF_COLORS[[...id].reduce((n, q) => n + q.charCodeAt(0), 0) % SURF_COLORS.length];
+    const mat = (c, r = 0.4) => new THREE.MeshStandardMaterial({ color: c, roughness: r, transparent: true });
+    const ext = (pts, depth, m) => {
+      const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 4, bevelThickness: 4, bevelSegments: 2 });
+      geo.translate(0, 0, -depth / 2);
+      const o = new THREE.Mesh(geo, m); g.add(o); return o;
+    };
+    const deck = 36, seat = 62;
+    ext([[-112, deck], [70, deck - 2], [118, deck - 10], [146, 6], [70, -10], [-112, -6]], 62, mat('#f7f9fc', 0.3));
+    ext([[-114, 8], [128, 14], [148, 6], [70, -12], [-114, -8]], 68, mat(col, 0.35));
+    ext([[-82, deck], [-82, seat - 6], [-74, seat], [22, seat], [34, deck]], 34, mat('#2b2d42', 0.7));
+    ext([[62, deck - 1], [80, deck + 16], [96, deck - 6]], 44, mat('#2b2d42', 0.2));
+    const dark = mat('#3a3d4d', 0.5);
+    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 64, 10), dark);
+    col1.position.set(58, deck + 40, 0); col1.scale.y = 1.3; col1.rotation.z = -0.2; g.add(col1);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 70, 10), dark);
+    bar.position.set(66, deck + 80, 0); bar.rotation.x = Math.PI / 2; g.add(bar);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return g;
+  });
+}
 /** 衝浪板四周、板尾後面的白色水花（平放在水面上） */
 function surfWake3d(id) {
   return solid('wake:' + id, () => {
@@ -541,13 +571,34 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       // 坐在椅子上：先量好坐下時骨盆的位置（量的時候會動到骨架與根節點，要在擺姿勢、定位置之前）
       const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
       const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
+      // 騎水上摩托車：坐下動畫的骨盆位置（量的時候會動到骨架，要在擺姿勢之前）
+      const ridePel = st.ride === 'jetski' && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
       // 衝浪：站在衝浪板上，和板子一起被浪抬高、前後傾斜；板子四周一圈白色水花
-      if (st.surf > 0) {
+      if (st.surf > 0 && st.ride === 'jetski') {
+        // 水上摩托車：浮在海面上跟著浪起伏、前後傾斜；骨盆對準座位（跨坐），四周一圈白色水花
+        const sea = st.back ? SEA_LEVEL : Y, up = ((st.surfUp ?? 0) * S) / U * 0.4, tilt = -(st.surfTilt ?? 0) * st.facing;
+        const j = jetski3d(ch.id);
+        j.scale.setScalar(S / U);
+        j.position.set(X, sea + up, Z);
+        j.rotation.set(0, st.facing < 0 ? Math.PI : 0, tilt * st.facing);
+        j.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+        if (ridePel) {
+          inst.root.updateMatrixWorld(true);
+          const now = inst.root.localToWorld(ridePel.clone()), sk = clamp(st.pose?.sitK ?? 0);
+          inst.root.position.x += (X - now.x) * sk;
+          inst.root.position.y += (sea + up + (st.pose?.seatH ?? 0) / U - now.y) * sk;
+        }
+        inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);
+        const w = surfWake3d(ch.id);
+        w.scale.set(hm * 0.95, 1, hm * 0.4);
+        w.position.set(X - st.facing * hm * 0.35, sea + 0.01, Z);
+        w.children[0].material.opacity = 0.9 * st.surf * (0.75 + 0.25 * Math.sin(t * 9));
+      } else if (st.surf > 0) {
         const th = hm * 0.05, up = ((st.surfUp ?? 0) * S) / U * 0.25, tilt = -(st.surfTilt ?? 0) * st.facing;
         inst.root.position.y += up + th;
         inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);

@@ -1556,3 +1556,19 @@ test('潛水、浮潛：照游泳，換泳裝並戴上蛙鏡和呼吸管（換�
   const sea = normalizeScript({ duration: 4, scene: 'sea', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '游泳', dur: 3 }] });
   assert.ok(sea.script.characters[0].look.accessories.includes('snorkel'));
 });
+
+test('水上摩托車：海邊先走進海裡，再跨坐在車上（坐姿、座位高度），換泳裝', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '騎水上摩托車', to: 60, dur: 5 }] });
+  assert.equal(r.script.actions[0].do, 'jetski');
+  assert.equal(r.script.characters[0].look.outfit, 'swimsuit');
+  const m = compile(r.script);
+  const w = charState(m, 'a', 0.5);
+  assert.equal(w.act, 'walk');
+  assert.equal(w.ride, null);
+  const s = charState(m, 'a', 2.5);
+  assert.equal(s.ride, 'jetski');
+  assert.equal(s.back, 1);
+  assert.equal(s.pose.sitK, 1); // 坐著，不是站著
+  assert.ok(s.pose.seatH > 50);
+  assert.ok(s.x > w.x, '往前開');
+});

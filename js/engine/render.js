@@ -313,6 +313,17 @@ function onBoard(c, st, S, ch, draw) {
   c.save();
   c.translate(px, py - up); c.rotate(a); c.translate(-px, -py);
   const [col, stripe] = BOARDS[[...ch.id].reduce((n, q) => n + q.charCodeAt(0), 0) % BOARDS.length];
+  if (st.ride === 'jetski') {
+    c.globalAlpha = clamp(st.surf * 1.5);
+    drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
+    c.globalAlpha = 1;
+    const an = draw();
+    c.restore();
+    if (!an) return an;
+    const cs = Math.cos(a), sn = Math.sin(a);
+    const P = (q) => (Array.isArray(q) ? [px + (q[0] - px) * cs - (q[1] - py) * sn, py - up + (q[0] - px) * sn + (q[1] - py) * cs] : q);
+    return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), top: typeof an.top === 'number' ? an.top - up : an.top };
+  }
   const L = 200 * S, T = 14 * S, cx = px + st.facing * 6 * S, cy = py + 5 * S, f = st.facing;
   c.globalAlpha = clamp(st.surf * 1.5);
   // 板子：尖的板頭朝前、圓的板尾在後，底下一片小舵
@@ -344,17 +355,20 @@ function drawSurfWater(c, st, S, t, sea = false) {
   const k = st.surf, up = (st.surfUp ?? 0) * S, f = st.facing, w = 300 * S;
   const top = GROUND - up + 9 * S, x0 = st.x - w, x1 = st.x + w;
   c.save();
-  // 身後的浪頭：比水面高一截的浪，頂上白色泡沫
+  // 身後的浪頭：比水面高一截的浪，頂上白色泡沫（衝浪才有；水上摩托車在平的海面上開）
+  if (st.ride !== 'jetski') {
+    c.globalAlpha = (sea ? 0.95 : 0.8) * k;
+    const bx = st.x - f * 170 * S, crest = top - 70 * S;
+    c.fillStyle = sea ? '#3a93d2' : '#4aaee2';
+    c.beginPath();
+    c.moveTo(bx - f * 130 * S, top + 10 * S);
+    c.quadraticCurveTo(bx - f * 90 * S, crest - 6 * S, bx + f * 10 * S, crest);
+    c.quadraticCurveTo(bx + f * 70 * S, crest + 4 * S, bx + f * 120 * S, top + 10 * S);
+    c.closePath(); c.fill();
+    c.strokeStyle = '#f4fbff'; c.lineWidth = 7 * S; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(bx - f * 95 * S, crest + 22 * S); c.quadraticCurveTo(bx - f * 60 * S, crest - 6 * S, bx + f * 10 * S, crest + 1 * S); c.quadraticCurveTo(bx + f * 40 * S, crest + 3 * S, bx + f * 52 * S, crest + 16 * S); c.stroke();
+  }
   c.globalAlpha = (sea ? 0.95 : 0.8) * k;
-  const bx = st.x - f * 170 * S, crest = top - 70 * S;
-  c.fillStyle = sea ? '#3a93d2' : '#4aaee2';
-  c.beginPath();
-  c.moveTo(bx - f * 130 * S, top + 10 * S);
-  c.quadraticCurveTo(bx - f * 90 * S, crest - 6 * S, bx + f * 10 * S, crest);
-  c.quadraticCurveTo(bx + f * 70 * S, crest + 4 * S, bx + f * 120 * S, top + 10 * S);
-  c.closePath(); c.fill();
-  c.strokeStyle = '#f4fbff'; c.lineWidth = 7 * S; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(bx - f * 95 * S, crest + 22 * S); c.quadraticCurveTo(bx - f * 60 * S, crest - 6 * S, bx + f * 10 * S, crest + 1 * S); c.quadraticCurveTo(bx + f * 40 * S, crest + 3 * S, bx + f * 52 * S, crest + 16 * S); c.stroke();
   // 板子下的水
   c.beginPath();
   for (let i = 0; i <= 24; i++) { const x = lerp(x0, x1, i / 24), y = top + Math.sin(i * 1.3 + t * 5) * 3 * S; i ? c.lineTo(x, y) : c.moveTo(x, y); }
@@ -369,12 +383,48 @@ function drawSurfWater(c, st, S, t, sea = false) {
   c.beginPath();
   for (let i = 2; i <= 22; i++) { const x = lerp(x0, x1, i / 24), y = top + Math.sin(i * 1.3 + t * 5) * 3 * S; i > 2 ? c.lineTo(x, y) : c.moveTo(x, y); }
   c.stroke();
-  // 板尾拖出的水花
+  // 板尾拖出的水花（水上摩托車噴得又高又遠）
   c.fillStyle = '#ffffff';
-  for (let i = 0; i < 8; i++) {
-    const ph = (t * 2.6 + i * 0.29) % 1, x = st.x - f * (90 + ph * 120 + (i % 3) * 14) * S, y = top - (14 + (i % 4) * 7) * S * Math.sin(Math.PI * ph);
+  const jet = st.ride === 'jetski';
+  for (let i = 0; i < (jet ? 16 : 8); i++) {
+    const ph = (t * (jet ? 3.4 : 2.6) + i * (jet ? 0.157 : 0.29)) % 1, x = st.x - f * ((jet ? 115 : 90) + ph * (jet ? 220 : 120) + (i % 3) * 14) * S, y = top - (14 + (i % 4) * 7) * (jet ? 2.2 : 1) * S * Math.sin(Math.PI * ph);
     c.globalAlpha = (1 - ph) * 0.9 * k;
     c.beginPath(); c.arc(x, y, (4 + (i % 3) * 2.5) * S, 0, Math.PI * 2); c.fill();
   }
+  c.restore();
+}
+
+/**
+ * 水上摩托車（側面）：白色船身、下半截是角色的顏色，尖尖的船頭朝前；深色座位在中間（上緣是 seatH），
+ * 前面一根轉向柱和把手（騎的人雙手往前握著）。(x, y) 是騎的人腳底（水面）的位置
+ */
+function drawJetski(c, x, y, f, S, col, seatH) {
+  const X = (dx) => x + f * dx * S, Y = (dy) => y - dy * S;
+  const deck = Math.max(30, seatH / S - 26);
+  c.save();
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // 轉向柱與把手（畫在船身後面）
+  c.strokeStyle = '#3a3d4d'; c.lineWidth = 9 * S;
+  c.beginPath(); c.moveTo(X(50), Y(deck)); c.lineTo(X(64), Y(seatH / S + 64)); c.stroke();
+  c.lineWidth = 7 * S; c.strokeStyle = '#2b2d42';
+  c.beginPath(); c.moveTo(X(52), Y(seatH / S + 66)); c.lineTo(X(76), Y(seatH / S + 62)); c.stroke();
+  // 船身
+  const hull = [[-112, deck], [70, deck - 2], [118, deck - 10], [146, 6], [70, -10], [-112, -6]];
+  c.beginPath(); hull.forEach(([dx, dy], i) => (i ? c.lineTo(X(dx), Y(dy)) : c.moveTo(X(dx), Y(dy)))); c.closePath();
+  c.fillStyle = '#f7f9fc'; c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2.5 * S; c.stroke();
+  // 下半截的顏色
+  const low = [[-112, 8], [128, 14], [146, 6], [70, -10], [-112, -6]];
+  c.beginPath(); low.forEach(([dx, dy], i) => (i ? c.lineTo(X(dx), Y(dy)) : c.moveTo(X(dx), Y(dy)))); c.closePath();
+  c.fillStyle = col; c.fill();
+  // 船頭的擋風罩
+  c.beginPath(); c.moveTo(X(62), Y(deck - 1)); c.quadraticCurveTo(X(72), Y(deck + 20), X(96), Y(deck - 6)); c.closePath();
+  c.fillStyle = '#2b2d42'; c.fill();
+  // 座位：圓角的深色長條
+  const s0 = -82, s1 = 34, top = seatH / S;
+  c.beginPath();
+  c.moveTo(X(s0), Y(deck)); c.lineTo(X(s0), Y(top - 8)); c.quadraticCurveTo(X(s0), Y(top), X(s0 + 10), Y(top));
+  c.lineTo(X(s1 - 12), Y(top)); c.quadraticCurveTo(X(s1), Y(top), X(s1 + 6), Y(deck)); c.closePath();
+  c.fillStyle = '#2b2d42'; c.fill();
   c.restore();
 }
