@@ -58,6 +58,8 @@ function trickAt(x, facing, u, k) {
 /** 排球：擊球的時間點（動作的比例）、擊球的高度（雙手舉在頭上，2D 像素，乘上 CHAR_SCALE 與身材） */
 /** 沙堡的寬度（2D 像素，乘上 CHAR_SCALE；things.js 的 drawSandcastle） */
 export const SANDCASTLE_W = 170;
+/** 放風箏：風箏升上去、收回來的秒數，飛在天上的位置（離人多遠、多高，CHAR_SCALE 前的 px） */
+export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -348,7 +350,7 @@ export function compile(script) {
       }
     }
     // 移動
-    if (ACTIONS[a.do][2] && !(a.do === 'dribble' && (a.to === null || a.to === undefined))) { // 站著運球不移動
+    if (ACTIONS[a.do][2] && !(['dribble', 'flykite'].includes(a.do) && (a.to === null || a.to === undefined))) { // 站著運球、站著放風箏不移動
       let dest = null;
       // 走過去之後馬上要和誰互動（擁抱、給東西、說話…）：站到碰得到對方的距離
       const soon = (b) => b !== a && b.t >= t1 - 0.05 && b.t <= t1 + 1.5;
@@ -1058,6 +1060,29 @@ export function charState(model, id, t) {
   }
   // 舉著大東西（例如巨型雪球）時，雙手一直撐在頭上
   if (hold?.lift && isPerson && !['throw', 'lift'].includes(cur?.act)) pose = { ...pose, armF: [2.95, 0.15], armB: [2.85, 0.2] };
+  // 放風箏：風箏飛到天上（開始 1.1 秒從手上升上去，最後 0.8 秒收回手上），前手舉高拉著線、頭往上看；
+  // 邊走邊放時風箏在後面跟著（手往後上方拉）。kite 給 renderer 畫天上的風箏和手到風箏的線
+  let kite = null;
+  if (cur?.act === 'flykite' && hold?.kind === 'kite' && isPerson) {
+    const S = CHAR_SCALE * sizeK(ch), ph = cur.t0 * 3.7;
+    const up = Math.min(EZ.o(clamp((t - cur.t0) / KITE.rise)), EZ.io(clamp((cur.t1 - t) / KITE.down)));
+    const dir = cur.move && Math.abs(cur.x1 - cur.x0) > 20 ? -Math.sign(cur.x1 - cur.x0) : facing;
+    const hx = x + facing * 30 * S, hy = GROUND - 190 * S;
+    const sx = clamp(x + dir * KITE.dx * S + 30 * Math.sin(t * 1.3 + ph), MIN_X, MAX_X), sy = GROUND - KITE.dy * S + 24 * Math.sin(t * 1.9 + ph);
+    kite = { id: hold.id, kind: 'kite', color: hold.color, x: lerp(hx, sx, up), y: lerp(hy, sy, up), tilt: (0.25 * Math.sin(t * 1.1 + ph) - dir * 0.15) * up, facing: dir, up };
+    // 手往風箏的方向舉（線會往下垂，手比風箏的方向低一點），一下一下拉線
+    const r = clamp((t - cur.t0) / 0.3) * clamp((cur.t1 - t) / 0.3);
+    let ang = Math.atan2((kite.x - x) * facing, kite.y - (GROUND - 230 * S));
+    if (ang < 0) ang += Math.PI * 2;
+    const arm = clamp(ang - 0.2, 1.3, 3.7) + 0.1 * Math.sin(t * 5 + ph);
+    kite.arm = arm * r;
+    // 風箏在身後（邊走邊放）：改用後手往後上方拉線，前手不會越過臉
+    const behind = arm > Math.PI + 0.1;
+    pose = behind
+      ? { ...pose, armB: [lerp(pose.armB?.[0] ?? 0.2, arm, r), lerp(pose.armB?.[1] ?? 0.2, 0.2, r)], kiteB: 1, head: (pose.head ?? 0) - 0.2 * up, expr: 'happy' }
+      : { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, arm, r), lerp(pose.armF?.[1] ?? 0.2, 0.2, r)], head: (pose.head ?? 0) - 0.3 * up, expr: 'happy' };
+    hold = null;
+  }
   const talking = cur && cur.act === 'talk' && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0 } : null;
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
@@ -1085,6 +1110,7 @@ export function charState(model, id, t) {
   // 海邊：先往後走進背景的海裡（back 0 → 1，WADE 秒），到了水裡才趴下游，游完再走回沙灘
   let swim = 0, swimUp = 0, back = 0;
   let act = cur?.act ?? 'idle';
+  if (kite && cur.move) act = 'walk'; // 3D：邊走邊放風箏的腳步照走路
   if (cur?.act === 'swim' && isPerson) {
     const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
     const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
@@ -1099,7 +1125,7 @@ export function charState(model, id, t) {
     }
     pose = { ...pose, swim, rot: (Math.PI / 2) * swim };
   }
-  return { x, facing, pose, hold, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  return { x, facing, pose, hold, kite, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */

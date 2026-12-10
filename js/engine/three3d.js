@@ -159,6 +159,7 @@ const PEOPLE_CLIPS = {
   throw: { clip: 'Punch', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
+  flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
   shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
@@ -1128,6 +1129,8 @@ export function applyPose(inst, st, t, height) {
       turnSide(inst, B.UpperArmR, C.build + 0.45 * Math.max(0, Math.sin(ph)));
       turnSide(inst, B.UpperArmL, C.build + 0.45 * Math.max(0, -Math.sin(ph)));
     }
+    // 放風箏：右手往風箏的方向舉高（往後上方時轉過頭頂），手肘微彎
+    if (st.kite?.arm > 0 && B.UpperArmR) { const k = Math.min(1, st.kite.arm); turnSide(inst, B.UpperArmR, KITE_OUT * k, [0, 0, 1]); turnSide(inst, B.UpperArmR, Math.min(2.6, st.kite.arm) * 0.85); }
     // 接飛盤：右手往前上方伸出去
     if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
@@ -1180,7 +1183,9 @@ function turnKnee(inst, sd, a) {
   foot.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
   foot.updateMatrixWorld(true);
 }
-function turnSide(inst, bone, a) {
+/** 放風箏：手臂先往外打開一點再往前上舉，才不會舉到臉前面 */
+const KITE_OUT = 1.0;
+function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
   if (!a || !bone.parent) return;
   const { THREE } = T;
   (inst.turned ??= new Map());
@@ -1189,7 +1194,7 @@ function turnSide(inst, bone, a) {
   const rootQ = inst.root.getWorldQuaternion(new THREE.Quaternion());
   const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   // 模型座標的 x 軸換到父骨頭的座標裡
-  const axis = new THREE.Vector3(SIDE, 0, 0).applyQuaternion(rootQ).applyQuaternion(parentQ.invert()).normalize();
+  const axis = new THREE.Vector3(...ax).applyQuaternion(rootQ).applyQuaternion(parentQ.invert()).normalize();
   bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, a));
   bone.updateMatrixWorld(true);
 }

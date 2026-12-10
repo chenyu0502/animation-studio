@@ -607,6 +607,18 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       if (up > 0) balloonString(h.hold.id, from, sp.position.clone().add(new THREE.Vector3(4 * sz, 0, 0)));
     }
   }
+  // 放風箏：天上的風箏（看板，在角色後面一點）和手到風箏的線
+  for (const { ch, st } of states) {
+    const k = st.kite, an = anchors[ch.id];
+    if (!k || !an) continue;
+    const X = an.x + toX(k.x) - toX(st.x), Z = an.z - 0.35;
+    const sp = propSprite('kite:' + ch.id, k, style, env, k.facing);
+    sp.center.set(0.5, 0.5);
+    sp.position.set(X, an.y + (GROUND - k.y) / U, Z);
+    sp.material.rotation = -k.tilt;
+    sp.scale.setScalar((PROP / U) * (0.7 + 0.35 * k.up));
+    if (k.up > 0.05) balloonString('kite:' + ch.id, an.hand, sp.position.clone().add(new THREE.Vector3(-k.facing * 0.05, -0.22 * sp.scale.y, 0)));
+  }
   for (const p of groundProps(model, t)) {
     const X = toX(p.wx);
     if (p.kind === 'snowman') {

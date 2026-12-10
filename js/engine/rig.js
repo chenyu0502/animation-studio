@@ -148,6 +148,10 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'flykite':
+      // 放風箏：邊走邊放時照走路的腳步；前手舉高拉線（compile.js 依風箏的位置調整角度）、頭往上看
+      if (ctx.moving) walkCycle(0.42, 6, 150);
+      p.armF = [2.4, 0.2]; p.head = -0.3; p.expr = 'happy'; break;
     case 'volley': {
       // 打排球：膝蓋微彎、雙手舉到頭上準備，擊球那一刻（0.45）往上一推、腳尖墊起來，再放下手
       const ready = EZ.io(seg(u, 0, 0.3)), push = EZ.o(seg(u, 0.38, 0.52)), down = EZ.io(seg(u, 0.72, 1));
@@ -575,7 +579,7 @@ function drawPerson(pt, ch, st, drawProp) {
   // 前方手臂與手上的東西
   pt.fill(T(capsulePts(...shF, ...elF, armW)), armUp, { key: key + 'aF1' });
   pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), armLo, { key: key + 'aF2' });
-  const hand = tr(handF);
+  const hand = tr(p.kiteB ? handB : handF); // 放風箏而風箏在身後：用後手拉線
   if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
   // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上
   if ((acc = accOf('handbag')) && !st.hold) drawHandbag(pt, T, handF, S, acc.color, key);

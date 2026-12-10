@@ -191,6 +191,13 @@ export function renderFrame(ctx, model, style, tReal) {
   // 在水面游泳的人：身邊一片半透明的水，蓋住下半身，水面有波紋與浪花（海底場景本來就在水裡，不畫；海邊的在背景的海裡，上面畫過了）
   if (s.scene !== 'sea') for (const { ch, st } of states) if ((st.swim > 0 || st.back) && owns(ch)) inSea(c, st, () => drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
   for (const { ch, st } of states) if (st.swim > 0 && !st.back && !owns(ch) && s.scene !== 'sea') drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t);
+  // 放風箏：手到風箏的線（往下垂的弧線），再畫天上的風箏
+  for (const { ch, st } of states) {
+    const k = st.kite, h = anchors[ch.id]?.hand;
+    if (!k) continue;
+    if (h && k.up > 0.05) drawKiteString(c, h, k, sizeK(ch));
+    prop(k, k.x, k.y, CHAR_SCALE * (1 + 0.3 * k.up), k.facing, k.tilt, 'fly');
+  }
   // 飛行中的道具
   for (const f of flying(model, t)) prop(f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin, 'fly');
   // 特效
@@ -279,5 +286,15 @@ function drawSwimWater(c, st, S, t, sea = false) {
     c.globalAlpha = (1 - ph) * 0.85 * k;
     c.beginPath(); c.arc(x, y, (5 + (i % 3) * 2) * S * (1 - ph * 0.5), 0, Math.PI * 2); c.fill();
   }
+  c.restore();
+}
+
+/** 風箏線：從手拉到風箏下緣，中間往下垂（風箏越高垂越多），細細的深色線 */
+function drawKiteString(c, [hx, hy], k, sk) {
+  const tx = k.x - k.facing * 6, ty = k.y + 26 * CHAR_SCALE;
+  const mx = (hx + tx) / 2, my = (hy + ty) / 2 + Math.abs(tx - hx) * 0.18 * k.up;
+  c.save();
+  c.strokeStyle = 'rgba(60,60,60,0.85)'; c.lineWidth = 2.2 * Math.max(0.7, sk); c.lineCap = 'round';
+  c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(mx, my, tx, ty); c.stroke();
   c.restore();
 }

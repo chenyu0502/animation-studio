@@ -102,6 +102,7 @@ export const ACTIONS = {
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
+  flykite: ['放風箏（prop 填風箏；風箏飛到天上，手舉高拉著線；to 填位置就邊拉線邊走過去，風箏在後面跟著；結束時把風箏收回手上）', 4, true],
   build: ['堆沙堡（prop 填沙堡；蹲在沙堡旁邊用雙手一下一下拍沙子，沙堡從一小堆沙慢慢堆成城堡；沒有沙堡會在旁邊放一個；好幾個人可以一起堆同一個）', 3, false],
   give: ['給（prop 填道具，target 填對象）', 1.2, false],
   eat: ['吃（prop 填道具）', 1.6, false],
@@ -218,7 +219,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -677,6 +678,7 @@ export function normalizeScript(raw) {
   const unknown = new Set();
   let cur = null;
   const thrown = new Set();
+  const kiteBy = new Map(); // 風箏 → 在放它的人
   // 每個角色大概在哪裡（0～100）：坐下時挑最近的座位、沒有座位時放在這裡
   const est = Object.fromEntries(chars.map((c) => [c.id, c.x]));
   const seatProps = () => props.filter((p) => SEATS[p.kind]);
@@ -810,6 +812,21 @@ export function normalizeScript(raw) {
     if (['kick', 'volley', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'frisbee') { act = 'throw'; out.do = 'throw'; }
     // 排球用手打：寫成踢、丟、運球、花式、投籃的排球都改成打排球
     if (['kick', 'throw', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'volleyball') { act = 'volley'; out.do = 'volley'; }
+    // 放風箏：一定拿風箏；寫成丟、舉起風箏、拿著風箏跑的也改成放風箏
+    if (['throw', 'lift', 'run'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'kite') { act = 'flykite'; out.do = 'flykite'; }
+    if (act === 'flykite') {
+      const own = propRef(a?.prop, who);
+      let kite = own && props.find((q) => q.id === own)?.kind === 'kite' ? own : propRef('kite', who);
+      // 每個人放自己的風箏：拿到的是別人手上（或別人正在放）的那只，就給他一只新的
+      const mineKite = (id) => { const q = props.find((x) => x.id === id); return !q.holder || q.holder === who; };
+      const busy = (id) => kiteBy.get(id) && kiteBy.get(id) !== who;
+      if (kite && (!mineKite(kite) || busy(kite))) {
+        kite = props.find((q) => q.kind === 'kite' && (q.holder === who || (!q.holder && !busy(q.id))) && !busy(q.id))?.id ?? null;
+        if (!kite && props.length < LIMITS.maxProps) { kite = `kite${props.length + 1}`; props.push({ id: kite, kind: 'kite', x: 50, holder: who, color: null }); propIds.add(kite); }
+      }
+      if (kite) { kiteBy.set(kite, who); if (!props.find((q) => q.id === kite).holder) props.find((q) => q.id === kite).holder = who; }
+      if (kite) out.prop = kite; else out.do = a?.to != null ? 'walk' : 'wave';
+    }
     if (act === 'volley') {
       const own = propRef(a?.prop, who);
       const ball = own && props.find((q) => q.id === own)?.kind === 'volleyball' ? own : propRef('volleyball', who);

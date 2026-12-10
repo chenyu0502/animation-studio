@@ -1499,3 +1499,28 @@ test('撿貝殼：沙灘上放一顆貝殼，走過去彎腰用手撿起來；�
   assert.equal(charState(m, 'a', 3.6).hold?.id, shells[1].id, '手上換成剛撿的那顆');
   assert.ok(!groundProps(m, 3.6).some((p) => p.id === shells[0].id), '前一顆收起來了');
 });
+
+test('放風箏：風箏飛到天上、手舉高拉線；每個人放自己的風箏，站著放不移動，邊走邊放風箏在後面', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }, { id: 'b', voice: 'boy', x: 70 }], props: [{ id: 'k1', kind: 'kite', holder: 'a' }],
+    actions: [{ t: 0.2, who: 'a', do: '放風箏', prop: 'k1', dur: 5 }, { t: 0.5, who: 'b', do: '放風箏', to: 45, dur: 5 }] });
+  const [fa, fb] = r.script.actions;
+  assert.equal(fa.do, 'flykite');
+  assert.equal(fb.do, 'flykite');
+  assert.equal(fa.prop, 'k1');
+  assert.notEqual(fb.prop, 'k1'); // b 拿到自己的風箏
+  assert.equal(r.script.props.find((p) => p.id === fb.prop).kind, 'kite');
+  const m = compile(r.script);
+  const x0 = charState(m, 'a', 0.1).x;
+  const sa = charState(m, 'a', 3);
+  assert.equal(Math.round(sa.x), Math.round(x0)); // 站著放
+  assert.equal(sa.hold, null); // 風箏不在手上，在天上
+  assert.ok(sa.kite && sa.kite.y < 900 - 400, '風箏飛得很高');
+  assert.ok((sa.kite.x - sa.x) * sa.facing > 0, '站著放：風箏在前方');
+  assert.ok(sa.pose.armF[0] > 1.3, '前手舉高拉線');
+  const sb = charState(m, 'b', 3);
+  assert.ok((sb.kite.x - sb.x) * sb.facing < 0, '邊走邊放：風箏在後面');
+  assert.equal(sb.pose.kiteB, 1);
+  // 結束後收回手上
+  assert.equal(charState(m, 'a', 5.6).hold?.id, 'k1');
+  assert.equal(charState(m, 'a', 5.6).kite, null);
+});
