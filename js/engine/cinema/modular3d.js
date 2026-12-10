@@ -55,8 +55,10 @@ function recolorOf(ch, model) {
 
 /** 整個卡司一起分配：人物換成寫實模型（同一清單依出場順序輪流），動物照 3D 電影風的分配 */
 const casting = new Map();
+/** 戴蛙鏡和呼吸管（劇本裡潛水的人，looks 的 snorkel 配件） */
+const diveOf = (ch) => (ch.look?.accessories ?? []).includes('snorkel');
 export function realAssign(cast) {
-  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}:${c.look?.main ?? ''}:${c.wear ? JSON.stringify(c.wear) : ''}`).join('|');
+  const sig = cast.map((c) => `${c.id}:${c.kind}:${c.species ?? ''}:${c.breed ?? ''}:${c.voice}:${c.name}:${c.look?.gender ?? ''}:${c.look?.outfit ?? ''}:${c.look?.skin ?? ''}:${c.look?.main ?? ''}:${c.wear ? JSON.stringify(c.wear) : ''}:${diveOf(c)}`).join('|');
   if (casting.has(sig)) return casting.get(sig);
   const base = assign(cast, true), out = new Map(), used = new Map();
   let n = 0;
@@ -67,7 +69,7 @@ export function realAssign(cast) {
     used.set(pick, (used.get(pick) ?? 0) + 1);
     const f = pick.startsWith('women');
     out.set(ch.id, { real: true, file: 'modular/' + pick, model: pick, anims: f ? 'anims_women' : 'anims_men', animal: false, order: n++,
-      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, recolor: recolorOf(ch, pick), lookKey: (ch.look?.skin ?? '') + JSON.stringify(recolorOf(ch, pick)) + (ch.wear ? JSON.stringify(ch.wear) : ''), wear: ch.wear ?? null });
+      kid: KID.includes(ch.voice), skin: ch.look?.skin ?? null, recolor: recolorOf(ch, pick), lookKey: (ch.look?.skin ?? '') + JSON.stringify(recolorOf(ch, pick)) + (ch.wear ? JSON.stringify(ch.wear) : '') + (diveOf(ch) ? ':dive' : ''), wear: ch.wear ?? null, dive: diveOf(ch) });
   }
   casting.set(sig, out);
   return out;
@@ -208,6 +210,7 @@ export function realInstance(a) {
     bag.position.set(chest.x, chest.y - H * 0.06, (Number.isFinite(back) ? back : chest.z - H * 0.06) + H * 0.005);
     root.add(bag); bag.updateMatrixWorld(true); bones.Chest.attach(bag);
   }
+  if (a.dive && bones.Head) root.updateMatrixWorld(true), bones.Head.attach(diveGear(THREE, root, bones.Head, box));
   // 洋裝的裙子是素材本身的網格，坐下時大腿會從裙子前面穿出來：和程式做的裙子一樣，坐下時改成蓋在腿上（three3d.js 的 skirtRig）
   let rig = null;
   const skirtMat = REAL_SKIRT[a.model], idle = actions[REAL_CLIPS.idle.clip];
@@ -225,4 +228,48 @@ export function realInstance(a) {
   }
   // spec.stride：小孩縮小了，步伐跟著縮（clipTime 依身高算步數）
   return { skirtRig: rig, look: null, root, mixer, actions, bones, unit, clips, table: REAL_CLIPS, animal: false, real: true, spec: { stride: a.kid ? 0.74 : 1 } };
+}
+
+/**
+ * 潛水的蛙鏡和呼吸管：預設姿勢下量頭的位置（頭骨頭以上的頂點：最前面是臉、最上面是頭頂），做在世界座標，再掛到頭的骨頭上。
+ * 模型面向 +z：蛙鏡蓋住眼睛（淡藍半透明的鏡片、深色框），頭帶繞過後腦，黃色呼吸管從嘴邊沿著左臉往上伸過頭頂
+ */
+function diveGear(THREE, root, head, box) {
+  const H = box.max.y - box.min.y, hp = head.getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3();
+  let front = -Infinity, top = hp.y;
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    for (let i = 0; i < o.geometry.attributes.position.count; i += 2) {
+      o.getVertexPosition(i, v); o.localToWorld(v);
+      if (v.y < hp.y || Math.abs(v.x - hp.x) > H * 0.09) continue;
+      top = Math.max(top, v.y);
+      if (v.y < hp.y + H * 0.13) front = Math.max(front, v.z);
+    }
+  });
+  const hh = Math.max(H * 0.1, top - hp.y);
+  if (!Number.isFinite(front)) front = hp.z + hh * 0.5;
+  const eyeY = hp.y + hh * 0.52, cz = front - hh * 0.5;
+  const g = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: '#2b2d42', roughness: 0.5 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#a8dcff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.5 });
+  const tubeM = new THREE.MeshStandardMaterial({ color: '#ffb703', roughness: 0.45 });
+  const box3 = (m, p, sc) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.set(...p); o.scale.set(...sc); g.add(o); return o; };
+  const w = hh * 0.36, h = hh * 0.13, b = hh * 0.04, z = front - hh * 0.02;
+  for (const [px, py, sx, sy] of [[0, h + b / 2, w * 2 + b * 2, b], [0, -h - b / 2, w * 2 + b * 2, b], [-w - b / 2, 0, b, h * 2], [w + b / 2, 0, b, h * 2]]) box3(dark, [hp.x + px, eyeY + py, z], [sx, sy, hh * 0.12]);
+  glass.opacity = 0.3; glass.depthWrite = false;
+  box3(glass, [hp.x, eyeY, z + hh * 0.04], [w * 2, h * 2, hh * 0.02]);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 28), dark);
+  strap.position.set(hp.x, eyeY, cz); strap.rotation.x = Math.PI / 2; strap.scale.set(hh * 0.52, hh * 0.56, hh * 0.52); g.add(strap);
+  const pts = [[0.05, -0.12, 0.02], [0.22, -0.16, -0.12], [0.45, -0.05, -0.42], [0.47, 0.45, -0.5], [0.45, 1.25, -0.55]].map(([x, y, z]) => new THREE.Vector3(hp.x + x * hh, eyeY - hh * 0.25 + y * hh, front + z * hh));
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = pts[i + 1].clone().sub(pts[i]);
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(hh * 0.045, hh * 0.045, d.length(), 10), tubeM);
+    o.position.copy(pts[i]).add(pts[i + 1]).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    g.add(o);
+  }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  root.add(g);
+  g.updateMatrixWorld(true);
+  return g;
 }

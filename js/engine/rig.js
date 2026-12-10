@@ -289,6 +289,25 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
   // 鏡框比眼睛（最大到睜大眼 8×11、睫毛到 13）大一圈，不壓到眼睛；兩邊同一高度
   const lx = 16 * s, lyR = 14 * s;
   const ring = (cx) => { const P = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2; P.push(at(cx + Math.cos(a) * lx, -1 * s + Math.sin(a) * lyR)); } return P; };
+  if (acc.kind === 'snorkel') {
+    // 蛙鏡：一片大鏡片蓋住兩眼（淡藍透明），粗鏡框，頭帶繞到後腦；呼吸管從嘴巴往後彎、沿著頭的側邊伸到頭頂上
+    const tube = [[ff * 0.1, 0.42], [-ff * 0.05, 0.56], [-ff * 0.4, 0.5], [-ff * 0.6, 0.2], [-ff * 0.66, -0.6], [-ff * 0.66, -1.45]].map(([x, y]) => at(x * R, y * R));
+    pt.line(tube, acc.color, 8 * s, { key: key + 'snT', noJitter: true });
+    pt.fill(rectAt(at, -ff * 0.66 * R, -R * 1.45 - 3 * s, 6 * s, 5 * s), shade(acc.color, -0.35), { key: key + 'snC', outline: false, flat: true });
+    pt.fill(rectAt(at, ff * 0.12 * R, 0.42 * R, 6 * s, 5 * s), '#2b2d42', { key: key + 'snM', outline: false, flat: true });
+    const x0 = Math.min(...ex) - lx * 1.05, x1 = Math.max(...ex) + lx * 1.05, y0 = -lyR * 1.15 - 1 * s, y1 = lyR * 1.1;
+    const lens = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2, cx2 = (x0 + x1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+      const k = 0.35; // 圓角矩形：超橢圓
+      lens.push(at(cx2 + Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** k * rx, (y0 + y1) / 2 + Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** k * ry));
+    }
+    pt.fill(lens, 'rgba(160,220,255,0.45)', { key: key + 'snL', outline: false, flat: true });
+    pt.line(lens, '#2b2d42', 5 * s, { key: key + 'snF', noJitter: true });
+    const back = ff > 0 ? x0 : x1;
+    pt.line([at(back, -2 * s), at(back - ff * 26 * s, -6 * s)], '#2b2d42', 6 * s, { key: key + 'snS', noJitter: true });
+    return;
+  }
   for (const [i, cx] of ex.entries()) {
     if (acc.kind === 'sunglasses') pt.fill(ring(cx), '#18181c', { key: key + 'sg' + i, outline: false, flat: true });
     pt.line(ring(cx), acc.color, 3 * s, { key: key + 'gl' + i, noJitter: true });
@@ -298,6 +317,9 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
   const back = ff > 0 ? ex[0] - lx : ex[1] + lx;
   pt.line([at(back, -4 * s), at(back - ff * 14 * s, -4 * s)], acc.color, 3 * s, { key: key + 'glT', noJitter: true });
 }
+
+/** 以 at（臉的座標，會跟著頭轉）為準的小矩形：中心 (x, y)、半寬 w、半高 h */
+const rectAt = (at, x, y, w, h) => [at(x - w, y - h), at(x + w, y - h), at(x + w, y + h), at(x - w, y + h)];
 
 /** 動物（貓、狗）的姿勢 */
 export function animalPose(act, tau, u, ctx) {

@@ -146,6 +146,7 @@ export const OUTFIT_SLOTS = {
 /** 配件：名稱、畫在哪裡（head 頭上、body 身上）、顏色（accent＝點綴色，其他是固定色） */
 export const ACCESSORIES = {
   none: ['無', null, null],
+  snorkel: ['蛙鏡呼吸管', 'head', '#ffb703'], // 潛水時自動戴上（script.js 的 dressUp）
   glasses: ['眼鏡', 'head', '#2b2730'],
   sunglasses: ['墨鏡', 'head', '#18181c'],
   headphones: ['耳機', 'head', 'accent'],
@@ -161,7 +162,7 @@ export const ACCESSORIES = {
   mittens: ['手套', 'body', 'accent'],
 };
 /** 同一個位置只能戴一種的配件（眼鏡和墨鏡都戴在眼睛上；帽子和耳機都戴在頭頂） */
-const ACC_EXCLUSIVE = [['glasses', 'sunglasses'], ['headphones', 'earmuffs', 'cap', 'beanie', 'crown']];
+const ACC_EXCLUSIVE = [['glasses', 'sunglasses', 'snorkel'], ['headphones', 'earmuffs', 'cap', 'beanie', 'crown']];
 /** 戴在頭頂的配件：服裝本身有帽子、頭盔時不戴 */
 const ACC_ON_TOP = new Set(['headphones', 'earmuffs', 'cap', 'beanie', 'crown']);
 /** 整理配件清單：可以同時選好幾個；不認得的、「無」拿掉，順序照 ACCESSORIES；同一組只留後選的那個 */

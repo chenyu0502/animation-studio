@@ -7,7 +7,7 @@ import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { CHAR_SCALE, hash } from './core.js';
-import { applyLook, normalizeLook, VOICE_PRESETS, OUTFITS, outfitName } from './looks.js';
+import { applyLook, normalizeAccessories, normalizeLook, VOICE_PRESETS, OUTFITS, outfitName } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
 export const WEARABLE = { backpack: '#c94b4b' };
@@ -220,7 +220,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -407,7 +407,10 @@ function dressUp(chars, props, actions, scene, weather) {
       else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
     }
     // 班底（角色建立時選好服裝的）：配合活動的服裝照樣換（海邊換泳裝…），其他時候維持原本的服裝
-    if (!outfit || c.look?.outfit === outfit) return;
+    // 潛水（海底場景游泳也是）：戴蛙鏡和呼吸管（換掉眼鏡、墨鏡）
+    const dive = mine.some((a) => a.dive) || (scene === 'sea' && mine.some((a) => a.do === 'swim'));
+    const gear = () => { if (dive && c.look) c.look.accessories = normalizeAccessories([...(c.look.accessories ?? normalizeAccessories(c.look.accessory)), 'snorkel']); };
+    if (!outfit || c.look?.outfit === outfit) { gear(); return; }
     const voice = c.voice, size = c.size;
     const base = c.look ?? {
       gender: FEMALE_VOICES.has(voice) ? 'female' : 'male',
@@ -426,6 +429,7 @@ function dressUp(chars, props, actions, scene, weather) {
     // 泳裝打赤腳：鞋子用膚色
     if (outfit === 'swimsuit') look.shoes = look.skin;
     applyLook(c, look);
+    gear();
     c.voice = voice;
     if (size === 'big') c.size = size;
   });
@@ -704,6 +708,8 @@ export function normalizeScript(raw) {
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
     const out = { t, who, do: act, dur };
+    // 潛水、浮潛：照游泳，另外戴上蛙鏡和呼吸管（dressUp）
+    if (act === 'swim' && (a?.dive === true || /潛|dive|diving|snorkel/i.test(str(a?.do, 20)))) out.dive = true;
     // 上車排隊自動加的走路、站好（再整理一次時先拿掉，重新排）；q0 是上車原本寫的時間
     if (typeof a?.queue === 'string' && a.queue) out.queue = str(a.queue, 20);
     if (act === 'board' && Number.isFinite(a?.q0)) out.q0 = a.q0;

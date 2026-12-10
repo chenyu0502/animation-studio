@@ -1542,3 +1542,17 @@ test('衝浪：海邊先走進海裡，再站在衝浪板上隨浪起伏；會�
   assert.ok(riding.pose.legF[0] > 0.3 && riding.pose.legB[0] < -0.3, '兩腳前後張開站在板上');
   assert.equal(charState(m, 'a', 5.9).surf, 0);
 });
+
+test('潛水、浮潛：照游泳，換泳裝並戴上蛙鏡和呼吸管（換掉眼鏡）；一般游泳不戴', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }, { id: 'b', voice: 'boy', x: 60 }, { id: 'c', voice: 'boy', x: 80 }],
+    actions: [{ t: 0.2, who: 'a', do: '潛水', dur: 4 }, { t: 0.2, who: 'b', do: '浮潛', dur: 4 }, { t: 0.2, who: 'c', do: '游泳', dur: 4 }] });
+  const [a, b, c] = r.script.characters;
+  assert.deepEqual(r.script.actions.map((x) => x.do), ['swim', 'swim', 'swim']);
+  assert.ok(a.look.accessories.includes('snorkel'));
+  assert.ok(b.look.accessories.includes('snorkel'));
+  assert.ok(!c.look.accessories.includes('snorkel'));
+  assert.equal(a.look.outfit, 'swimsuit');
+  // 海底場景游泳也戴
+  const sea = normalizeScript({ duration: 4, scene: 'sea', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '游泳', dur: 3 }] });
+  assert.ok(sea.script.characters[0].look.accessories.includes('snorkel'));
+});

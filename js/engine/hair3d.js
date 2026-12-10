@@ -380,6 +380,35 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     if (acc.where !== 'head') continue;
     const frame = mat(acc.color, { roughness: 0.4, metalness: 0.2 });
     const eyeY = (eyeTop + eyeBot) / 2, z = front + 0.1, lr = Math.max(0.2, (eyeTop - eyeBot) * 0.9);
+    if (acc.kind === 'snorkel') {
+      // 蛙鏡：一片大鏡片蓋住兩眼（淡藍半透明）、深色粗框，頭帶繞過後腦；呼吸管從嘴邊沿著左臉頰往上伸到頭頂上
+      parts.updateMatrixWorld(true);
+      const ly = (wy) => (wy - H.c.y) / Ry;
+      const eyes = H.sides.map((sd) => {
+        const l = parts.worldToLocal(sd.eye.getCenter(new THREE.Vector3()));
+        return { x: l.x, z: l.z, y: (ly(sd.brow.max.y) - 0.13 + ly(sd.eye.min.y) - 0.08) / 2, h: (ly(sd.brow.max.y) - ly(sd.eye.min.y)) / 2 };
+      });
+      const mid = (eyes[0].x + eyes[1].x) / 2, my = (eyes[0].y + eyes[1].y) / 2, span = Math.abs(eyes[1].x - eyes[0].x);
+      const gz = Math.max(eyes[0].z, eyes[1].z) + 0.08, w = span / 2 + Math.max(0.2, eyes[0].h), h = Math.max(0.22, eyes[0].h * 1.2);
+      const dark = mat('#2b2d42', { roughness: 0.5 });
+      // 鏡框：鏡片四周一圈（中間是空的，看得到眼睛），鏡片淡藍半透明
+      const b = 0.07;
+      for (const [px, py, sx, sy] of [[mid, my + h + b / 2, w * 2 + b * 2, b], [mid, my - h - b / 2, w * 2 + b * 2, b], [mid - w - b / 2, my, b, h * 2], [mid + w + b / 2, my, b, h * 2]]) add(new THREE.BoxGeometry(1, 1, 1), dark, [px, py, gz], [sx, sy, 0.1]);
+      const glass = mat('#bfe6ff', { roughness: 0.05, metalness: 0.1 });
+      glass.transparent = true; glass.opacity = 0.3; glass.depthWrite = false;
+      add(new THREE.BoxGeometry(1, 1, 1), glass, [mid, my, gz + 0.02], [w * 2, h * 2, 0.02]);
+      add(new THREE.TorusGeometry(1.06, 0.06, 6, 28), dark, [0, my, -0.08], [1, 1, 1.1], [Math.PI / 2, 0, 0]); // 頭帶
+      const tubeM = mat(acc.color, { roughness: 0.45 });
+      const seg = (a2, b2, r = 0.07) => {
+        const A = new THREE.Vector3(...a2), B = new THREE.Vector3(...b2), d = B.clone().sub(A);
+        const o = add(new THREE.CylinderGeometry(r, r, 1, 10), tubeM, A.clone().add(B).multiplyScalar(0.5).toArray(), [1, d.length(), 1]);
+        if (o) o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      };
+      const pts = [[0.15, -0.62, front + 0.05], [0.55, -0.7, front - 0.15], [1.08, -0.45, 0.2], [1.12, 0.4, 0], [1.1, 1.55, -0.05]];
+      for (let i = 0; i < pts.length - 1; i++) seg(pts[i], pts[i + 1]);
+      add(new THREE.BoxGeometry(1, 1, 1), dark, [0.08, -0.62, front + 0.08], [0.22, 0.1, 0.08]); // 咬嘴
+      continue;
+    }
     if (acc.kind === 'glasses' || acc.kind === 'sunglasses') {
       // 依兩眼各自的位置做鏡框：上緣在眉毛下方、下緣在眼睛下方一點（不壓到眼睛），寬度不超過兩眼距離的一半
       // （臉窄的鏡片就小）；兩邊各自對準自己的眼睛，鏡框順著兩眼連線的角度（不會一邊高一邊低），鏡片微微順著臉的弧度轉。
