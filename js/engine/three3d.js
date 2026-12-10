@@ -1108,8 +1108,8 @@ export function applyPose(inst, st, t, height) {
     }
     // 盤球點球、足球花式（compile.js 算好的角度）：前腳抬起、胸口停球時上身往後仰
     if (st.legKick && B.UpperLegR) {
-      turnSide(inst, B.UpperLegR, st.legKick.hip);
-      if (B.LowerLegR) turnSide(inst, B.LowerLegR, -st.legKick.knee);
+      turnHip(inst, 'R', st.legKick.hip);
+      turnKnee(inst, 'R', -st.legKick.knee);
       const torso = B.Torso ?? B.Chest ?? B.Spine;
       if (st.legKick.lean && torso) turnSide(inst, torso, st.legKick.lean);
       fixShoes(inst);
@@ -1119,8 +1119,8 @@ export function applyPose(inst, st, t, height) {
       const ph = t * 5.2, k = st.swim, TAU2 = Math.PI * 2;
       if (B.UpperArmR) turnSide(inst, B.UpperArmR, (Math.PI - (ph % TAU2)) * k);
       if (B.UpperArmL) turnSide(inst, B.UpperArmL, (Math.PI - ((ph + Math.PI) % TAU2)) * k);
-      if (B.UpperLegR) turnSide(inst, B.UpperLegR, 0.3 * Math.sin(ph * 2) * k);
-      if (B.UpperLegL) turnSide(inst, B.UpperLegL, -0.3 * Math.sin(ph * 2) * k);
+      turnHip(inst, 'R', 0.3 * Math.sin(ph * 2) * k);
+      turnHip(inst, 'L', -0.3 * Math.sin(ph * 2) * k);
       if (B.Head) turnSide(inst, B.Head, -1.0 * k);
       fixShoes(inst);
     }
@@ -1135,8 +1135,8 @@ export function applyPose(inst, st, t, height) {
       const w = Math.sin(t * 2.3);
       turnSide(inst, B.UpperArmR, 1.25 + 0.12 * w); turnSide(inst, B.UpperArmR, 0.35, [0, 0, 1]);
       turnSide(inst, B.UpperArmL, -0.9 - 0.12 * w); turnSide(inst, B.UpperArmL, -0.35, [0, 0, 1]);
-      if (B.UpperLegR) turnSide(inst, B.UpperLegR, 0.45);
-      if (B.UpperLegL) turnSide(inst, B.UpperLegL, -0.3);
+      turnHip(inst, 'R', 0.45);
+      turnHip(inst, 'L', -0.3);
       turnKnee(inst, 'R', -0.35); turnKnee(inst, 'L', -0.25);
       fixShoes(inst);
     }
@@ -1151,8 +1151,8 @@ export function applyPose(inst, st, t, height) {
     if (C.kick && B.UpperLegR) {
       const u = clamp(tau / dur), wind = EZ.io(clamp(u / 0.38)), hit = EZ.o(clamp((u - 0.38) / 0.14)), back = EZ.io(clamp((u - 0.68) / 0.32));
       // 繞角色的左右軸轉（每根骨頭自己的軸方向不一定一樣）：正的是往前抬
-      turnSide(inst, B.UpperLegR, lerp(lerp(0, -0.8, wind), 1.3, hit) * (1 - back));
-      if (B.LowerLegR) turnSide(inst, B.LowerLegR, -lerp(lerp(0, 1.3, wind), 0.1, hit) * (1 - back));
+      turnHip(inst, 'R', lerp(lerp(0, -0.8, wind), 1.3, hit) * (1 - back));
+      turnKnee(inst, 'R', -lerp(lerp(0, 1.3, wind), 0.1, hit) * (1 - back));
       fixShoes(inst); // 鞋子是另外的物件：腳動了要重新對位
     }
     bendSkirt(inst);
@@ -1177,19 +1177,21 @@ export function swimBody(inst, st, len, up, flat = false) {
  * 膝蓋轉 a（和 turnSide 一樣的方向）。有些骨架的腳是 IK 目標、不在小腿底下（3D 動畫風的人物：FootR 掛在根骨頭上），
  * 只轉小腿的話腳會留在原地、小腿被拉長，所以腳也跟著繞膝蓋轉過去
  */
-function turnKnee(inst, sd, a) {
-  const B = inst.bones, shin = B['LowerLeg' + sd], foot = B['Foot' + sd];
-  if (!shin || !a) return;
+function turnKnee(inst, sd, a) { turnLeg(inst, inst.bones['LowerLeg' + sd], inst.bones['Foot' + sd], a); }
+/** 大腿轉 a（和 turnSide 一樣的方向）：腳是 IK 目標、不在大腿底下的骨架，腳也跟著繞髖關節轉過去（踢球時腳掌才會離地，腿不會被拉長變形） */
+function turnHip(inst, sd, a) { turnLeg(inst, inst.bones['UpperLeg' + sd], inst.bones['Foot' + sd], a); }
+function turnLeg(inst, bone, foot, a) {
+  if (!bone || !a) return;
   const { THREE } = T;
   let under = false;
-  for (let o = foot?.parent; o; o = o.parent) if (o === shin) { under = true; break; }
-  const knee = shin.getWorldPosition(new THREE.Vector3()), at = foot && !under ? foot.getWorldPosition(new THREE.Vector3()) : null;
-  turnSide(inst, shin, a);
+  for (let o = foot?.parent; o; o = o.parent) if (o === bone) { under = true; break; }
+  const pivot = bone.getWorldPosition(new THREE.Vector3()), at = foot && !under ? foot.getWorldPosition(new THREE.Vector3()) : null;
+  turnSide(inst, bone, a);
   if (!at) return;
   if (!inst.turned.has(foot)) inst.turned.set(foot, foot.quaternion.clone());
   (inst.moved ??= new Map()); if (!inst.moved.has(foot)) inst.moved.set(foot, foot.position.clone());
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(SIDE, 0, 0).applyQuaternion(inst.root.getWorldQuaternion(new THREE.Quaternion())), a);
-  foot.position.copy(foot.parent.worldToLocal(at.sub(knee).applyQuaternion(q).add(knee)));
+  foot.position.copy(foot.parent.worldToLocal(at.sub(pivot).applyQuaternion(q).add(pivot)));
   const pq = foot.parent.getWorldQuaternion(new THREE.Quaternion());
   foot.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
   foot.updateMatrixWorld(true);
