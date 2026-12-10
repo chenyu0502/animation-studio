@@ -7,7 +7,7 @@ import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 
 /** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
-export const BOUNCY = new Set(['ball', 'soccer', 'basketball']);
+export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
 /** 球在地上時球心的高度（2D 地上道具畫在 GROUND - 6，球的圖往上再 2） */
 const BALL_FLOOR = GROUND - 8;
 const GRAVITY = 2450;
@@ -55,6 +55,8 @@ function trickAt(x, facing, u, k) {
   return { x: bx, y: by, hip, knee, lean, spin: facing * u * 8 };
 }
 /** 踢出去的球打到人的高度（2D 身高單位，大約肚子） */
+/** 排球：擊球的時間點（動作的比例）、擊球的高度（雙手舉在頭上，2D 像素，乘上 CHAR_SCALE 與身材） */
+export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
@@ -275,6 +277,27 @@ export function compile(script) {
     }
     return end;
   };
+  // 排球：每一下在動作的 VOLLEY_HIT 擊球（雙手在頭上）。下一下是接球的人（target，沒有 target 就是自己托球）在 3 秒內打的，
+  // 就連成一串：球直接飛到他頭上的手，不落地；沒人接的最後一下落在對方（或自己）前面的地上
+  const vHit = (a) => a.t + a.dur * VOLLEY_HIT;
+  const volleyNext = new Map(), volleyPrev = new Set();
+  {
+    const vs = script.actions.filter((a) => a.do === 'volley' && a.prop && propById[a.prop] && byId[a.who]).sort((p, q) => vHit(p) - vHit(q));
+    for (const a of vs) {
+      const recv = a.target && byId[a.target] ? a.target : a.who;
+      const n = vs.find((b) => b !== a && b.prop === a.prop && vHit(b) > vHit(a) + 0.05);
+      if (n && n.who === recv && vHit(n) - vHit(a) >= 0.5 && vHit(n) - vHit(a) <= 3.2) { volleyNext.set(a, n); volleyPrev.add(n); }
+    }
+  }
+  /** 這一下擊球的位置：雙手舉在頭上、身體前面一點（面向傳球的對象） */
+  const volleyFace = (a) => {
+    const p = placeAt(a.who, a.t), tx = a.target && byId[a.target] && a.target !== a.who ? placeAt(a.target, a.t).x : null;
+    return tx !== null && Math.abs(tx - p.x) > 20 ? (tx > p.x ? 1 : -1) : p.facing;
+  };
+  const volleyAt = (a) => {
+    const p = placeAt(a.who, a.t), k = sizeK(byId[a.who]);
+    return { x: p.x + volleyFace(a) * 30 * CHAR_SCALE * k, y: GROUND - VOLLEY_UP * CHAR_SCALE * k };
+  };
   const slotOf = new Map();
   /** 這次坐下的位子（2D 世界座標 x）：挑沒人坐、離 nearX 最近的位子 */
   const seatX = (a, nearX) => {
@@ -407,6 +430,8 @@ export function compile(script) {
       }
       facing = dir;
     }
+    // 打排球：站在原地，面向要傳球的人
+    if (a.do === 'volley') facing = volleyFace(a);
     // 投籃：運球走到籃框前（站在籃框朝向的那一邊），面向籃框
     if (a.do === 'shoot' && a.hoop && propById[a.hoop]) {
       const h = propById[a.hoop], rim = rimOf(h);
@@ -564,6 +589,34 @@ export function compile(script) {
           propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
           if (struck) { sfx.push({ t: tEnd, kind: 'hit', pan: panOf(toX) }); autoFx.push({ t: tEnd, kind: 'impact', at: a.target, auto: true, shake: 1 }); }
           else sfx.push({ t: tEnd, kind: 'bounce', vol: 1, pan: panOf(toX) });
+          b.arcs.forEach((r, i) => { if (r.kind !== 'fall' || i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
+        }
+      }
+      if (a.do === 'volley') {
+        // 打排球：雙手在頭上把球拍出去，高高的弧線。第一下（發球）球先拿在手上；接著別人傳過來的就直接打回去
+        const rel = vHit(a), me = volleyAt(a), next = volleyNext.get(a), f = volleyFace(a);
+        if (!volleyPrev.has(a)) {
+          // 發球：球拿在胸前，先往上拋到頭上，雙手再把它拍出去
+          if (propPlaceAt(pid, t0).holder !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
+          const toss = t0 + Math.min(0.12, (rel - t0) * 0.3), k = sizeK(ch);
+          propEvents[pid].push({ t: toss, type: 'fly' });
+          projectiles.push({ prop: pid, from: a.who, t0: toss, t1: rel, x0: me.x + f * 10 * CHAR_SCALE * k, y0: GROUND - 120 * CHAR_SCALE * k, x1: me.x, y1: me.y, vol: true, arc: 40 * CHAR_SCALE * k, facing: f, k: 1 });
+        }
+        propEvents[pid].push({ t: rel, type: 'fly' });
+        sfx.push({ t: rel, kind: 'bounce', vol: 1, pan: panOf(me.x) });
+        if (next) {
+          const to = volleyAt(next), dx = Math.abs(to.x - me.x);
+          projectiles.push({ prop: pid, from: a.who, t0: rel, t1: vHit(next), x0: me.x, y0: me.y, x1: to.x, y1: to.y, vol: true, arc: dx < 60 ? 150 * CHAR_SCALE : 110 + dx * 0.1, facing: f, k: 1 });
+        } else {
+          // 沒人接：落在對方前面（自己托球就落在自己前面）的地上，彈幾下滾停
+          const recv = a.target && byId[a.target] && a.target !== a.who ? placeAt(a.target, rel + 1).x : null;
+          const x1 = clamp(recv !== null ? recv - f * 60 * CHAR_SCALE : me.x + f * 70 * CHAR_SCALE, MIN_X, MAX_X), dx = Math.abs(x1 - me.x);
+          const tEnd = rel + clamp(0.8 + dx / 1400, 0.9, 1.5);
+          projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: me.x, y0: me.y, x1, y1: BALL_FLOOR, vol: true, arc: dx < 60 ? 150 * CHAR_SCALE : 110 + dx * 0.1, facing: f, k: 1, floor: true });
+          const b = bounceOf(tEnd, x1, f, 0, pid, 1);
+          projectiles.push(b);
+          propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
+          sfx.push({ t: tEnd, kind: 'bounce', vol: 1, pan: panOf(x1) });
           b.arcs.forEach((r, i) => { if (r.kind !== 'fall' || i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
         }
       }
@@ -1072,6 +1125,8 @@ export function flying(model, t) {
     const u = seg(t, p.t0, p.t1);
     // 從容器裡跳出來：往上彈再落在地上，轉一圈回正
     if (p.pop) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, GROUND - 6, EZ.i(u)) - Math.sin(u * Math.PI) * 150 * CHAR_SCALE, spin: u * Math.PI * 2 };
+    // 排球：從頭上的手高高拋到對方頭上的手（或落地）
+    if (p.vol) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: p.facing * u * 5 };
     if (p.shot) {
       // 投籃：高高的拋物線，從上面落進籃框
       const wx = lerp(p.x0, p.x1, u), arc = p.arc ?? 230 + Math.abs(p.x1 - p.x0) * 0.25;

@@ -1347,7 +1347,13 @@ test('服裝配合活動：踢足球穿球隊服、打籃球穿籃球背心、�
   assert.equal(by.c.look.outfit, 'basketball');
   assert.equal(by.d.look, undefined, '沒在運動的人不換');
   assert.equal(by.e.look.outfit, 'suit', '劇本指定的服裝照用');
-  assert.equal(by.f.look.outfit, 'chef', '角色建立選好的服裝不換');
+  assert.equal(by.f.look.outfit, 'soccer', '班底踢足球也換球隊服');
+  assert.equal(by.f.look.gender, 'female', '班底的外觀（性別）保留');
+  const idle = normalizeScript({ duration: 3, scene: 'park', characters: [{ id: 'f', name: '演員', look: { gender: 'female', outfit: 'chef' }, x: 30 }], actions: [{ t: 0, who: 'f', do: 'talk', text: '你好' }] });
+  assert.equal(idle.script.characters[0].look.outfit, 'chef', '班底沒在做特別的活動時維持原本的服裝');
+  const cast = normalizeScript({ duration: 3, scene: 'beach', characters: [{ id: 'f', name: '演員', look: { gender: 'female', outfit: 'chef', main: '#7a3fd0' }, x: 30 }, { id: 'g', name: '演員2', look: { gender: 'male', outfit: 'suit', main: '#2a8a4a' }, x: 60 }], actions: [] });
+  assert.deepEqual(cast.script.characters.map((c) => c.look.outfit), ['swimsuit', 'swimsuit'], '班底在海邊換泳裝');
+  assert.deepEqual(cast.script.characters.map((c) => c.look.main), ['#7a3fd0', '#2a8a4a'], '泳裝用原本服裝的主色，分得出誰是誰');
   // 聲音、髮型、上衣顏色都保留；小孩的身高和原本寫 small 一樣
   assert.equal(by.a.voice, 'boy'); assert.equal(by.b.voice, 'girl'); assert.equal(by.b.look.gender, 'female');
   assert.notEqual(by.a.color, by.b.color, '同隊的人顏色還是分得出來');
@@ -1416,4 +1422,27 @@ test('海邊坐下：坐在遮陽傘下的沙灘墊上，腿往前伸直，大�
   assert.equal(alias.script.actions[0].seat, 'm');
   const park = normalizeScript({ duration: 4, scene: 'park', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 0.3, who: 'a', do: 'sit', dur: 3 }] });
   assert.equal(park.script.props[0].kind, 'bench', '其他場景還是長椅');
+});
+
+test('排球用手打：兩人互相傳球（球在頭上飛來飛去，不落地），寫成踢也改成打；一個人自己托球', () => {
+  const r = normalizeScript({ duration: 8, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 30 }, { id: 'b', voice: 'girl', x: 70 }],
+    props: [{ id: 'v', kind: '排球', x: 30, holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: '踢', prop: 'v', target: 'b' }, { t: 1.8, who: 'b', do: '打排球', prop: 'v' }, { t: 3.1, who: 'a', do: 'volley', prop: 'v' }] });
+  assert.equal(r.script.props[0].kind, 'volleyball');
+  assert.deepEqual(r.script.actions.map((a) => a.do), ['volley', 'volley', 'volley']);
+  assert.equal(r.script.actions[1].target, 'a', '沒寫對象就傳給最近的人');
+  const m = compile(r.script);
+  const vol = m.projectiles.filter((p) => p.vol && p.t1 - p.t0 > 0.5);
+  assert.equal(vol.length, 3);
+  assert.equal(m.projectiles.filter((p) => p.vol).length, 4, '發球先把球往上拋');
+  assert.ok(vol[0].y0 < 900 - 250 && vol[0].y1 < 900 - 250, '從頭上打到對方頭上，不是貼地踢');
+  assert.ok(Math.abs(vol[0].t1 - vol[1].t0) < 1e-6, '對方接著直接打回來');
+  assert.equal(vol[2].floor, true, '最後一下沒人接，落地');
+  const mid = flying(m, (vol[0].t0 + vol[0].t1) / 2)[0];
+  assert.ok(mid.wy < vol[0].y0, '高高的弧線');
+  assert.equal(charState(m, 'a', 0.5 + 1.2 * 0.45).act, 'volley');
+  const solo = compile(normalizeScript({ duration: 5, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 40 }], actions: [{ t: 0.5, who: 'a', do: 'volley' }, { t: 1.8, who: 'a', do: 'volley' }] }).script);
+  const sv = solo.projectiles.filter((p) => p.vol && p.t1 - p.t0 > 0.5);
+  assert.equal(sv.length, 2);
+  assert.ok(Math.abs(sv[0].x1 - sv[0].x0) < 5, '自己往上托，落回自己手上');
 });

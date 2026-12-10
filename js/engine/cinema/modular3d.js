@@ -119,6 +119,7 @@ export const REAL_CLIPS = {
   lift: { clip: 'Wave', still: 0.5 },
   kick: { clip: 'Kick_Right', fit: true },
   dribble: { clip: 'Walk_Loop', loop: true, stride: 0.93 }, // 運球：拍球的手由 three3d.js 的 applyPose 補
+  volley: { clip: 'Idle_Loop', loop: true, shoot: true }, // 打排球：雙手往上推
   shoot: { clip: 'Jump', fit: true, hop: true, shoot: true }, // 投籃：跳起來，雙手往上推
   trick: { clip: 'Idle_Loop', loop: true }, // 足球花式：腳和上身由 applyPose 依 st.legKick 擺
   swim: { clip: 'Swim_Fwd_Loop', loop: true }, // 游泳：UAL 的自由式（身體本來就是平的）

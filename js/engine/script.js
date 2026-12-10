@@ -98,6 +98,7 @@ export const ACTIONS = {
   shoot: ['投籃（prop 填籃球；先運球，走到籃框前跳起來雙手投籃；有時候會投不進（miss 填 true 一定不進、false 一定進）；場上沒有籃框會自動放一個）', 2.4, false],
   swim: ['游泳（to 填位置就游過去；會自動換上泳裝；海底場景在水中游，其他場景在水面上游，身邊有一片水）', 2.4, true],
   trick: ['足球花式（把球挑起來、胸口停球、腳顛一下，再一腳踢出去）', 3.2, false],
+  volley: ['打排球（prop 填排球；用手擊球，不是用腳踢：雙手舉高把球往上托、拍出去，高高的弧線飛給 target，對方接著打回來；兩個人以上互相傳球，沒寫 target 會傳給最近的人；只有一個人時自己往上托球）', 1.2, false],
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
@@ -215,7 +216,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -392,7 +393,6 @@ function dressUp(chars, props, actions, scene, weather) {
     let outfit = mine.some((a) => a.do === 'swim') ? 'swimsuit' : c.wantOutfit ?? null;
     const set = c.outfitSet;
     delete c.wantOutfit; delete c.outfitSet;
-    if (!outfit && set) return;
     if (!outfit) {
       const balls = new Set([...mine.map((a) => kindOf(a.prop)), ...props.filter((p) => p.holder === c.id).map((p) => p.kind)]);
       const plays = (k, acts) => balls.has(k) && mine.some((a) => acts.includes(a.do) && kindOf(a.prop) === k);
@@ -402,6 +402,7 @@ function dressUp(chars, props, actions, scene, weather) {
       else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
       else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
     }
+    // 班底（角色建立時選好服裝的）：配合活動的服裝照樣換（海邊換泳裝…），其他時候維持原本的服裝
     if (!outfit || c.look?.outfit === outfit) return;
     const voice = c.voice, size = c.size;
     const base = c.look ?? {
@@ -412,9 +413,11 @@ function dressUp(chars, props, actions, scene, weather) {
     };
     // 款式換了，配色重來：沒有外觀的人物用原本的上衣顏色當主色（每個人顏色不同，分得出誰是誰）
     const look = normalizeLook({ ...base, outfit, main: undefined, second: undefined, accent: undefined, fabric: undefined, voice: VOICE_PRESETS[voice] ? voice : base.voice });
-    if (!c.look) {
-      look.main = c.color;
-      if (outfit === 'basketball' || outfit === 'swimsuit') look.second = c.color;
+    // 主色：沒有外觀的人物用上衣顏色，班底用原本服裝的主色（每個人顏色不同，分得出誰是誰）
+    const main = c.look ? c.look.main ?? c.color : c.color;
+    if (main) {
+      look.main = main;
+      if (outfit === 'basketball' || outfit === 'swimsuit') look.second = main;
     }
     // 泳裝打赤腳：鞋子用膚色
     if (outfit === 'swimsuit') look.shoes = look.skin;
@@ -444,6 +447,22 @@ export function ballGames(chars, props, actions, duration) {
       else { a.do = 'dribble'; a.to = me < 50 ? Math.min(88, me + 40) : Math.max(12, me - 40); a.dur = Math.max(1.2, Math.min(2.6, room(a))); }
     }
     if (a.do === 'dribble' && kindOf(a.prop) === 'soccer' && (a.to === null || a.to === undefined)) { const me = posOf(a.who, a.t); a.to = me < 50 ? Math.min(88, me + 35) : Math.max(12, me - 35); }
+  }
+  // 排球：兩個人以上時沒寫對象的是傳給最近的人（一個人就自己往上托）
+  for (const a of actions) {
+    if (a.do !== 'volley' || a.target) continue;
+    const me = posOf(a.who, a.t), mates = people.filter((c) => c.id !== a.who);
+    if (mates.length) a.target = mates.sort((p, q) => Math.abs(posOf(p.id, a.t) - me) - Math.abs(posOf(q.id, a.t) - me))[0].id;
+  }
+  // 一開始就互相面對面（還沒動作前不會背對著發球的人）
+  for (const a of actions) {
+    if (a.do !== 'volley' || !a.target || a.target === a.who) continue;
+    for (const [id, other] of [[a.who, a.target], [a.target, a.who]]) {
+      const c = chars.find((q) => q.id === id);
+      if (!c || actions.some((b) => b.who === id && b.t < a.t && b.do !== 'volley')) continue;
+      const d = posOf(other, a.t) - posOf(id, a.t);
+      if (Math.abs(d) > 2) c.facing = d > 0 ? 1 : -1;
+    }
   }
   // 籃球：有運球就要投籃
   for (const c of people) {
@@ -754,6 +773,13 @@ export function normalizeScript(raw) {
     if (a?.text) out.text = str(a.text, 40);
     // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
     if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
+    // 排球用手打：寫成踢、丟、運球、花式、投籃的排球都改成打排球
+    if (['kick', 'throw', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'volleyball') { act = 'volley'; out.do = 'volley'; }
+    if (act === 'volley') {
+      const own = propRef(a?.prop, who);
+      const ball = own && props.find((q) => q.id === own)?.kind === 'volleyball' ? own : propRef('volleyball', who);
+      if (ball) out.prop = ball; else out.do = 'wave';
+    }
     if (act === 'shoot' || act === 'dribble' || act === 'trick') {
       // 用哪顆球：投籃一定是籃球；運球照劇本寫的，沒寫就用場上的球（有足球沒籃球時是盤足球）；花式是足球
       const own = propRef(a?.prop, who), ownKind = own && props.find((q) => q.id === own)?.kind;

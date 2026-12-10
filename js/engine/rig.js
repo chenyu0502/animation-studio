@@ -148,6 +148,15 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'volley': {
+      // 打排球：膝蓋微彎、雙手舉到頭上準備，擊球那一刻（0.45）往上一推、腳尖墊起來，再放下手
+      const ready = EZ.io(seg(u, 0, 0.3)), push = EZ.o(seg(u, 0.38, 0.52)), down = EZ.io(seg(u, 0.72, 1));
+      const up = ready * (1 - down), crouch = ready * (1 - push) * (1 - down), hop = s(seg(u, 0.4, 0.66) * Math.PI);
+      p.bodyY = hop * 24 - crouch * 14;
+      p.legF = [0.25 * crouch, 0.55 * crouch + 0.2 * hop]; p.legB = [-0.1 * crouch, 0.55 * crouch + 0.2 * hop];
+      p.armF = [lerp(0.2, lerp(2.5, 2.95, push), up), lerp(0.2, lerp(1.2, 0.1, push), up)]; p.armB = [lerp(0.15, lerp(2.4, 2.85, push), up), lerp(0.2, lerp(1.2, 0.15, push), up)];
+      p.head = -0.35 * up; p.expr = 'focus'; p.mouth = 0.3 * push * (1 - down); break;
+    }
     case 'kick': {
       // 用腳踢：前腳往後抬（膝蓋彎），踢到球的那一刻（一半的時間）用力往前踢直，再收回來；手張開保持平衡、身體稍微往後仰
       const wind = EZ.io(seg(u, 0, 0.38)), hit = EZ.o(seg(u, 0.38, 0.52)), back = EZ.io(seg(u, 0.68, 1));
@@ -306,7 +315,7 @@ export function animalPose(act, tau, u, ctx) {
     case 'sleep': p.lie = EZ.io(seg(u, 0, 0.3)); p.expr = 'sleep'; p.tail = -0.2; break;
     case 'fall': p.rot = (EZ.o(seg(u, 0, 0.3)) - EZ.io(seg(u, 0.78, 1))) * 1.4; p.expr = 'dizzy'; break;
     case 'spin': p.sx = Math.cos(u * TAU * 2); p.wag = 1; p.expr = 'happy'; break;
-    case 'throw': case 'kick': case 'shoot': case 'dribble': case 'trick': { const k = seg(u, 0.2, 0.5); p.head = -0.5 * s(k * Math.PI); p.tilt = -0.1 * s(k * Math.PI); p.expr = 'focus'; break; }
+    case 'throw': case 'kick': case 'shoot': case 'dribble': case 'trick': case 'volley': { const k = seg(u, 0.2, 0.5); p.head = -0.5 * s(k * Math.PI); p.tilt = -0.1 * s(k * Math.PI); p.expr = 'focus'; break; }
     case 'pickup': case 'eat': { const k = s(seg(u, 0.1, 0.9) * Math.PI); p.headDown = act === 'eat' ? 0.8 + 0.2 * s(tau * 12) : k; p.wag = 0.6; p.expr = act === 'eat' ? 'yum' : 'neutral'; break; }
     case 'hug': p.tilt = 0.08; p.wag = 1; p.expr = 'laugh'; break;
     default: break;
