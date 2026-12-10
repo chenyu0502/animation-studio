@@ -3,7 +3,7 @@ import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
-import { charState, flying, groundProps, halfWidth, stageX } from './compile.js';
+import { SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
@@ -165,7 +165,7 @@ export function renderFrame(ctx, model, style, tReal) {
   for (const { ch, st } of boarding) anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
   for (const p of groundProps(model, t)) prop(p, p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
   // 角色（影子先畫）
-  for (const { ch, st } of states.filter((o) => !boarding.includes(o) && !o.st.swim)) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
+  for (const { ch, st } of states.filter((o) => !boarding.includes(o) && !o.st.swim && !o.st.back)) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;
   // 2D 畫風的恐龍用 3D 模型算圖（dino2d.js）
@@ -176,14 +176,21 @@ export function renderFrame(ctx, model, style, tReal) {
   const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'), cast)); };
   // 2D 畫風的恐龍又大又長（尾巴、脖子），先畫在後面，人和小動物才不會被蓋住
   if (dino2d) draw3dNow();
-  for (const o of states) {
+  // 海邊游泳的人在背景的海裡（比較遠）：先畫，其他人蓋在前面
+  const far = (o) => (o.st.back ? 0 : 1);
+  for (const o of [...states].sort((p, q) => far(p) - far(q))) {
     const { ch, st } = o;
     if (owns(ch) || boarding.includes(o)) continue;
-    anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
+    anchors[ch.id] = inSea(c, st, () => {
+      const an = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
+      if (st.back) drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, true);
+      return an;
+    });
   }
   if (!dino2d) draw3dNow();
-  // 在水面游泳的人：身邊一片半透明的水，蓋住下半身，水面有波紋與浪花（海底場景本來就在水裡，不畫）
-  if (s.scene !== 'sea') for (const { ch, st } of states) if (st.swim > 0) drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t);
+  // 在水面游泳的人：身邊一片半透明的水，蓋住下半身，水面有波紋與浪花（海底場景本來就在水裡，不畫；海邊的在背景的海裡，上面畫過了）
+  if (s.scene !== 'sea') for (const { ch, st } of states) if ((st.swim > 0 || st.back) && owns(ch)) inSea(c, st, () => drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
+  for (const { ch, st } of states) if (st.swim > 0 && !st.back && !owns(ch) && s.scene !== 'sea') drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t);
   // 飛行中的道具
   for (const f of flying(model, t)) prop(f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin, 'fly');
   // 特效
@@ -227,18 +234,37 @@ export { W, H, FPS };
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
 const worldSized = (p) => p.kind === 'chest' || p.kind === 'hoop' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
 
-/** 游泳的人身邊的水：上緣是起伏的水面（在身體中線附近），下緣圓弧落到地面；白色浪花跟著划水 */
-function drawSwimWater(c, st, S, t) {
-  const k = st.swim, w = 290 * S, top = GROUND - (st.swimUp ?? 0) * S + 6 * S, x0 = st.x - w, x1 = st.x + w;
+/**
+ * 海邊游泳：走進背景的海裡時，以腳底為中心縮小（SEA_K）並往上移到海面（SEA_Y）。fn 裡畫的東西都跟著變換；
+ * 回傳的錨點（頭、手）換算回畫面座標，對話框、特效才對得上。
+ */
+export function inSea(c, st, fn) {
+  if (!st.back) return fn();
+  const k = lerp(1, SEA_K, st.back), y0 = GROUND - (GROUND - SEA_Y) * st.back;
   c.save();
-  c.globalAlpha = 0.72 * k;
+  c.translate(st.x, y0); c.scale(k, k); c.translate(-st.x, -GROUND);
+  const an = fn();
+  c.restore();
+  if (!an) return an;
+  const P = (q) => (Array.isArray(q) ? [st.x + (q[0] - st.x) * k, y0 + (q[1] - GROUND) * k] : q);
+  return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), top: typeof an.top === 'number' ? y0 + (an.top - GROUND) * k : an.top, scale: (an.scale ?? 1) * k };
+}
+
+/** 游泳的人身邊的水：上緣是起伏的水面（在身體中線附近），下緣圓弧落到地面；白色浪花跟著划水 */
+function drawSwimWater(c, st, S, t, sea = false) {
+  // 走進海裡（還沒趴下）時，水面從腳慢慢升到腰
+  const wade = sea ? clamp((st.back - 0.3) / 0.7) : 0, k = Math.max(st.swim, wade), w = (sea ? 240 : 290) * S;
+  const top = GROUND - lerp(100 * S * wade, (st.swimUp ?? 0) * S - 6 * S, st.swim), x0 = st.x - w, x1 = st.x + w;
+  c.save();
+  c.globalAlpha = (sea ? 0.94 : 0.72) * k;
   c.beginPath();
   for (let i = 0; i <= 24; i++) { const x = lerp(x0, x1, i / 24), y = top + Math.sin(i * 1.3 + t * 5) * 4 * S; i ? c.lineTo(x, y) : c.moveTo(x, y); }
   c.bezierCurveTo(x1 + 30 * S, GROUND + 10 * S, x1 - 40 * S, GROUND + 34 * S, st.x, GROUND + 34 * S);
   c.bezierCurveTo(x0 + 40 * S, GROUND + 34 * S, x0 - 30 * S, GROUND + 10 * S, x0, top);
   c.closePath();
   const g = c.createLinearGradient(0, top, 0, GROUND + 34 * S);
-  g.addColorStop(0, '#5ab8e8'); g.addColorStop(1, '#2f7fc4');
+  // 背景的海裡：顏色和海一樣，看起來是身體泡在海裡
+  if (sea) { g.addColorStop(0, '#3f9ad8'); g.addColorStop(1, '#2f8fd0'); } else { g.addColorStop(0, '#5ab8e8'); g.addColorStop(1, '#2f7fc4'); }
   c.fillStyle = g; c.fill();
   c.globalAlpha = 0.9 * k;
   c.strokeStyle = '#eaf8ff'; c.lineWidth = 4 * S; c.lineCap = 'round';

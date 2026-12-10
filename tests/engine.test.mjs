@@ -1389,4 +1389,12 @@ test('游泳：一定換上泳裝（指定的服裝也換）、海邊與海底�
   assert.equal(beach.script.characters[0].look.hair, 'short', '沒寫髮型的男生不會分到長髮');
   const sea = normalizeScript({ duration: 4, scene: 'sea', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 0.5, who: 'a', do: 'swim', to: 60, dur: 3 }] });
   assert.ok(charState(compile(sea.script), 'a', 2).swimUp > 120, '海底場景在水中間游');
+
+  const bs = compile(normalizeScript({ duration: 8, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 20 }], actions: [{ t: 0.5, who: 'a', do: 'swim', to: 55, dur: 6 }] }).script);
+  const wade = charState(bs, 'a', 0.8), deep = charState(bs, 'a', 3.5);
+  assert.equal(wade.act, 'walk', '海邊先走進海裡');
+  assert.ok(wade.back > 0 && wade.back < 1);
+  assert.equal(deep.back, 1, '游在背景的海裡，不在沙灘上');
+  assert.equal(deep.swim, 1);
+  assert.equal(charState(bs, 'a', 7.5).back, 0, '游完走回沙灘');
 });

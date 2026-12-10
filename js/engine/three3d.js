@@ -3,6 +3,7 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
+import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
@@ -1237,13 +1238,16 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、坐下時落回地面
     const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
     const up = ((C?.lift ?? 0) + (ch.swimY ?? 0) + (flier ? Math.sin(t * 2.4) * 12 : 0)) * (1 - clamp((st.pose?.lie ?? 0) + (st.pose?.sit ?? 0)) * 0.85);
-    inst.root.position.set(st.x, -(GROUND - up * S), 0);
-    swimBody(inst, st, height, (st.swimUp ?? 0) * S);
+    // 海邊游泳：走進背景的海裡，縮小並往上移到海面（和 2D 的 render.js inSea 一樣）
+    const kk = st.back ? lerp(1, SEA_K, st.back) : 1, y0 = GROUND - (GROUND - SEA_Y) * (st.back ?? 0);
+    if (kk !== 1) inst.root.scale.multiplyScalar(kk);
+    inst.root.position.set(st.x, -(y0 - up * S * kk), 0);
+    swimBody(inst, st, height * kk, (st.swimUp ?? 0) * S * kk);
     if (pel) {
       inst.root.updateMatrixWorld(true);
       const now = inst.root.localToWorld(pel.clone());
       inst.root.position.x += (st.x - now.x) * sk;
-      inst.root.position.y += (-(GROUND - SEAT_H * CHAR_SCALE) - now.y) * sk;
+      inst.root.position.y += (-(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE)) - now.y) * sk;
     }
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);

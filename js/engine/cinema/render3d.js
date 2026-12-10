@@ -235,6 +235,8 @@ function seat3d(p, X, groundY) {
  * 籃框的位置、高度和飛行中的球用同一套換算（compile.js 的 HOOP、rimOf；高度乘 0.85，和飛行道具一樣），球才會剛好穿過籃框。
  */
 const HOOP_Z = 0.3, FLY_K = 0.85;
+/** 海邊游泳：游到海裡的深度（world.js 的海從 z = -5 開始）、海面高度 */
+const BEACH_SWIM_Z = -8.5, SEA_LEVEL = -0.12;
 function hoop3d(p, wx) {
   const { THREE } = three();
   const f = p.facing ?? 1;
@@ -488,9 +490,12 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const v = new THREE.Vector3();
   const heldDraws = [];
   for (const { ch, i, st, a } of states) {
-    const X = charX(st.x), Z = laneZ(ch, i);
+    const X = charX(st.x);
+    // 海邊游泳：往後走進海裡（沙灘往海裡越來越低，腳自然泡進水裡），游的時候浮在海面
+    const Z = st.back ? lerp(laneZ(ch, i), BEACH_SWIM_Z, st.back) : laneZ(ch, i);
     const S = sizeOf(ch) * CHAR_SCALE;
-    const Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
+    let Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
+    if (st.back && st.swim) Y = lerp(Y, SEA_LEVEL, st.swim);
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
     const beast = !a ? beastOf(ch) : null;
     const r = beast ? { beast, animal: true } : a;
@@ -505,9 +510,9 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
-      swimBody(inst, st, hm, ((st.swimUp ?? 0) * S) / U, a.real);
-      // 在水面游泳：身邊一片半透明的水（海底場景本來就在水裡，不畫）
-      if (st.swim > 0 && s.scene !== 'sea') {
+      swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
+      // 在水面游泳：身邊一片半透明的水（海底場景本來就在水裡、海邊游進真的海裡，不畫）
+      if (st.swim > 0 && s.scene !== 'sea' && !st.back) {
         const w = solid('water:' + ch.id, () => {
           const { THREE } = three();
           const g = new THREE.Group();
