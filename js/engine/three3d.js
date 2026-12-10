@@ -1121,6 +1121,8 @@ export function applyPose(inst, st, t, height) {
       if (B.Head) turnSide(inst, B.Head, -1.0 * k);
       fixShoes(inst);
     }
+    // 接飛盤：右手往前上方伸出去
+    if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;
     if (fl) { turnKnee(inst, 'R', 1.4 * fl); turnKnee(inst, 'L', 1.4 * fl); fixShoes(inst); }

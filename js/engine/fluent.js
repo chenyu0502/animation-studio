@@ -23,7 +23,7 @@ export const EXTRA_PROPS = {
   lettuce: ['leafy-green', '青菜', ['生菜', '萵苣', '高麗菜', 'cabbage'], 50, 1, 4], avocado: ['avocado', '酪梨', [], 46, 1, 4],
   coconut: ['coconut', '椰子', [], 48, 1, 4],
   teddy: ['teddy-bear', '泰迪熊', ['teddy bear', '玩具熊', '熊娃娃', '布偶', 'doll', '娃娃'], 84, 1, 4], kite: ['kite', '風箏', [], 96, 1, 4],
-  soccer: ['soccer-ball', '足球', ['football'], 50, 0.5, -2], basketball: ['basketball', '籃球', [], 52, 0.5, -2], volleyball: ['volleyball', '排球', ['沙灘排球', 'beach volleyball', '海灘球', 'beach ball', 'beachball'], 50, 0.5, -2],
+  soccer: ['soccer-ball', '足球', ['football'], 50, 0.5, -2], basketball: ['basketball', '籃球', [], 52, 0.5, -2], frisbee: ['flying-disc', '飛盤', ['flying disc', 'frisbee', '飛碟盤'], 50, 1, 4], volleyball: ['volleyball', '排球', ['沙灘排球', 'beach volleyball', '海灘球', 'beach ball', 'beachball'], 50, 0.5, -2],
   guitar: ['guitar', '吉他', [], 96, 1, 10], drum: ['drum', '鼓', ['小鼓'], 60, 1, 4], crayon: ['crayon', '蠟筆', [], 46, 1, 4],
   pencil: ['pencil', '鉛筆', ['筆', 'pen'], 46, 1, 4], backpack: ['backpack', '書包', ['背包', 'schoolbag'], 66, 1, 4],
   crown: ['crown', '皇冠', ['王冠'], 50, 1, 4], wand: ['magic-wand', '魔法棒', ['magic wand', '魔杖'], 66, 1, 8], key: ['key', '鑰匙', [], 46, 1, 4],

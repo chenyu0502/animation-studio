@@ -454,12 +454,21 @@ export function ballGames(chars, props, actions, duration) {
     const me = posOf(a.who, a.t), mates = people.filter((c) => c.id !== a.who);
     if (mates.length) a.target = mates.sort((p, q) => Math.abs(posOf(p.id, a.t) - me) - Math.abs(posOf(q.id, a.t) - me))[0].id;
   }
-  // 一開始就互相面對面（還沒動作前不會背對著發球的人）
+  // 飛盤：沒寫丟給誰就丟給最近的人；劇本另外寫的「接住」（撿起）不用了，丟過去對方自己會用手接住
   for (const a of actions) {
-    if (a.do !== 'volley' || !a.target || a.target === a.who) continue;
+    if (a.do !== 'throw' || kindOf(a.prop) !== 'frisbee') continue;
+    const me = posOf(a.who, a.t), mates = people.filter((c) => c.id !== a.who);
+    if (!a.target && !a.targets?.length && mates.length) a.target = mates.sort((p, q) => Math.abs(posOf(p.id, a.t) - me) - Math.abs(posOf(q.id, a.t) - me))[0].id;
+    if (a.targets?.length) { a.target = a.targets[0]; delete a.targets; }
+    for (const b of actions) if (b.do === 'pickup' && b.prop === a.prop && b.who === a.target && b.t >= a.t - 0.3 && b.t <= a.t + a.dur + 2.5) b.do = 'idle';
+  }
+  // 一開始就互相面對面（還沒動作前不會背對著發球的人）
+  const passes = (a) => a.do === 'volley' || (a.do === 'throw' && kindOf(a.prop) === 'frisbee');
+  for (const a of actions) {
+    if (!passes(a) || !a.target || a.target === a.who) continue;
     for (const [id, other] of [[a.who, a.target], [a.target, a.who]]) {
       const c = chars.find((q) => q.id === id);
-      if (!c || actions.some((b) => b.who === id && b.t < a.t && b.do !== 'volley')) continue;
+      if (!c || actions.some((b) => b.who === id && b.t < a.t && !passes(b) && b.do !== 'idle')) continue;
       const d = posOf(other, a.t) - posOf(id, a.t);
       if (Math.abs(d) > 2) c.facing = d > 0 ? 1 : -1;
     }
@@ -773,6 +782,8 @@ export function normalizeScript(raw) {
     if (a?.text) out.text = str(a.text, 40);
     // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
     if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
+    // 飛盤用手丟、用手接：寫成踢、打、運球、投籃的飛盤都改成丟
+    if (['kick', 'volley', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'frisbee') { act = 'throw'; out.do = 'throw'; }
     // 排球用手打：寫成踢、丟、運球、花式、投籃的排球都改成打排球
     if (['kick', 'throw', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'volleyball') { act = 'volley'; out.do = 'volley'; }
     if (act === 'volley') {

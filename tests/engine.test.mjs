@@ -1446,3 +1446,21 @@ test('排球用手打：兩人互相傳球（球在頭上飛來飛去，不落�
   assert.equal(sv.length, 2);
   assert.ok(Math.abs(sv[0].x1 - sv[0].x0) < 5, '自己往上托，落回自己手上');
 });
+
+test('飛盤用手丟、用手接：平平滑翔到對方手上，對方伸手接住，不會打中彈開', () => {
+  const r = normalizeScript({ duration: 7, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 25 }, { id: 'b', voice: 'girl', x: 70 }],
+    props: [{ id: 'f', kind: '飛盤', x: 25, holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: '踢', prop: 'f' }, { t: 1.6, who: 'b', do: '接住', prop: 'f' }, { t: 3, who: 'b', do: '丟', prop: 'f', target: 'a' }] });
+  assert.equal(r.script.props[0].kind, 'frisbee');
+  assert.equal(r.script.actions[0].do, 'throw', '飛盤不用腳踢');
+  assert.equal(r.script.actions[0].target, 'b', '沒寫對象就丟給最近的人');
+  assert.equal(r.script.actions[1].do, 'idle', '接住由丟的那一下自動處理');
+  assert.equal(r.script.characters[1].facing, -1, '一開始面對丟飛盤的人');
+  const m = compile(r.script), d = m.projectiles.filter((p) => p.disc);
+  assert.equal(d.length, 2);
+  assert.ok(!m.projectiles.some((p) => p.bounce), '不會彈開');
+  assert.equal(charState(m, 'b', d[0].t1 + 0.05).hold?.kind, 'frisbee', '對方接在手上');
+  assert.ok(charState(m, 'b', d[0].t1 - 0.05).catchK > 0.5, '伸手接');
+  assert.equal(charState(m, 'a', d[1].t1 + 0.05).hold?.kind, 'frisbee');
+  assert.ok(!m.autoFx?.some?.((f) => f.kind === 'impact'));
+});

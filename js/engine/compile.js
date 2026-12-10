@@ -649,7 +649,27 @@ export function compile(script) {
         propEvents[pid].push({ t: b.t1, type: 'land', x: b.x1 });
         b.arcs.forEach((r, i) => { if (i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
       }
-      if (a.do === 'throw' || a.do === 'kick') {
+      if (a.do === 'throw' && propById[pid].kind === 'frisbee') {
+        // 飛盤：手往後收再往前甩，飛盤平平地滑翔過去（慢、弧度小），對方伸手接住；沒有對象就飛一段落在地上
+        const rel = t0 + a.dur * 0.5, from = placeAt(a.who, rel), k = sizeK(ch);
+        if (propPlaceAt(pid, t0).holder !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
+        const to = a.target && byId[a.target] ? a.target : null;
+        const rx = to ? placeAt(to, rel + 0.8).x : null, dir = rx !== null ? (rx >= from.x ? 1 : -1) : facing;
+        const kk = to ? sizeK(byId[to]) : 1;
+        const x1 = to ? rx - dir * 40 * CHAR_SCALE * kk : clamp(from.x + dir * 620, MIN_X, MAX_X), dx = Math.abs(x1 - from.x);
+        const tEnd = rel + clamp(dx / 850, 0.6, 1.6);
+        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x + dir * 40 * CHAR_SCALE * k, y0: GROUND - 130 * CHAR_SCALE * k, x1, y1: to ? GROUND - 140 * CHAR_SCALE * kk : GROUND - 6, disc: true, arc: 40 + dx * 0.05, facing: dir, k: 1 });
+        propEvents[pid].push({ t: rel, type: 'fly' });
+        sfx.push({ t: rel, kind: 'whoosh', pan: panOf(from.x) });
+        if (to) {
+          propEvents[pid].push({ t: tEnd, type: 'hold', who: to });
+          segs[to].push({ t0: tEnd - 0.3, t1: tEnd + 0.35, act: '_catch', overlay: true, catch: true });
+          sfx.push({ t: tEnd, kind: 'pickup', pan: panOf(x1) });
+        } else {
+          propEvents[pid].push({ t: tEnd, type: 'land', x: x1 });
+          sfx.push({ t: tEnd, kind: 'thud', pan: panOf(x1) });
+        }
+      } else if (a.do === 'throw' || a.do === 'kick') {
         // 踢：球放在腳前面的地上，腳往後抬再往前踢，踢到時球從地面飛出去（低低的）
         const kick = a.do === 'kick';
         const rel = kick ? t0 + (t1 - t0) * 0.5 : t0 + a.dur * 0.5;
@@ -943,9 +963,12 @@ export function charState(model, id, t) {
     if (isPerson) pose.lean = (pose.lean ?? 0) + 0.2 * sway; else pose.tilt = (pose.tilt ?? 0) + 0.12 * sway;
   }
   // 被打中：往後仰一下
+  let catchK = 0;
   for (const o of list.overlays ?? []) {
     if (t >= o.t0 && t < o.t1) {
       const k = Math.sin(seg(t, o.t0, o.t1) * Math.PI);
+      // 接飛盤：前手往前上方伸出去接住
+      if (o.catch) { catchK = Math.max(catchK, k); if (isPerson) pose = { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, 1.9, k), lerp(pose.armF?.[1] ?? 0.2, 0.15, k)], expr: 'happy' }; continue; }
       if (isPerson) { pose = { ...pose, lean: (pose.lean ?? 0) - (o.big ? 0.6 : 0.35) * k * (o.from === facing ? -1 : 1), expr: 'wow', mouth: 0.8 }; }
       else pose = { ...pose, tilt: (pose.tilt ?? 0) - 0.3 * k, expr: 'wow' };
     }
@@ -1032,7 +1055,7 @@ export function charState(model, id, t) {
     }
     pose = { ...pose, swim, rot: (Math.PI / 2) * swim };
   }
-  return { x, facing, pose, hold, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  return { x, facing, pose, hold, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
@@ -1125,6 +1148,8 @@ export function flying(model, t) {
     const u = seg(t, p.t0, p.t1);
     // 從容器裡跳出來：往上彈再落在地上，轉一圈回正
     if (p.pop) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, GROUND - 6, EZ.i(u)) - Math.sin(u * Math.PI) * 150 * CHAR_SCALE, spin: u * Math.PI * 2 };
+    // 飛盤：平平地滑翔，微微往上飄再降下來，盤面稍微傾斜
+    if (p.disc) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: -p.facing * 0.2 };
     // 排球：從頭上的手高高拋到對方頭上的手（或落地）
     if (p.vol) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: p.facing * u * 5 };
     if (p.shot) {
