@@ -29,6 +29,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
       break;
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
+    case 'sandcastle': drawSandcastle(pt, k, x, y + 6, s, p.build ?? 1); break;
     case 'hoop': drawHoop(pt, k, x, y, s, facing); break;
     case 'chair': case 'sofa': case 'bench': case 'beachmat': drawSeat(pt, p, k, x, y + 6, s, facing); break;
     case 'chest': drawChest(pt, p, k, x, y + 6, s); break;
@@ -144,6 +145,40 @@ function drawSeat(pt, p, k, x, gy, s, facing) {
   }
   for (let i = 0; i < 2; i++) pt.fill(R(x - hw, top - 50 * s + i * 20 * s, 2 * hw, 12 * s, 3 * s), wood, { key: k + 'bk' + i });
   pt.fill(R(x - hw, top - 2 * s, 2 * hw, 10 * s, 3 * s), wood, { key: k + 's' });
+}
+
+/**
+ * 沙堡（正面）：build 0～1 是堆好了多少。先堆出一小堆沙，再往上長出中間的高塔、兩邊的小塔，
+ * 塔頂的城垛、城門，最後插上小紅旗。每個部分從底部往上長（SANDCASTLE_PARTS 和 3D 的 makeSandcastle 同一份）
+ */
+export const SANDCASTLE_PARTS = {
+  mound: [0, 0.3], main: [0.3, 0.6], door: [0.58, 0.66], sides: [0.55, 0.82], crenel: [0.78, 0.9], flag: [0.9, 1],
+};
+export const partK = (b, name) => { const [a, z] = SANDCASTLE_PARTS[name]; return Math.max(0, Math.min(1, (b - a) / (z - a))); };
+function drawSandcastle(pt, k, x, gy, s, b) {
+  if (b <= 0.01) return;
+  const sand = '#e9c98b', side = '#d7b274', dark = '#a9824a', K = (n) => partK(b, n);
+  const box = (X0, X1, y0, h, c, key) => { if (h > 0.5 * s) pt.fill(rectPts(x + X0 * s, gy - (y0 + h) * s, (X1 - X0) * s, h * s), c, { key: k + key }); };
+  // 一堆沙（梯形）
+  const mh = 22 * K('mound');
+  if (mh > 0.5) pt.fill([[x - 88 * s, gy], [x + 88 * s, gy], [x + 74 * s, gy - mh * s], [x - 74 * s, gy - mh * s]], side, { key: k + 'mound' });
+  // 兩邊的小塔、中間的高塔
+  const sh = 45 * K('sides'), mt = 70 * K('main');
+  box(-76, -46, 22, sh, side, 'sl'); box(46, 76, 22, sh, side, 'sr');
+  box(-28, 28, 22, mt, sand, 'main');
+  // 城垛
+  const ch = 11 * K('crenel');
+  for (const [i, [c0, c1, base]] of [[-28, -16, 92], [-6, 6, 92], [16, 28, 92], [-76, -66, 67], [-56, -46, 67], [46, 56, 67], [66, 76, 67]].entries()) box(c0, c1, base, ch, i < 3 ? sand : side, 'cr' + i);
+  // 城門
+  const dh = 26 * K('door');
+  if (dh > 0.5) pt.fill(roundRectPts(x - 10 * s, gy - (22 + dh) * s, 20 * s, dh * s, Math.min(10, dh / 2) * s), dark, { key: k + 'door' });
+  // 小紅旗
+  const fk = K('flag');
+  if (fk > 0) {
+    const top = gy - (103 + 34 * fk) * s;
+    pt.fill(rectPts(x - 1.5 * s, top, 3 * s, 34 * fk * s), '#7a5a3a', { key: k + 'pole' });
+    pt.fill([[x + 1.5 * s, top], [x + 1.5 * s + 24 * fk * s, top + 7 * s], [x + 1.5 * s, top + 14 * s]], '#e2463a', { key: k + 'flag' });
+  }
 }
 
 /**

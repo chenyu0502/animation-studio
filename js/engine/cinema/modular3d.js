@@ -115,6 +115,7 @@ export const REAL_CLIPS = {
   hug: { clip: 'Interact', still: 0.4 },
   look: { clip: 'Idle_Loop', loop: true },
   duck: { clip: 'Crouch_Idle_Loop', loop: true },
+  build: { clip: 'Crouch_Idle_Loop', loop: true, build: 0.9 }, // 堆沙堡：蹲著，兩手往前輪流拍沙子
   roll: { clip: 'Walk_Carry_Loop', loop: true, stride: 0.92 },
   lift: { clip: 'Wave', still: 0.5 },
   kick: { clip: 'Kick_Right', fit: true },

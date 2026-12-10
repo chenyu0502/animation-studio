@@ -6,13 +6,13 @@ import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ 
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { HOOP, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
-import { drawEffect, drawProp, fxDuration, propFoot } from '../things.js';
+import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
-import { buildWorld, makeBeachMat, makeSnowman } from './world.js';
+import { buildWorld, makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './world.js';
 import { makeCat } from './cat3d.js';
 import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { CRITTERS, critterLift } from '../critters.js';
@@ -627,6 +627,14 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const o = snowball('ground:' + p.id, r);
       o.position.set(X, stage.world.heightAt(X, Z) + r * 0.9, Z);
       o.rotation.set(0, 0, -(p.spin ?? 0));
+      continue;
+    }
+    if (p.kind === 'sandcastle') {
+      // 沙堡：和 2D 一樣大，在角色前面一點（堆的人蹲在兩邊）；還沒堆就不畫
+      const o = solid('sand:' + p.id, () => { const g = makeSandcastle(THREE, (c, opt = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true, ...opt })); g.scale.setScalar(CHAR_SCALE / U); return g; });
+      o.position.set(X, stage.world.heightAt(X, 0.1), 0.1);
+      setSandcastle(o, p.build ?? 1, partK);
+      o.visible = (p.build ?? 1) > 0.01;
       continue;
     }
     if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }

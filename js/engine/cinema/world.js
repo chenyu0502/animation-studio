@@ -20,6 +20,39 @@ export function makeSnowman(THREE, mat) {
 }
 
 /**
+ * 沙堡（3D）：和 2D 的 drawSandcastle 一樣的配置與大小（單位是 2D 像素），每個部分從底部往上長。
+ * setSandcastle(group, build) 依堆好了多少（0～1）調整每個部分的高度
+ */
+export function makeSandcastle(THREE, mat) {
+  const g = new THREE.Group(), parts = [];
+  const add = (geo, m, x, y, z, name, rot = 0) => {
+    geo.computeBoundingBox(); geo.translate(0, -geo.boundingBox.min.y, 0);
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = rot; o.castShadow = o.receiveShadow = true; g.add(o); parts.push({ o, name }); return o;
+  };
+  const sand = mat('#e9c98b'), side = mat('#d7b274'), dark = mat('#8a6a3a');
+  const mound = add(new THREE.CylinderGeometry(76, 90, 22, 20), side, 0, 0, 0, 'mound'); mound.scale.z = 0.6;
+  add(new THREE.CylinderGeometry(28, 30, 70, 14), sand, 0, 22, 0, 'main');
+  for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(15, 16, 45, 12), side, sx * 61, 22, 0, 'sides');
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add(new THREE.BoxGeometry(10, 11, 10), sand, Math.cos(a) * 24, 92, Math.sin(a) * 24, 'crenel', -a); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; add(new THREE.BoxGeometry(7, 9, 7), side, sx * 61 + Math.cos(a) * 12, 67, Math.sin(a) * 12, 'crenel', -a); }
+  add(new THREE.BoxGeometry(20, 26, 4), dark, 0, 22, 29, 'door');
+  add(new THREE.CylinderGeometry(1.5, 1.5, 34, 6), mat('#7a5a3a'), 0, 92, 0, 'flag');
+  const flag = new THREE.Shape(); flag.moveTo(0, 0); flag.lineTo(24, -7); flag.lineTo(0, -14); flag.lineTo(0, 0);
+  const f = add(new THREE.ShapeGeometry(flag), mat('#e2463a', { side: THREE.DoubleSide }), 1.5, 112, 0, 'flag');
+  f.userData.flag = true;
+  g.userData.parts = parts;
+  return g;
+}
+export function setSandcastle(g, build, partK) {
+  for (const { o, name } of g.userData.parts) {
+    const k = partK(build, name);
+    o.visible = k > 0.01;
+    if (o.userData.flag) { o.scale.setScalar(Math.max(0.01, k)); continue; }
+    o.scale.y = Math.max(0.01, k);
+  }
+}
+
+/**
  * 沙灘墊（script.js 的 beachmat）：條紋墊子＋紅白遮陽傘，單位是 2D 像素（s = 1；和 things.js 的 drawSeat 一樣大），
  * 3D 動畫風照 2D 的大小算圖，3D 電影風再縮成公尺。傘柱在坐的人後面一點（z 負的）。mat(color, opt) 給材質
  */

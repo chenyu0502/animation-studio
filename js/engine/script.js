@@ -102,6 +102,7 @@ export const ACTIONS = {
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
+  build: ['堆沙堡（prop 填沙堡；蹲在沙堡旁邊用雙手一下一下拍沙子，沙堡從一小堆沙慢慢堆成城堡；沒有沙堡會在旁邊放一個；好幾個人可以一起堆同一個）', 3, false],
   give: ['給（prop 填道具，target 填對象）', 1.2, false],
   eat: ['吃（prop 填道具）', 1.6, false],
   hug: ['擁抱（target 填對象）', 1.6, false],
@@ -121,12 +122,13 @@ export const PROPS = {
   hoop: '籃球架（大型，放在地上；投籃用，籃框朝向畫面中間）',
   dock: '碼頭（大型，放在地上，木頭棧橋）', boat: '小船（大型，放在地上，木頭划船）',
   chest: '寶箱（大型，放在地上；裡面的道具寫 in，打開時才跳出來）',
+  sandcastle: '沙堡（大型，放在沙灘上；有人 build 堆沙堡時從一小堆沙用手慢慢堆成城堡，沒人堆就是堆好的沙堡）',
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   beachmat: '沙灘墊（家具，鋪在沙灘上、有遮陽傘；坐下時走過去坐在墊子上休息，最多坐 3 人；海邊坐下會自動坐這裡）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
-export const isBigProp = (kind) => kind === 'chest' || kind === 'hoop' || kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
+export const isBigProp = (kind) => kind === 'chest' || kind === 'sandcastle' || kind === 'hoop' || kind === 'snowman' || kind === 'dock' || kind === 'boat' || !!SEATS[kind] || !!EXTRA_PROPS[kind]?.[6];
 /**
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
@@ -216,7 +218,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -229,7 +231,7 @@ const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'let
 
 const PROP_ALIASES = {
   寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
-  小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench', 沙灘墊: 'beachmat', 沙灘巾: 'beachmat', 海灘墊: 'beachmat', 地墊: 'beachmat', 野餐墊: 'beachmat', 墊子: 'beachmat', 遮陽傘: 'beachmat', 洋傘: 'beachmat', 海灘傘: 'beachmat', beachmat: 'beachmat', 'beach mat': 'beachmat', towel: 'beachmat',
+  小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 沙堡: 'sandcastle', 沙雕: 'sandcastle', 沙城堡: 'sandcastle', sandcastle: 'sandcastle', 'sand castle': 'sandcastle', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench', 沙灘墊: 'beachmat', 沙灘巾: 'beachmat', 海灘墊: 'beachmat', 地墊: 'beachmat', 野餐墊: 'beachmat', 墊子: 'beachmat', 遮陽傘: 'beachmat', 洋傘: 'beachmat', 海灘傘: 'beachmat', beachmat: 'beachmat', 'beach mat': 'beachmat', towel: 'beachmat',
   snow: 'snowball', present: 'gift', 雪人: 'snowman', 籃框: 'hoop', 籃球框: 'hoop', 籃球架: 'hoop', basket: 'hoop', basketball_hoop: 'hoop', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
@@ -782,6 +784,18 @@ export function normalizeScript(raw) {
     if (a?.text) out.text = str(a.text, 40);
     // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
     if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
+    // 堆沙堡：用劇本寫的沙堡，沒寫就用最近的；都沒有就在旁邊（面向的那一邊）放一個，從第 0 秒就在（還沒堆時是平的沙）
+    if (act === 'build') {
+      const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => v && (props.find((q) => q.id === v)?.kind === 'sandcastle' || propOf(v) === 'sandcastle'));
+      let c = ref ? props.find((q) => q.id === ref && q.kind === 'sandcastle') : null;
+      c ??= props.filter((q) => q.kind === 'sandcastle').sort((p2, q) => Math.abs(p2.x - est[who]) - Math.abs(q.x - est[who]))[0];
+      if (!c && props.length < LIMITS.maxProps) {
+        const me = chars.find((q) => q.id === who), x = Math.min(90, Math.max(10, est[who] + (me?.facing ?? 1) * 9));
+        c = { id: `sandcastle${props.length + 1}`, kind: 'sandcastle', x, holder: null, color: null };
+        props.push(c); propIds.add(c.id);
+      }
+      if (c) { out.prop = c.id; delete out.target; } else out.do = 'idle';
+    }
     // 飛盤用手丟、用手接：寫成踢、打、運球、投籃的飛盤都改成丟
     if (['kick', 'volley', 'dribble', 'trick', 'shoot'].includes(act) && props.find((q) => q.id === propRef(a?.prop, who))?.kind === 'frisbee') { act = 'throw'; out.do = 'throw'; }
     // 排球用手打：寫成踢、丟、運球、花式、投籃的排球都改成打排球

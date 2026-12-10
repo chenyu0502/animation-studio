@@ -184,6 +184,15 @@ export function personPose(act, tau, u, ctx) {
       p.bodyY = -62 * k; p.lean = 0.35 * k; p.armF = [lerp(0.2, 2.7, k), lerp(0.3, 2.4, k)]; p.armB = [lerp(-0.1, 2.5, k), lerp(0.3, 2.3, k)];
       p.head = 0.2 * k; p.expr = 'scared'; p.mouth = 0.5 * k; p.sq = 1 - 0.06 * k; break;
     }
+    case 'build': {
+      // 堆沙堡：跪蹲在沙堡旁邊，身體往前，兩隻手輪流往下拍沙子
+      const k = EZ.o(seg(u, 0, 0.12)) * (1 - EZ.io(seg(u, 0.9, 1))), ph = tau * 7;
+      p.legF = [lerp(0.06, 1.25, k), lerp(0, 2.2, k)]; p.legB = [lerp(-0.06, 0.5, k), lerp(0, 2.2, k)];
+      p.bodyY = -62 * k; p.lean = 0.12 * k;
+      p.armF = [lerp(0.2, 1.0 + 0.45 * Math.max(0, s(ph)), k), lerp(0.2, 0.25 + 0.3 * Math.max(0, s(ph)), k)];
+      p.armB = [lerp(0.1, 0.9 + 0.45 * Math.max(0, -s(ph)), k), lerp(0.2, 0.25 + 0.3 * Math.max(0, -s(ph)), k)];
+      p.head = 0.25 * k; p.expr = 'happy'; break;
+    }
     case 'roll': {
       // 彎腰推雪球，腳原地小步走
       const ph = tau * 5;

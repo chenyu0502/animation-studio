@@ -232,7 +232,7 @@ export function renderFrame(ctx, model, style, tReal) {
 export { W, H, FPS };
 
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
-const worldSized = (p) => p.kind === 'chest' || p.kind === 'hoop' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
+const worldSized = (p) => p.kind === 'chest' || p.kind === 'sandcastle' || p.kind === 'hoop' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
 
 /**
  * 海邊游泳：走進背景的海裡時，以腳底為中心縮小（SEA_K）並往上移到海面（SEA_Y）。fn 裡畫的東西都跟著變換；

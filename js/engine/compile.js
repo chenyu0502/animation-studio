@@ -56,6 +56,8 @@ function trickAt(x, facing, u, k) {
 }
 /** 踢出去的球打到人的高度（2D 身高單位，大約肚子） */
 /** 排球：擊球的時間點（動作的比例）、擊球的高度（雙手舉在頭上，2D 像素，乘上 CHAR_SCALE 與身材） */
+/** 沙堡的寬度（2D 像素，乘上 CHAR_SCALE；things.js 的 drawSandcastle） */
+export const SANDCASTLE_W = 170;
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
@@ -157,6 +159,13 @@ function snowScale(rolls, pid, t) {
   return Math.min(SNOW_MAX, 1 + sec * 0.38);
 }
 /** 道具在 t 秒的大小（只有滾過的雪球會變大） */
+/** 沙堡堆好了多少（0～1）：所有人堆這座沙堡的時間加起來，堆完就是 1；沒有人堆的是堆好的沙堡 */
+export function buildK(model, pid, t) {
+  const bs = (model.builds ?? []).filter((b) => b.prop === pid);
+  if (!bs.length) return 1;
+  const total = bs.reduce((sum, b) => sum + (b.t1 - b.t0), 0);
+  return clamp(bs.reduce((sum, b) => sum + clamp(t - b.t0, 0, b.t1 - b.t0), 0) / Math.max(total, 1e-3));
+}
 export const propScale = (model, pid, t) => (model.rolls?.length ? snowScale(model.rolls, pid, t) : 1);
 
 /** 坐著也能做的動作：坐下後接著笑、說話、歡呼，要繼續坐著 */
@@ -189,7 +198,7 @@ export function compile(script) {
   const propEvents = Object.fromEntries(script.props.map((p) => [p.id, []]));
   const propById = Object.fromEntries(script.props.map((p) => [p.id, p]));
   /** 滾雪球的紀錄、雪人帽子被打飛的時間、飛走的帽子 */
-  const rolls = [], hatOff = {}, hats = [];
+  const rolls = [], hatOff = {}, hats = [], builds = [];
   const snowK = (pid, t) => snowScale(rolls, pid, t);
 
   /** 角色在 t 秒的位置與面向（只看已經排好的片段） */
@@ -430,6 +439,22 @@ export function compile(script) {
       }
       facing = dir;
     }
+    // 堆沙堡：走到沙堡旁邊（原本靠近的那一邊；那邊已經有人在堆就換另一邊），面向沙堡蹲下來
+    if (a.do === 'build' && a.prop && propById[a.prop]) {
+      const g = propPlaceAt(a.prop, t0), half = SANDCASTLE_W * CHAR_SCALE * 0.5;
+      const taken = script.actions.filter((b) => b !== a && b.do === 'build' && b.prop === a.prop && b.t < t1 && b.t + b.dur > a.t).map((b) => Math.sign(placeAt(b.who, b.t).x - g.x));
+      let side = here.x < g.x ? -1 : 1;
+      if (taken.includes(side) && !taken.includes(-side)) side = -side;
+      const ox = clamp(g.x + side * (half + reach(ch) * 1.6), MIN_X, MAX_X), d = Math.abs(ox - here.x);
+      if (d > 6) {
+        const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 1)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+        segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, ox, (t - t0) / w)) });
+        t0 += w;
+      }
+      x1 = here.x = ox;
+      facing = g.x > ox ? 1 : -1;
+    }
     // 打排球：站在原地，面向要傳球的人
     if (a.do === 'volley') facing = volleyFace(a);
     // 投籃：運球走到籃框前（站在籃框朝向的那一邊），面向籃框
@@ -591,6 +616,11 @@ export function compile(script) {
           else sfx.push({ t: tEnd, kind: 'bounce', vol: 1, pan: panOf(toX) });
           b.arcs.forEach((r, i) => { if (r.kind !== 'fall' || i) sfx.push({ t: b.t0 + r.t0, kind: 'bounce', vol: Math.min(1, 0.35 + r.h / 120), pan: panOf(b.x0) }); });
         }
+      }
+      if (a.do === 'build' && propById[pid].kind === 'sandcastle') {
+        // 堆沙堡：這段時間沙堡慢慢堆高（builds，所有人堆的時間加起來堆完），雙手拍沙子沙沙聲
+        builds.push({ prop: pid, t0: t0 + 0.25, t1 });
+        for (let t = t0 + 0.4; t < t1 - 0.1; t += 0.45) sfx.push({ t, kind: 'step', soft: true, pan: panOf(here.x) });
       }
       if (a.do === 'volley') {
         // 打排球：雙手在頭上把球拍出去，高高的弧線。第一下（發球）球先拿在手上；接著別人傳過來的就直接打回去
@@ -858,7 +888,7 @@ export function compile(script) {
     if (next) p.t1 = next.t;
   }
   const model = {
-    script, byId, segs, start, projectiles, propEvents, propById, opened, gone, effects, rolls, hatOff, hats, sfx,
+    script, byId, segs, start, projectiles, propEvents, propById, opened, gone, effects, rolls, hatOff, hats, builds, sfx,
     duration: script.duration, placeAt, propPlaceAt, mentions, rumbles,
   };
   // 運球聲：籃球每碰一次地「咚」一聲
@@ -1134,7 +1164,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat, ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   // 被打飛、落在地上的雪人帽子

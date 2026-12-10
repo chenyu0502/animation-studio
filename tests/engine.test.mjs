@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeScript, isBigProp } from '../js/engine/script.js';
-import { compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap } from '../js/engine/compile.js';
+import { buildK, compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap } from '../js/engine/compile.js';
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
 import { sceneLayers, skyColors } from '../js/engine/scene.js';
@@ -1463,4 +1463,23 @@ test('飛盤用手丟、用手接：平平滑翔到對方手上，對方伸手�
   assert.ok(charState(m, 'b', d[0].t1 - 0.05).catchK > 0.5, '伸手接');
   assert.equal(charState(m, 'a', d[1].t1 + 0.05).hold?.kind, 'frisbee');
   assert.ok(!m.autoFx?.some?.((f) => f.kind === 'impact'));
+});
+
+test('堆沙堡：蹲在沙堡兩邊用手拍，沙堡從平的沙慢慢堆成城堡；沒人堆的是堆好的沙堡', () => {
+  const r = normalizeScript({ duration: 8, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 35 }, { id: 'b', voice: 'woman', x: 75 }],
+    actions: [{ t: 0.3, who: 'a', do: '堆沙堡', dur: 6 }, { t: 1.5, who: 'b', do: '玩沙', dur: 4.5 }] });
+  const c = r.script.props.filter((p) => p.kind === 'sandcastle');
+  assert.equal(c.length, 1, '兩個人堆同一座沙堡');
+  assert.deepEqual(r.script.actions.map((a) => a.prop), [c[0].id, c[0].id]);
+  const m = compile(r.script), id = c[0].id;
+  assert.equal(buildK(m, id, 0), 0, '一開始還沒堆');
+  assert.ok(buildK(m, id, 3) > 0.2 && buildK(m, id, 3) < 0.8, '慢慢堆高');
+  assert.equal(buildK(m, id, 7), 1, '堆完是完整的城堡');
+  const a = charState(m, 'a', 3), b = charState(m, 'b', 3), cx = stageX(c[0].x);
+  assert.equal(a.act, 'build'); assert.equal(b.act, 'build');
+  assert.ok((a.x - cx) * (b.x - cx) < 0, '一人一邊');
+  assert.equal(a.facing, Math.sign(cx - a.x), '面向沙堡');
+  assert.ok(a.pose.bodyY < -40, '蹲下來');
+  const deco = normalizeScript({ duration: 3, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 30 }], props: [{ id: 's', kind: '沙堡', x: 60 }], actions: [] });
+  assert.equal(buildK(compile(deco.script), 's', 0), 1);
 });

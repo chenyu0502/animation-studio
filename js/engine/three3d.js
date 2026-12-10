@@ -14,8 +14,8 @@ import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { makeBeachMat, makeSnowman } from './cinema/world.js';
-import { SNOWMAN_K } from './things.js';
+import { makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './cinema/world.js';
+import { SNOWMAN_K, partK } from './things.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
 /** 3D 人物（大小 = 1）的身高；2D 人物是 270，頭比較大 */
@@ -170,6 +170,7 @@ const PEOPLE_CLIPS = {
   hug: { clip: 'Walk_Carry', still: 0.3 },
   look: { clip: 'Idle', loop: true },
   duck: { clip: 'PickUp', still: 0.42 },
+  build: { clip: 'PickUp', still: 0.42, build: 0 }, // 堆沙堡：蹲著，兩手輪流拍沙子（applyPose）
   roll: { clip: 'Walk_Carry', loop: true },
   lift: { clip: 'Victory', still: 0.25 },
 };
@@ -1121,6 +1122,12 @@ export function applyPose(inst, st, t, height) {
       if (B.Head) turnSide(inst, B.Head, -1.0 * k);
       fixShoes(inst);
     }
+    // 堆沙堡：兩隻手輪流往下拍（build 是手往前伸的基本角度）
+    if (C.build !== undefined && B.UpperArmR && B.UpperArmL) {
+      const ph = t * 7;
+      turnSide(inst, B.UpperArmR, C.build + 0.45 * Math.max(0, Math.sin(ph)));
+      turnSide(inst, B.UpperArmL, C.build + 0.45 * Math.max(0, -Math.sin(ph)));
+    }
     // 接飛盤：右手往前上方伸出去
     if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
@@ -1366,6 +1373,7 @@ const SOLIDS = {
   snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
   snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
   chair: (p) => seatModel(p), sofa: (p) => seatModel(p), bench: (p) => seatModel(p),
+  sandcastle: () => makeSandcastle(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, side: o.side }) : solidMat(c))),
   beachmat: (p) => makeBeachMat(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, side: o.side }) : solidMat(c)), p.color ?? '#4fa3e8'),
 };
 function seatModel(p) {
@@ -1393,6 +1401,7 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
   g.clear(); g.add(o);
   g.rotation.set(0, 0, 0);
   if (p.kind === 'snowman') o.userData.hat.visible = p.hat !== false;
+  if (p.kind === 'sandcastle') { if ((p.build ?? 1) <= 0.01) return true; setSandcastle(o, p.build ?? 1, partK); }
   if (p.kind === 'snowball') {
     // 雪球：和 2D 一樣的半徑與位置（滾過會變大；在地上底部貼地，舉在頭上時在手的上方）
     const r = 20 * s * (1 - 0.6 * clamp(p.eatK ?? 0)) * (p.scale ?? 1), cy = p.ground ? y - r + 8 * s : p.lift ? y - r * 0.8 : y;
