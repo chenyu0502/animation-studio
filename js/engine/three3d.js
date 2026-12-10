@@ -14,7 +14,7 @@ import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { makeSnowman } from './cinema/world.js';
+import { makeBeachMat, makeSnowman } from './cinema/world.js';
 import { SNOWMAN_K } from './things.js';
 
 const BASE = new URL('../../vendor/quaternius/', import.meta.url).href;
@@ -1028,9 +1028,10 @@ function cameraArms(inst, k) {
 }
 /** 把上一格疊加過的骨頭放回動畫算出來的值 */
 function undoTurns(inst) {
-  if (!inst.turned?.size) return;
-  for (const [bone, q] of inst.turned) bone.quaternion.copy(q);
+  if (!inst.turned?.size && !inst.moved?.size) return;
+  for (const [bone, q] of inst.turned ?? []) bone.quaternion.copy(q);
   inst.turned.clear();
+  if (inst.moved) { for (const [bone, v] of inst.moved) bone.position.copy(v); inst.moved.clear(); }
 }
 
 export function applyPose(inst, st, t, height) {
@@ -1119,6 +1120,9 @@ export function applyPose(inst, st, t, height) {
       if (B.Head) turnSide(inst, B.Head, -1.0 * k);
       fixShoes(inst);
     }
+    // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
+    const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;
+    if (fl) { turnKnee(inst, 'R', 1.4 * fl); turnKnee(inst, 'L', 1.4 * fl); fixShoes(inst); }
     // 踢：大腿往後抬、膝蓋彎，一半的時間用力往前踢直，再收回（和 2D 的 rig.js 同一個節奏）
     if (C.kick && B.UpperLegR) {
       const u = clamp(tau / dur), wind = EZ.io(clamp(u / 0.38)), hit = EZ.o(clamp((u - 0.38) / 0.14)), back = EZ.io(clamp((u - 0.68) / 0.32));
@@ -1144,6 +1148,27 @@ export function swimBody(inst, st, len, up, flat = false) {
   if (!flat) { r.position.x -= d.x * len * 0.5; r.position.z -= d.z * len * 0.5; }
   // 已經趴平的動畫：身體在原本骨盆的高度，往下移到水面
   r.position.y += up + (flat ? -len * 0.5 : len * 0.1) * k;
+}
+/**
+ * 膝蓋轉 a（和 turnSide 一樣的方向）。有些骨架的腳是 IK 目標、不在小腿底下（3D 動畫風的人物：FootR 掛在根骨頭上），
+ * 只轉小腿的話腳會留在原地、小腿被拉長，所以腳也跟著繞膝蓋轉過去
+ */
+function turnKnee(inst, sd, a) {
+  const B = inst.bones, shin = B['LowerLeg' + sd], foot = B['Foot' + sd];
+  if (!shin || !a) return;
+  const { THREE } = T;
+  let under = false;
+  for (let o = foot?.parent; o; o = o.parent) if (o === shin) { under = true; break; }
+  const knee = shin.getWorldPosition(new THREE.Vector3()), at = foot && !under ? foot.getWorldPosition(new THREE.Vector3()) : null;
+  turnSide(inst, shin, a);
+  if (!at) return;
+  if (!inst.turned.has(foot)) inst.turned.set(foot, foot.quaternion.clone());
+  (inst.moved ??= new Map()); if (!inst.moved.has(foot)) inst.moved.set(foot, foot.position.clone());
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(SIDE, 0, 0).applyQuaternion(inst.root.getWorldQuaternion(new THREE.Quaternion())), a);
+  foot.position.copy(foot.parent.worldToLocal(at.sub(knee).applyQuaternion(q).add(knee)));
+  const pq = foot.parent.getWorldQuaternion(new THREE.Quaternion());
+  foot.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
+  foot.updateMatrixWorld(true);
 }
 function turnSide(inst, bone, a) {
   if (!a || !bone.parent) return;
@@ -1338,6 +1363,7 @@ const SOLIDS = {
   snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
   snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
   chair: (p) => seatModel(p), sofa: (p) => seatModel(p), bench: (p) => seatModel(p),
+  beachmat: (p) => makeBeachMat(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, side: o.side }) : solidMat(c)), p.color ?? '#4fa3e8'),
 };
 function seatModel(p) {
   const S = SEAT_MODEL[p.kind], src = modelScene(S.m);

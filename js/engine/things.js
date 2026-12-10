@@ -30,7 +30,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
     }
     case 'snowman': drawSnowman(pt, k, x, y, s, p.hat !== false); break;
     case 'hoop': drawHoop(pt, k, x, y, s, facing); break;
-    case 'chair': case 'sofa': case 'bench': drawSeat(pt, p, k, x, y + 6, s, facing); break;
+    case 'chair': case 'sofa': case 'bench': case 'beachmat': drawSeat(pt, p, k, x, y + 6, s, facing); break;
     case 'chest': drawChest(pt, p, k, x, y + 6, s); break;
     case 'dock': drawDock(pt, p, k, x, y + 6, s); break;
     case 'boat': drawBoat(pt, p, k, x, y + 6, s, facing); break;
@@ -120,6 +120,21 @@ function drawSeat(pt, p, k, x, gy, s, facing) {
     pt.fill(R(x - hw + 18 * s, top - 4 * s, 2 * hw - 36 * s, gy - 8 * s - top + 4 * s, 8 * s), col, { key: k + 'base' });
     for (let i = 0; i < 3; i++) pt.fill(R(x - hw + 24 * s + i * (2 * hw - 48 * s) / 3, top - 8 * s, (2 * hw - 48 * s) / 3 - 4 * s, 14 * s, 6 * s), shade(col, 0.1), { key: k + 'c' + i });
     for (const sx of [-1, 1]) pt.fill(R(sx < 0 ? x - hw : x + hw - 30 * s, top - 26 * s, 30 * s, gy - 8 * s - top + 26 * s, 12 * s), dark, { key: k + 'a' + sx });
+    return;
+  }
+  if (p.kind === 'beachmat') {
+    // 沙灘墊：遮陽傘（傘柱在人的背後，紅白相間的傘面）＋ 鋪在沙上的條紋墊子（從側面看是一條有厚度的墊子，上面露出一點）
+    const hw = 290 * s, col = p.color ?? '#4fa3e8', px = x - 6 * s, ph = 420 * s, cw = 250 * s, ty = gy - ph;
+    pt.fill(rectPts(px - 4 * s, ty, 8 * s, ph + 4 * s), '#f4f4f4', { key: k + 'pole' });
+    // 傘面：從傘尖往下的 6 片，外緣越往兩邊越低，每片中間往上凹一點
+    const edge = (u) => ty + 40 * s + 70 * s * Math.abs(u / cw) ** 1.6;
+    for (let i = 0; i < 6; i++) {
+      const a0 = -cw + (i * 2 * cw) / 6, a1 = a0 + (2 * cw) / 6, am = (a0 + a1) / 2;
+      pt.fill([[px, ty - 22 * s], [px + a1, edge(a1)], [px + am, edge(am) - 9 * s], [px + a0, edge(a0)]], i % 2 ? '#ffffff' : '#ef5a4a', { key: k + 'u' + i });
+    }
+    pt.fill(circlePts(px, ty - 24 * s, 7 * s, 10), '#f4f4f4', { key: k + 'tip' });
+    pt.fill([[x - hw, gy + 2 * s], [x + hw, gy + 2 * s], [x + hw - 16 * s, gy - 10 * s], [x - hw + 16 * s, gy - 10 * s]], col, { key: k + 'mat' });
+    for (let i = 0; i < 5; i++) { const cx = x - hw + 40 * s + i * (2 * hw - 80 * s) / 4; pt.fill(rectPts(cx - 7 * s, gy - 10 * s, 14 * s, 12 * s), '#ffffff', { key: k + 'st' + i, outline: false }); }
     return;
   }
   // 長椅：木條椅面、椅背，兩端鐵腳

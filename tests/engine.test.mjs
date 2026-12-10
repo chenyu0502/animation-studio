@@ -1398,3 +1398,22 @@ test('游泳：一定換上泳裝（指定的服裝也換）、海邊與海底�
   assert.equal(deep.swim, 1);
   assert.equal(charState(bs, 'a', 7.5).back, 0, '游完走回沙灘');
 });
+
+test('海邊坐下：坐在遮陽傘下的沙灘墊上，腿往前伸直，大家朝同一邊', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'woman', x: 40 }, { id: 'b', voice: 'man', x: 90 }], actions: [{ t: 0.3, who: 'a', do: '坐下', dur: 5 }, { t: 0.3, who: 'b', do: 'sit', dur: 5 }] });
+  const mats = r.script.props.filter((p) => p.kind === 'beachmat');
+  assert.equal(mats.length, 1, '兩個人坐同一張沙灘墊');
+  assert.equal(mats[0].x, 72, '放在背景洋傘的位置');
+  const m = compile(r.script), a = charState(m, 'a', 4), b = charState(m, 'b', 4);
+  assert.equal(a.seat, mats[0].id);
+  assert.equal(a.pose.floor, 1);
+  assert.ok(a.pose.seatH < 20, '坐在地上，不是椅子的高度');
+  assert.ok(a.pose.legF[1] < 0.2, '膝蓋不彎');
+  assert.equal(a.facing, b.facing, '並排朝同一邊，腳不會互相碰到');
+  assert.ok(Math.abs(a.x - b.x) > 300);
+  const alias = normalizeScript({ duration: 4, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 30 }], props: [{ id: 'm', kind: '沙灘墊', x: 40 }], actions: [{ t: 0.3, who: 'a', do: 'sit', to: 'm', dur: 3 }] });
+  assert.equal(alias.script.props[0].kind, 'beachmat');
+  assert.equal(alias.script.actions[0].seat, 'm');
+  const park = normalizeScript({ duration: 4, scene: 'park', characters: [{ id: 'a', voice: 'boy', x: 30 }], actions: [{ t: 0.3, who: 'a', do: 'sit', dur: 3 }] });
+  assert.equal(park.script.props[0].kind, 'bench', '其他場景還是長椅');
+});

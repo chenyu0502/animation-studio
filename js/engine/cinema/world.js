@@ -19,9 +19,25 @@ export function makeSnowman(THREE, mat) {
   return { group, hat };
 }
 
+/**
+ * 沙灘墊（script.js 的 beachmat）：條紋墊子＋紅白遮陽傘，單位是 2D 像素（s = 1；和 things.js 的 drawSeat 一樣大），
+ * 3D 動畫風照 2D 的大小算圖，3D 電影風再縮成公尺。傘柱在坐的人後面一點（z 負的）。mat(color, opt) 給材質
+ */
+export function makeBeachMat(THREE, mat, color = '#4fa3e8') {
+  const g = new THREE.Group();
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(580, 8, 200), mat(color), 0, 4, 0);
+  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(18, 9, 200), mat('#ffffff'), -232 + i * 116, 4.5, 0);
+  add(new THREE.CylinderGeometry(4, 4, 420, 8), mat('#f4f4f4'), -6, 210, -70);
+  for (let i = 0; i < 8; i++) add(new THREE.ConeGeometry(250, 90, 8, 1, true, (i / 8) * Math.PI * 2, (Math.PI * 2) / 8), mat(i % 2 ? '#ffffff' : '#ef5a4a', { side: THREE.DoubleSide }), -6, 400, -70);
+  add(new THREE.SphereGeometry(8, 8, 6), mat('#f4f4f4'), -6, 448, -70);
+  return g;
+}
+
 export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
   const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa'), benchProp = (script.props ?? []).some((p) => p.kind === 'bench');
+  const matProp = (script.props ?? []).some((p) => p.kind === 'beachmat');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
   const updaters = [];
@@ -270,11 +286,14 @@ export function buildWorld(THREE, script, kit = {}) {
       };
       palm(-7.5, -3.8, 1.1); palm(8.5, -3.4, 1.25); palm(-12, -2.5, 1); palm(13, 2.5, 1.1);
       // 遮陽傘、沙灘巾、貝殼、石頭
-      const umb = group(4.2, -3.5); umb.rotation.y = 0;
-      mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), mat('#eeeeee'), 0, 1.15, 0, umb);
-      const cols = ['#ef5a5a', '#ffffff'];
-      for (let i = 0; i < 8; i++) { const c = mesh(new THREE.ConeGeometry(1.3, 0.5, 8, 1, true, (i / 8) * 6.28, 6.28 / 8), mat(cols[i % 2], { side: THREE.DoubleSide }), 0, 2.35, 0, umb); c.castShadow = true; }
-      const towel = mesh(new THREE.BoxGeometry(1.6, 0.02, 0.8), mat('#4fa3e8'), 3.2, 0.02, -2.9); towel.rotation.y = 0.3;
+      // 劇本有沙灘墊（自己帶遮陽傘，坐的人坐在上面）時不放這組
+      if (!matProp) {
+        const umb = group(4.2, -3.5); umb.rotation.y = 0;
+        mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), mat('#eeeeee'), 0, 1.15, 0, umb);
+        const cols = ['#ef5a5a', '#ffffff'];
+        for (let i = 0; i < 8; i++) { const c = mesh(new THREE.ConeGeometry(1.3, 0.5, 8, 1, true, (i / 8) * 6.28, 6.28 / 8), mat(cols[i % 2], { side: THREE.DoubleSide }), 0, 2.35, 0, umb); c.castShadow = true; }
+        const towel = mesh(new THREE.BoxGeometry(1.6, 0.02, 0.8), mat('#4fa3e8'), 3.2, 0.02, -2.9); towel.rotation.y = 0.3;
+      }
       for (let i = 0; i < 10; i++) { const s = spot(-4.5, 6, 16, 0.3); if (s) rock(s[0], s[1], rr(0.15, 0.4), '#b9a88f'); }
       scatter(new THREE.SphereGeometry(0.07, 5, 4, 0, 6.3, 0, 1.6), '#fff1e6', 60, -4.5, 8, 16, 0.0);
       // 遠方小島

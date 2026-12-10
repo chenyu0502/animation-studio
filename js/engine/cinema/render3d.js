@@ -12,7 +12,7 @@ import { ANIMALS, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance,
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
-import { buildWorld, makeSnowman } from './world.js';
+import { buildWorld, makeBeachMat, makeSnowman } from './world.js';
 import { makeCat } from './cat3d.js';
 import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { CRITTERS, critterLift } from '../critters.js';
@@ -206,6 +206,11 @@ function seat3d(p, X, groundY) {
   const { THREE } = three();
   const S0 = SEAT3D[p.kind], S = S0?.kit && !scenery.has(S0.m) ? null : S0;
   const o = solid('seat:' + p.id, () => {
+    if (p.kind === 'beachmat') {
+      const g = makeBeachMat(THREE, (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...(o.side ? { emissive: c, emissiveIntensity: 0.35 } : {}), ...o }), p.color ?? '#4fa3e8');
+      g.scale.setScalar(CHAR_SCALE / U);
+      return g;
+    }
     if (S) {
       const src = (S.kit ? scenery : interior).get(S.m);
       if (!src) return new THREE.Group();
@@ -466,7 +471,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   const frame = Math.round(tReal * FPS), t = frame / FPS;
   const env = { t, frame, boil: Math.floor(frame / 2) };
   const s = model.script;
-  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa'), s.props.some((p) => p.kind === 'bench'), s.scene === 'city' && CITY_BUILDINGS.filter((f) => (want(f), modelLoaded(f))).length]);
+  const key = JSON.stringify([s.scene, s.time, s.weather, s.title, s.characters.map((c) => c.id), s.camera, s.actions.length, model.duration, s.props.some((p) => p.kind === 'snowman'), s.props.some((p) => p.kind === 'sofa'), s.props.some((p) => p.kind === 'bench'), s.props.some((p) => p.kind === 'beachmat'), s.scene === 'city' && CITY_BUILDINGS.filter((f) => (want(f), modelLoaded(f))).length]);
   if (!stage || stage.key !== key || stage.model !== model) {
     if (!stage || stage.key !== key) buildStage(model, key);
     else { stage.model = model; stage.shots = planShots(model); }
@@ -538,7 +543,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       if (pel) {
         inst.root.rotation.y = lerp(inst.root.rotation.y, st.facing * 0.35, sk);
         inst.root.updateMatrixWorld(true);
-        const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + SEAT_TOP, SEAT_Z + 0.08 + (SEAT3D[propKindOf(st.seat)]?.fz ?? 0) * SEAT_TOP);
+        const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + (st.pose?.seatH ?? SEAT_H * CHAR_SCALE) / U, SEAT_Z + 0.08 + (SEAT3D[propKindOf(st.seat)]?.fz ?? 0) * SEAT_TOP);
         inst.root.position.add(want.sub(now).multiplyScalar(sk));
       }
       inst.root.visible = true;

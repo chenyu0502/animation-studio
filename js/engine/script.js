@@ -121,6 +121,7 @@ export const PROPS = {
   dock: '碼頭（大型，放在地上，木頭棧橋）', boat: '小船（大型，放在地上，木頭划船）',
   chest: '寶箱（大型，放在地上；裡面的道具寫 in，打開時才跳出來）',
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
+  beachmat: '沙灘墊（家具，鋪在沙灘上、有遮陽傘；坐下時走過去坐在墊子上休息，最多坐 3 人；海邊坐下會自動坐這裡）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
@@ -129,14 +130,18 @@ export const isBigProp = (kind) => kind === 'chest' || kind === 'hoop' || kind =
  * 可以坐的家具：人坐下一定坐在上面（走過去再坐）。slots：每個座位離家具中心多遠（2D 像素，乘上 CHAR_SCALE）。
  * 劇本沒有家具時自動放一張（客廳是沙發，其他場景是長椅），一開始就在場景裡，不會坐下時才變出來。
  */
-export const SEATS = { chair: { slots: [0] }, sofa: { slots: [-150, 0, 150], full: [-171, -57, 57, 171] }, bench: { slots: [-86, 86] } };
+export const SEATS = { chair: { slots: [0] }, sofa: { slots: [-150, 0, 150], full: [-171, -57, 57, 171] }, bench: { slots: [-86, 86] },
+  // 沙灘墊：鋪在地上（ground），坐在墊子上、腿往前伸直；h 是坐的高度（墊子的厚度）
+  beachmat: { slots: [-125, 125], full: [-185, 0, 185], h: 5, ground: true } };
 /** 座位的位子（相對座位中心的 2D x）：沙發平常 3 個位子，排到 4 個人時改成 4 個靠近一點的位子（prop.seats = 4） */
 export const seatSlots = (p) => (p.seats && SEATS[p.kind].full?.length === p.seats ? SEATS[p.kind].full : SEATS[p.kind].slots);
 const seatCap = (kind) => (SEATS[kind].full ?? SEATS[kind].slots).length;
 /** 椅面高度（2D 像素，乘上 CHAR_SCALE）：大人坐下時大腿水平、小腿垂直，腳剛好踩在地上 */
 export const SEAT_H = 56;
 /** 這個場景自動放的座位 */
-export const seatKindFor = (scene) => (scene === 'room' ? 'sofa' : 'bench');
+export const seatKindFor = (scene) => (scene === 'room' ? 'sofa' : scene === 'beach' ? 'beachmat' : 'bench');
+/** 自動放的沙灘墊放在背景遮陽傘的位置（2D 背景的洋傘在 x≈72），劇本有沙灘墊時背景就不畫原本的洋傘 */
+export const BEACHMAT_X = 72;
 
 export const EFFECTS = {
   impact: '撞擊', sparkle: '閃亮', hearts: '愛心', confetti: '彩帶', question: '問號', exclaim: '驚嘆號', zzz: '睡覺 Z', sweat: '汗滴', smoke: '一陣煙',
@@ -223,7 +228,7 @@ const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'let
 
 const PROP_ALIASES = {
   寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
-  小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench',
+  小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench', 沙灘墊: 'beachmat', 沙灘巾: 'beachmat', 海灘墊: 'beachmat', 地墊: 'beachmat', 野餐墊: 'beachmat', 墊子: 'beachmat', 遮陽傘: 'beachmat', 洋傘: 'beachmat', 海灘傘: 'beachmat', beachmat: 'beachmat', 'beach mat': 'beachmat', towel: 'beachmat',
   snow: 'snowball', present: 'gift', 雪人: 'snowman', 籃框: 'hoop', 籃球框: 'hoop', 籃球架: 'hoop', basket: 'hoop', basketball_hoop: 'hoop', 大雪球: 'snowball', 巨型雪球: 'snowball', 魚: 'fish', 球: 'ball', 雪球: 'snowball', 骨頭: 'bone', 禮物: 'gift', 蛋糕: 'cake', 花: 'flower', 氣球: 'balloon', 書: 'book', 蘋果: 'apple', 冰淇淋: 'icecream', 雨傘: 'umbrella', toy: 'ball', food: 'apple', sausage: 'bone',
   // 擴充道具的中文名與別名
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).flatMap(([k, e]) => [[e[1], k], [e[0], k], ...e[2].map((a) => [a, k])])),
@@ -715,8 +720,8 @@ export function normalizeScript(raw) {
       if (!seat && props.length < LIMITS.maxProps) {
         const others = seatProps(), kind = others.length ? 'chair' : (ref && propOf(ref)) || seatKindFor(scene);
         // 新座位放在離其他座位最遠的地方（不和沙發疊在一起）
-        let x = Math.min(90, Math.max(10, est[who]));
-        if (others.length) { let best = -1; for (let c = 12; c <= 88; c += 2) { const d = Math.min(...others.map((p) => Math.abs(p.x - c) - (p.kind === 'sofa' ? 14 : p.kind === 'bench' ? 9 : 4))); if (d > best) { best = d; x = c; } } }
+        let x = kind === 'beachmat' && !others.length ? BEACHMAT_X : Math.min(90, Math.max(10, est[who]));
+        if (others.length) { let best = -1; for (let c = 12; c <= 88; c += 2) { const d = Math.min(...others.map((p) => Math.abs(p.x - c) - (p.kind === 'sofa' ? 14 : p.kind === 'bench' ? 9 : p.kind === 'beachmat' ? 12 : 4))); if (d > best) { best = d; x = c; } } }
         seat = `${kind}${props.length + 1}`;
         props.push({ id: seat, kind, x, holder: null, color: null, ...(kind === 'chair' ? { facing: x > 50 ? -1 : 1 } : {}) });
         propIds.add(seat);

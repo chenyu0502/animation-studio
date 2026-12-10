@@ -160,7 +160,7 @@ const gumdrop = (pt, x, y, h, i, key, dim) => {
 };
 
 /** 回傳三層：{ factor, draw(pt, t) }。factor 越小移動越慢（越遠） */
-/** opt.sofa、opt.bench：劇本有沙發、長椅道具，背景不畫原本的沙發（客廳只留檯燈）、長椅（城市、公園） */
+/** opt.beachmat：劇本有沙灘墊（自己帶遮陽傘），背景不畫原本的洋傘。opt.sofa、opt.bench：劇本有沙發、長椅道具，背景不畫原本的沙發（客廳只留檯燈）、長椅（城市、公園） */
 export function sceneLayers(scene, time, title = '', weather = 'none', opt = {}) {
   const overcast = isOvercast(weather), rainy = weather === 'rain';
   const night = time === 'night', sunset = time === 'sunset';
@@ -234,8 +234,10 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
         pt.fill([[x - 10, 830], [x + 20 * s, 830], [x + 50 * s, 520], [x + 30 * s, 520]], '#9a6a3a', { key: 'palm' + x });
         for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.55; pt.fill([[x + 40 * s, 520], [x + 40 * s + Math.cos(a) * 170 * s, 520 + Math.sin(a) * 60 * s + 60], [x + 40 * s + Math.cos(a) * 80 * s, 510 + Math.sin(a) * 30 * s]], dim('#3f9a52'), { key: 'pl' + x + k }); }
       }
-      pt.fill([[1300, 840], [1306, 600], [1314, 600], [1320, 840]], '#efefef', { key: 'umbp' });
-      pt.fill([[1180, 640], [1310, 560], [1440, 640]], dim('#ef5a4a'), { key: 'umb' });
+      if (!opt.beachmat) {
+        pt.fill([[1300, 840], [1306, 600], [1314, 600], [1320, 840]], '#efefef', { key: 'umbp' });
+        pt.fill([[1180, 640], [1310, 560], [1440, 640]], dim('#ef5a4a'), { key: 'umb' });
+      }
     });
   } else if (scene === 'city') {
     far((pt) => {

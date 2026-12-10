@@ -370,6 +370,8 @@ export function compile(script) {
       }
       x1 = here.x = sx;
       if (propById[a.seat].kind === 'chair') facing = propById[a.seat].facing ?? facing;
+      // 沙灘墊：坐在地上腿往前伸，大家朝同一邊（畫面中間）並排坐，腳才不會互相碰到
+      if (SEATS[propById[a.seat].kind]?.ground) facing = stageX(propById[a.seat].x) > W / 2 ? -1 : 1;
     }
     // 打開容器：不在手上就先走到旁邊（走路的時間從這段扣），面向容器；打開的動作用撿東西的姿勢（彎腰伸手）
     if (a.do === 'open' && a.prop && propById[a.prop]) {
@@ -837,13 +839,25 @@ export function charState(model, id, t) {
     }
     // 坐在椅子、沙發、長椅上：屁股在椅面的高度（rig.js 依 seatH 放骨盆）
     const on = cur.act === 'sit' ? cur : seat;
-    if (on?.seat) pose = { ...pose, seatH: SEAT_H * CHAR_SCALE };
+    if (on?.seat) {
+      const S0 = SEATS[model.script.props.find((q) => q.id === on.seat)?.kind] ?? {};
+      pose = { ...pose, seatH: (S0.h ?? SEAT_H) * CHAR_SCALE };
+      // 坐在地上（沙灘墊）：膝蓋不彎，腿往前伸直，上身微微往後仰
+      if (S0.ground) pose = { ...pose, floor: 1 };
+    }
     // 剛開始的 0.18 秒從前一個姿勢（或站姿）過渡
     if (tau < BLEND) {
       const before = prev && prev.t1 > cur.t0 - 0.05
         ? poseFn(prev.act, prev.t1 - prev.t0, prev.act === 'sit' && seat ? 0.9 : 1, { time: cur.t0, dist, moving: false })
         : idle(cur.t0);
       pose = blendPose(before, pose, EZ.io(tau / BLEND));
+    }
+    // 坐在地上（沙灘墊）：膝蓋不彎，腿往前伸直，上身微微往後仰（過渡之後再改，前一段的坐姿也一樣伸直）
+    if (on?.seat && SEATS[model.script.props.find((q) => q.id === on.seat)?.kind]?.ground) {
+      const k = 0.08, sk = pose.sitK ?? 0;
+      pose = { ...pose, floor: 1, legF: [pose.legF?.[0] ?? 0, (pose.legF?.[1] ?? 0) * k], legB: [pose.legB?.[0] ?? 0, (pose.legB?.[1] ?? 0) * k], lean: (pose.lean ?? 0) - 0.08 * sk };
+      // 單純坐著休息：雙手撐在身後的墊子上
+      if (cur.act === 'sit') pose = { ...pose, armF: [lerp(pose.armF?.[0] ?? 0, -0.55, sk), lerp(pose.armF?.[1] ?? 0, 0.15, sk)], armB: [lerp(pose.armB?.[0] ?? 0, -0.7, sk), lerp(pose.armB?.[1] ?? 0, 0.15, sk)] };
     }
   } else {
     pose = idle(t);

@@ -125,9 +125,9 @@ export function renderFrame(ctx, model, style, tReal) {
   const env = { t, frame, boil: Math.floor(frame / (style.boilEvery ?? 2)) };
   const s = model.script;
   // 劇本有沙發、長椅道具時，背景不畫原本那張（不然會有兩張）
-  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench');
-  const key = s.scene + s.time + s.weather + s.title + sofa + bench;
-  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench })); }
+  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench'), beachmat = s.props.some((p) => p.kind === 'beachmat');
+  const key = s.scene + s.time + s.weather + s.title + sofa + bench + beachmat;
+  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench, beachmat })); }
   const layers = layerCache.get(key);
   const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };
