@@ -218,7 +218,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', paddle: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -784,6 +784,16 @@ export function normalizeScript(raw) {
     if (a?.text) out.text = str(a.text, 40);
     // 投籃、運球：用籃球（沒寫就用場上的籃球，沒有就放一顆在手上）；投籃對準籃框（沒有就放一個在前面）
     if (act === 'throw' && props.some((q) => q.kind === 'hoop') && [a?.target, a?.to].some((v) => props.find((q) => q.id === str(v, 20))?.kind === 'hoop' || propOf(v) === 'hoop')) { act = 'shoot'; out.do = 'shoot'; delete out.target; }
+    // 撿貝殼：沒寫撿什麼時，在沙灘上的腳前面放一顆貝殼（每撿一次一顆新的），走過去彎腰用手撿起來
+    const pref = str(a?.prop, 20);
+    if (act === 'pickup' && !propIds.has(pref) && (propOf(pref) === 'shell' || (!pref && (/貝|螺|shell/i.test(str(a?.do, 20)) || scene === 'beach' || scene === 'sea'))) && props.length < LIMITS.maxProps) {
+      const me = chars.find((q) => q.id === who), f = me?.facing ?? 1;
+      const x = Math.min(92, Math.max(8, est[who] + f * 7));
+      const id = `shell${props.length + 1}`;
+      props.push({ id, kind: 'shell', x, holder: null, color: null }); propIds.add(id);
+      a = { ...a, prop: id };
+      est[who] = x - f * 3;
+    }
     // 堆沙堡：用劇本寫的沙堡，沒寫就用最近的；都沒有就在旁邊（面向的那一邊）放一個，從第 0 秒就在（還沒堆時是平的沙）
     if (act === 'build') {
       const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => v && (props.find((q) => q.id === v)?.kind === 'sandcastle' || propOf(v) === 'sandcastle'));

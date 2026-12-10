@@ -1483,3 +1483,19 @@ test('堆沙堡：蹲在沙堡兩邊用手拍，沙堡從平的沙慢慢堆成�
   const deco = normalizeScript({ duration: 3, scene: 'beach', characters: [{ id: 'a', voice: 'boy', x: 30 }], props: [{ id: 's', kind: '沙堡', x: 60 }], actions: [] });
   assert.equal(buildK(compile(deco.script), 's', 0), 1);
 });
+
+test('撿貝殼：沙灘上放一顆貝殼，走過去彎腰用手撿起來；再撿一顆時前一顆收起來', () => {
+  const r = normalizeScript({ duration: 6, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.5, who: 'a', do: '撿貝殼', dur: 1.2 }, { t: 2.2, who: 'a', do: '撿起', prop: '貝殼', dur: 1.2 }] });
+  assert.deepEqual(r.notes, []);
+  const shells = r.script.props.filter((p) => p.kind === 'shell');
+  assert.equal(shells.length, 2, '每撿一次一顆新的貝殼');
+  assert.ok(shells.every((p) => p.holder === null), '一開始在地上');
+  const m = compile(r.script);
+  const bend = charState(m, 'a', 1.3);
+  assert.equal(bend.act, 'pickup');
+  assert.ok(bend.pose.lean > 0.6, '彎腰');
+  assert.ok(Math.abs(bend.x - stageX(shells[0].x)) < 200, '走到貝殼旁邊');
+  assert.equal(charState(m, 'a', 2.0).hold?.id, shells[0].id, '用手拿著');
+  assert.equal(charState(m, 'a', 3.6).hold?.id, shells[1].id, '手上換成剛撿的那顆');
+  assert.ok(!groundProps(m, 3.6).some((p) => p.id === shells[0].id), '前一顆收起來了');
+});

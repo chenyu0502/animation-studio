@@ -439,6 +439,18 @@ export function compile(script) {
       }
       facing = dir;
     }
+    // 撿起地上的東西：離得遠就先走到旁邊，面向它彎腰撿（走路的時間從這段扣）
+    if (a.do === 'pickup' && a.prop && propById[a.prop] && !(ACTIONS[a.do][2])) {
+      const g = propPlaceAt(a.prop, t0);
+      if (!g.holder && Math.abs(g.x - here.x) > reach(ch) * 1.3) {
+        const side = here.x < g.x ? -1 : 1, ox = clamp(g.x + side * reach(ch) * 0.9, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        const w = clamp(d / 280, 0.35, Math.max(0.35, a.dur - 0.6)), f = ox > here.x ? 1 : -1;
+        segs[a.who].push({ t0, t1: t0 + w, act: d / w > 450 ? 'run' : 'walk', x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.2; t < t0 + w - 0.05; t += 0.4) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, ox, (t - t0) / w)) });
+        t0 += w; x1 = here.x = ox;
+      }
+      if (!g.holder && Math.abs(g.x - here.x) > 4) facing = g.x > here.x ? 1 : -1;
+    }
     // 堆沙堡：走到沙堡旁邊（原本靠近的那一邊；那邊已經有人在堆就換另一邊），面向沙堡蹲下來
     if (a.do === 'build' && a.prop && propById[a.prop]) {
       const g = propPlaceAt(a.prop, t0), half = SANDCASTLE_W * CHAR_SCALE * 0.5;
@@ -568,7 +580,9 @@ export function compile(script) {
       const pid = a.prop;
       // 拿書、給書是翻書聲，其他道具是「叮」一聲
       const handSfx = propById[pid].kind === 'book' ? 'book' : 'pickup';
-      if (a.do === 'pickup') { propEvents[pid].push({ t: t0 + a.dur * 0.5, type: 'hold', who: a.who }); sfx.push({ t: t0 + a.dur * 0.5, kind: handSfx }); }
+      // 撿貝殼：手上已經有別顆貝殼就先收起來（手上只拿著剛撿的那顆）
+      if (a.do === 'pickup' && propById[pid].kind === 'shell') for (const q of script.props) if (q.id !== pid && q.kind === 'shell' && propPlaceAt(q.id, t0).holder === a.who) propEvents[q.id].push({ t: t0 + (t1 - t0) * 0.5, type: 'gone' });
+      if (a.do === 'pickup') { propEvents[pid].push({ t: t0 + (t1 - t0) * 0.5, type: 'hold', who: a.who }); sfx.push({ t: t0 + (t1 - t0) * 0.5, kind: handSfx }); }
       if (a.do === 'give' && a.target) {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         propEvents[pid].push({ t: t0 + a.dur * 0.55, type: 'hold', who: a.target });
