@@ -10,6 +10,7 @@ import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js'
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
+import { makeToy3d } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -607,7 +608,7 @@ function ball3d(key, p, mult, spin = 0) {
 
 // ---------------------------------------------------------------- 立體道具（props3d.js：食物、交通工具…）
 /** 2D 道具圖的高度（和 things.js 的 ART_BOX 一樣，基本道具沒在擴充表裡的用這幾個值） */
-const BASE_H = { fish: 64, apple: 46, icecream: 70 };
+const BASE_H = { fish: 64, apple: 46, icecream: 70, balloon: 170, umbrella: 190, gift: 58 };
 const artH = (kind) => EXTRA_PROPS[kind]?.[3] ?? BASE_H[kind] ?? 50;
 /**
  * 有 3D 模型的道具：模型最長邊對齊 2D 圖的高度（mult 和看板一樣：手上 0.7、飛行中 0.85），吃掉的部分縮小；大型道具照 hM 的公尺高度。
@@ -616,16 +617,16 @@ const artH = (kind) => EXTRA_PROPS[kind]?.[3] ?? BASE_H[kind] ?? 50;
 function prop3d(key, p, mult) {
   const P = PROPS3D[p.kind];
   if (!P) return null;
-  if (!modelLoaded(P.m)) { want(P.m); return null; }
+  if (!P.gen && !modelLoaded(P.m)) { want(P.m); return null; }
   const o = solid('p3:' + key, () => {
     const { THREE } = three();
-    const src = modelScene(P.m).clone();
+    const src = P.gen ? makeToy3d(THREE, p.kind, p.color) : modelScene(P.m).clone();
     const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     src.position.set(-c.x, -box.min.y, -c.z);
     const inner = new THREE.Group(); inner.add(src);
     inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
     const g = new THREE.Group(); g.add(inner);
-    g.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 幾何是模型共用的，換場景時不要釋放
+    if (!P.gen) g.traverse((m) => { if (m.isMesh) m.userData.shared = true; }); // 幾何是模型共用的，換場景時不要釋放
     if (P.glow) { // 營火：火焰自己發光，再照亮周圍
       src.traverse((m) => { for (const t of [m.material].flat()) if (t?.name === P.glow && t.emissive) { t.emissive.copy(t.color); t.emissiveIntensity = 1.6; } });
       const l = new THREE.PointLight('#ffa040', 8, 7, 1.5); l.position.set(0, 0.6, 0.3); g.add(l);
@@ -950,7 +951,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     }
     const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k);
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
-      o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * 0.3, 0.1));
+      o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * (PROPS3D[h.hold.kind].grip ?? 0.3), 0.1));
       o3.rotation.y = h.facing < 0 ? Math.PI : 0;
       // 長長的東西（釣竿）：往面向的方向斜舉，握在下端（模型原點在底部，往下移一小段當握把）
       const L = PROPS3D[h.hold.kind]?.lean;
@@ -973,6 +974,16 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     const k = st.kite, an = anchors[ch.id];
     if (!k || !an) continue;
     const X = an.x + toX(k.x) - toX(st.x), Z = an.z - 0.35;
+    const o3 = prop3d('kite:' + ch.id, k, 0.7 + 0.35 * k.up);
+    if (o3) {
+      // 立體風箏：中心在風箏的位置，跟著風左右傾斜；線接到風箏尾巴上面一點（骨架交叉處下方）
+      const h = o3.scale.y;
+      o3.rotation.set(0, 0, -k.tilt);
+      const cy = an.y + (GROUND - k.y) / U, ox = X - Math.sin(k.tilt) * h * 0.5, oy = cy - Math.cos(k.tilt) * h * 0.5;
+      o3.position.set(ox, oy, Z);
+      if (k.up > 0.05) balloonString('kite:' + ch.id, an.hand, new THREE.Vector3(ox + Math.sin(k.tilt) * h * 0.32, oy + Math.cos(k.tilt) * h * 0.32, Z));
+      continue;
+    }
     const sp = propSprite('kite:' + ch.id, k, style, env, k.facing);
     sp.center.set(0.5, 0.5);
     sp.position.set(X, an.y + (GROUND - k.y) / U, Z);

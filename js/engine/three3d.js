@@ -14,6 +14,7 @@ import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
+import { makeToy3d } from './cinema/toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './cinema/balls3d.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './cinema/world.js';
@@ -1361,13 +1362,14 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
 // ---------------------------------------------------------------- 3D 動畫風的立體道具
 // 和 3D 電影風同一套 Quaternius 模型（cinema/props3d.js 的 PROPS3D）。每個道具各自用正交鏡頭算一張小圖，貼回 2D 畫面上
 // 原本畫 2D 圖的位置；地上的道具底部貼地，拿在手上的握在手的位置，飛行中的以中心旋轉。模型還沒載入時回傳 false，照舊畫 2D 圖。
-const PROP_ART_H = { fish: 64, apple: 46, icecream: 70 };
+const PROP_ART_H = { fish: 64, apple: 46, icecream: 70, balloon: 170, umbrella: 190, gift: 58 };
 let propGL = null;
 const propCache = new Map(); // kind → 一份複製的模型（縮放到高 1 或最長邊 1，底部中心在原點）
-function propObject(kind) {
-  if (propCache.has(kind)) return propCache.get(kind);
+function propObject(kind, color) {
+  const ck = PROPS3D[kind].gen ? kind + '|' + (color ?? '') : kind;
+  if (propCache.has(ck)) return propCache.get(ck);
   const { THREE } = T, P = PROPS3D[kind];
-  const src = modelScene(P.m).clone();
+  const src = P.gen ? makeToy3d(THREE, kind, color) : modelScene(P.m).clone();
   const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   src.position.set(-c.x, -box.min.y, -c.z);
   const inner = new THREE.Group(); inner.add(src);
@@ -1381,7 +1383,7 @@ function propObject(kind) {
   o.updateMatrixWorld(true);
   const b2 = new THREE.Box3().setFromObject(o);
   o.userData.box = b2;
-  propCache.set(kind, o);
+  propCache.set(ck, o);
   return o;
 }
 /** 劇本用到、有模型的道具先載入（匯出前） */
@@ -1399,10 +1401,10 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   if (BALLS3D.has(p.kind)) return drawBall(ctx, p, x, y, s, spin);
   const P = PROPS3D[p.kind];
   if (!P) return false;
-  if (!modelLoaded(P.m)) { want(P.m); return false; }
+  if (!P.gen && !modelLoaded(P.m)) { want(P.m); return false; }
   const { THREE } = T;
   propSetup();
-  const o = propObject(p.kind);
+  const o = propObject(p.kind, p.color);
   // 大小（世界座標的像素）：大型道具照真實高度（3D 人物 200 ＝ 1.55 公尺），其他照 2D 圖的高度（最長邊）
   const eat = 1 - 0.65 * clamp(p.eatK ?? 0);
   const H = P.hM ? P.hM * (PERSON_H / 1.55) * CHAR_SCALE : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 : 1.3);
@@ -1412,8 +1414,9 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
   const g = propGL.holder;
   g.clear(); g.add(o);
-  g.rotation.set(0, f < 0 ? Math.PI : 0, mode === 'fly' ? -spin : 0);
-  return renderHolder(ctx, x, y, H, mode === 'fly' ? 'center' : mode === 'hold' ? 0.3 : 0);
+  // 長長的東西（釣竿、吉他）拿在手上時往面向的方向斜舉
+  g.rotation.set(0, f < 0 ? Math.PI : 0, mode === 'fly' ? -spin : mode === 'hold' && P.lean ? -f * P.lean : 0);
+  return renderHolder(ctx, x, y, H, mode === 'fly' ? 'center' : mode === 'hold' ? P.grip ?? 0.3 : 0);
 }
 
 // 雪人、雪人帽子、雪球、椅子、沙發、長椅：和 3D 電影風一樣是立體的，大小、位置對齊 2D 的畫法（things.js 的 drawSnowman、drawSeat）。

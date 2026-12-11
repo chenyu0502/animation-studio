@@ -1,9 +1,12 @@
 // 3D 電影風、3D 寫實風的立體道具：Quaternius 模型（vendor/quaternius/，CC0）。沒有對應模型的道具照舊用 2D 看板。
-// 每個道具：m 模型檔、k 大小倍數（模型最長邊對齊 2D 圖的高度，扁平的東西看起來較小時放大一點）、
+// 每個道具：m 模型檔（gen：程式產生，toys3d.js）、k 大小倍數（模型最長邊對齊 2D 圖的高度，扁平的東西看起來較小時放大一點）、
 // tilt 往鏡頭傾斜（扁平的披薩、鬆餅平放看不到，立起來一點），yaw 繞垂直軸轉（側面比較好認的轉個角度），
 // lean 拿在手上時往面向的方向斜舉（釣竿），握在下端。
 // 大型道具（交通工具、號誌）改用 hM：模型高度（公尺，人約 1.55），z：放在角色後面的深度（車很長，放在舞台上會擋住人）。
 export const PROPS3D = {
+  // 程式產生的道具（toys3d.js，gen：沒有模型檔）。grip：拿在手上時，手在道具高度的哪裡（預設 0.3）；雨傘、氣球的 k 放大到舉著時傘面、氣球在頭的上方
+  balloon: { gen: true, grip: 0, k: 1.5 }, gift: { gen: true }, umbrella: { gen: true, grip: 0.05, k: 1.45 }, kite: { gen: true },
+  guitar: { gen: true, lean: 0.85, grip: 0.45 }, skateboard: { gen: true, k: 1.2 }, teddy: { gen: true }, shell: { gen: true, k: 1.4 },
   // 食物（Ultimate Food Pack，food/）
   apple: { m: 'food/apple' }, greenapple: { m: 'food/apple_green' }, banana: { m: 'food/banana', yaw: 0.4 }, carrot: { m: 'food/carrot', k: 1.1 },
   bread: { m: 'food/bread', yaw: 0.6 }, burger: { m: 'food/burger' }, pizza: { m: 'food/pizza_slice', tilt: 0.9, k: 1.1 }, donut: { m: 'food/donut1', tilt: 0.7 },
