@@ -85,7 +85,11 @@ canvas + 配樂 ──exporter.js（WebCodecs + mp4-muxer）──▶ MP4
 - Claude Flow 建置時用 `scripts/fetch-animate.mjs` 下載本 repo 的 `main`，只發布 `index.html`、`css/`、`js/`、`vendor/`，並在 `index.html` 插入登入檢查。
 - 登入檢查通過後，Claude Flow 提供 `window.ClaudeFlowAnimate`（`uid`、`writeScript(prompt, { duration, geminiKey })`），本網站不碰登入。
 - 使用者可以填自己的 Gemini 金鑰（只存在瀏覽器、依帳號分開），沒填時用網站的金鑰。
-- 合併到 `main` 後，`.github/workflows/notify-claude-flow.yml` 透過 Deploy Hook（Secret `VERCEL_DEPLOY_HOOK`）通知 Claude Flow 重新部署；沒設定時要手動重新部署 Claude Flow。
+- 合併到 `main` 後，`.github/workflows/notify-claude-flow.yml` 透過 Deploy Hook（Secret `VERCEL_DEPLOY_HOOK`）通知 Claude Flow 重新部署；沒設定時要手動重新部署 Claude Flow。每次部署都會重新建置整個 Claude Flow、重新打包 `vendor`（約 60 MB），所以盡量減少部署次數：
+  - 只有網站會發布的檔案（`index.html`、`css/`、`js/`、`vendor/`）有改才部署，只改測試、工具、README 不部署。
+  - 一個功能分成幾個提交時，前面的提交訊息寫 `[skip ci]`，只有最後一個觸發部署。
+  - 需要時可在 GitHub 的 Actions 頁面手動執行這個工作。
+- Claude Flow 的 `vercel.json` 讓 `/animate/vendor/` 的素材快取 1 天（`max-age=86400`），過期後先用舊的、在背景更新（`stale-while-revalidate`）。所以**修改已經發布的素材時要換檔名**（例如 `volleyball.svg` 改成 `volleyball-2.svg`，程式裡的路徑一起改），不然已經看過的人最多會有一天看到舊的；新增素材不受影響。
 
 ## 本機開發
 

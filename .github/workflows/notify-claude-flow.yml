@@ -4,9 +4,18 @@
 # Vercel Deploy Hook 網址存在 Secret VERCEL_DEPLOY_HOOK；沒有設定時略過。
 name: 通知 Claude Flow 重新部署
 
+# 為了減少 Vercel 的部署次數：
+# - 只有網站會發布的檔案（index.html、css、js、vendor）有改才部署；只改測試、工具、README 不部署
+# - 中間的提交在訊息裡寫 [skip ci]，GitHub 就不會執行這個工作，累積到最後一個提交才部署
+# - 需要時可以在 GitHub 的 Actions 頁面手動執行（workflow_dispatch）
 on:
   push:
     branches: [main]
+    paths:
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - 'vendor/**'
   workflow_dispatch:
 
 permissions:
