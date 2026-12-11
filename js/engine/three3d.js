@@ -162,6 +162,7 @@ const PEOPLE_CLIPS = {
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   jetski: { clip: 'SitDown', hold: true, ride: true },
   kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
+  bananaboat: { clip: 'SitDown', hold: true, ride: true }, // 坐香蕉船：跨坐，骨盆對準座位，雙手往前抓把手（applyPose 和水上摩托車一樣）
   sup: { clip: 'Idle', loop: true, sup: true }, // 立槳：站在板子上，一手在上握握把、一手在下握桿子，往後划（applyPose）
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
@@ -1303,7 +1304,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const height = heightOf(s);
     const k = height * inst.unit;
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
-    const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
+    const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height) : null;
     if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
     else applyPose(inst, st, t, height);
@@ -1326,7 +1327,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const now = inst.root.localToWorld(pel.clone());
       inst.root.position.x += (st.x - now.x) * sk;
       // 水上摩托車：座位在海面上（海邊縮小、移到背景的海裡，跟著浪起伏）
-      const seatY = st.ride === 'jetski' || st.ride === 'kayak' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
+      const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
     inst.root.visible = true;

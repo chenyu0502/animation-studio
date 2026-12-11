@@ -67,6 +67,8 @@ export const JET = { up: 10, bob: 5, tilt: 0.05, seat: 62 };
 export const KAYAK = { up: 4, bob: 4, tilt: 0.04, seat: 12, stroke: 1.3 };
 /** 立槳（SUP）：站在又長又寬的板子上，浪小、晃得少；stroke 是划一下的秒數 */
 export const SUP = { up: 6, bob: 4, tilt: 0.04, stroke: 1.6 };
+/** 香蕉船：被快艇拖著、一路彈跳（bob 大、晃得快）；seat 是座位（香蕉管子頂端）的高度，gap 是一個位子的長度，go 是沒寫 to 時往前開多遠 */
+export const BANANA = { up: 6, bob: 9, tilt: 0.06, seat: 40, gap: 62, go: 460 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
@@ -210,6 +212,26 @@ export function compile(script) {
   /** 滾雪球的紀錄、雪人帽子被打飛的時間、飛走的帽子 */
   const rolls = [], hatOff = {}, hats = [], builds = [];
   const snowK = (pid, t) => snowScale(rolls, pid, t);
+
+  /** 香蕉船（同一條船的人第一次排的時候決定整條船怎麼開） */
+  const bananas = {};
+  const bananaPlan = (a, t0, t1) => {
+    if (bananas[a.boat]) return bananas[a.boat];
+    const riders = script.actions.filter((b) => b.boat === a.boat && byId[b.who]);
+    const xs = riders.map((b) => placeAt(b.who, t0).x), bx0 = xs.reduce((s, x) => s + x, 0) / xs.length;
+    let dir = placeAt(a.who, t0).facing || 1, bx1;
+    if (typeof a.to === 'number') {
+      bx1 = clamp(stageX(a.to), MIN_X, MAX_X);
+      if (Math.abs(bx1 - bx0) > 20) dir = bx1 > bx0 ? 1 : -1;
+    } else {
+      if (bx0 + dir * BANANA.go > MAX_X || bx0 + dir * BANANA.go < MIN_X) dir = -dir;
+      bx1 = clamp(bx0 + dir * BANANA.go, MIN_X, MAX_X);
+    }
+    // 位子：上船時站得最前面（往船開的方向）的人坐第一個，大家不用互相穿過去
+    const order = riders.map((b, i) => [b.who, xs[i] * dir]).sort((p, q) => q[1] - p[1]);
+    const seat = Object.fromEntries(order.map(([w], k) => [w, k]));
+    return (bananas[a.boat] = { id: a.boat, t0, t1, bx0, bx1, dir, n: riders.length, seat });
+  };
 
   /** 角色在 t 秒的位置與面向（只看已經排好的片段） */
   const placeAt = (id, t) => {
@@ -357,6 +379,12 @@ export function compile(script) {
         facing = dir;
       }
     }
+    // 香蕉船：整條船從大家上船的地方（平均位置）一起開到 to（沒寫就往前開 BANANA.go）；每個人停在自己的位子
+    const boat = a.do === 'bananaboat' && a.boat ? bananaPlan(a, t0, t1) : null;
+    if (boat) {
+      x1 = boat.bx1 - boat.dir * boat.seat[a.who] * BANANA.gap * CHAR_SCALE;
+      facing = boat.dir;
+    } else
     // 移動
     if (ACTIONS[a.do][2] && !(['dribble', 'flykite'].includes(a.do) && (a.to === null || a.to === undefined))) { // 站著運球、站著放風箏不移動
       let dest = null;
@@ -555,7 +583,7 @@ export function compile(script) {
       }
     }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -913,7 +941,7 @@ export function compile(script) {
   }
   const model = {
     script, byId, segs, start, projectiles, propEvents, propById, opened, gone, effects, rolls, hatOff, hats, builds, sfx,
-    duration: script.duration, placeAt, propPlaceAt, mentions, rumbles,
+    duration: script.duration, placeAt, propPlaceAt, mentions, rumbles, bananas,
   };
   // 運球聲：籃球每碰一次地「咚」一聲
   if (script.props.some((p) => p.kind === 'basketball')) {
@@ -1135,9 +1163,9 @@ export function charState(model, id, t) {
   }
   // 衝浪：和游泳一樣，海邊先走進背景的海裡；到了水裡跳上衝浪板站著，隨著浪上下起伏、前後傾斜（surf 0 → 1）
   // 水上摩托車也一樣，到了水裡跨坐上車（ride = 'jetski'；座位高度 seatH，屁股坐在座位上）
-  let surf = 0, surfUp = 0, surfTilt = 0, ride = null;
-  if (['surf', 'jetski', 'kayak', 'sup'].includes(cur?.act) && isPerson) {
-    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', P = jet ? JET : kayak ? KAYAK : sup ? SUP : SURF;
+  let surf = 0, surfUp = 0, surfTilt = 0, ride = null, banana = null;
+  if (['surf', 'jetski', 'kayak', 'sup', 'bananaboat'].includes(cur?.act) && isPerson) {
+    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', ban = cur.act === 'bananaboat', P = jet ? JET : kayak ? KAYAK : sup ? SUP : ban ? BANANA : SURF;
     const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
     const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
     back = beach ? EZ.io(clamp(edge / wade)) : 0;
@@ -1147,17 +1175,25 @@ export function charState(model, id, t) {
       pose = poseFn('walk', t - cur.t0, 0, { time: t, dist: dist + (t - cur.t0) * 160, moving: true });
       anim.dist = (anim.dist ?? dist) + (t - cur.t0) * 160;
     } else {
-      const ph = t * (jet ? 3.4 : 2.3) + cur.t0 * 3;
+      const ph = t * (jet ? 3.4 : ban ? 4.2 : 2.3) + cur.t0 * 3;
       surfUp = surf * (P.up + P.bob * Math.sin(ph));
       surfTilt = surf * P.tilt * Math.sin(ph + 1.1);
-      ride = jet ? 'jetski' : kayak ? 'kayak' : sup ? 'sup' : 'surf';
+      ride = jet ? 'jetski' : kayak ? 'kayak' : sup ? 'sup' : ban ? 'banana' : 'surf';
       // 跳上板子（坐上車）：剛上去時從站姿過渡到衝浪的蹲姿（坐姿）
       if (surf < 1) pose = blendPose(idle(t), pose, EZ.io(surf));
-      if (jet || kayak) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
+      // 香蕉船：坐到自己的位子上（整條船的位置 − 前面幾個位子），跟著船一起被拖著走
+      const g = ban ? model.bananas?.[cur.boat] : null;
+      if (g) {
+        const bx = lerp(g.bx0, g.bx1, EZ.io(seg(t, g.t0, g.t1)));
+        x = lerp(x, bx - g.dir * cur.boatSeat * BANANA.gap * CHAR_SCALE, EZ.io(surf));
+        facing = g.dir;
+        banana = { id: g.id, seat: cur.boatSeat, n: g.n, x: bx, dir: g.dir };
+      }
+      if (jet || kayak || ban) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
       if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }
   }
-  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, banana, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */

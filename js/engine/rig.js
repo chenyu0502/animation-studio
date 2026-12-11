@@ -148,6 +148,10 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'bananaboat':
+      // 坐香蕉船：跨坐在香蕉管子上（屁股在座位上，compile.js 給 seatH），兩腿往下夾著船，身體前傾、雙手抓前面的把手，開心大笑
+      p.legF = [1.15, 1.2]; p.legB = [1.05, 1.15]; p.sitK = 1; p.bodyY = -0.62;
+      p.armF = [0.85, 0.35]; p.armB = [0.8, 0.4]; p.lean = 0.28; p.expr = 'happy'; p.mouth = 0.5; break;
     case 'sup': {
       // 立槳：站在板子上，膝蓋微彎；上面的手握著槳頂端的握把、下面的手握在桿子中段，
       // 從前面把槳插進水裡往後拉（pull 0 → 1），再提起來往前（和 render.js 的槳、three3d.js 同一個節奏）

@@ -3,7 +3,7 @@ import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
-import { SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
+import { BANANA, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { KAYAK_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
@@ -176,6 +176,8 @@ export function renderFrame(ctx, model, style, tReal) {
   const draw3dNow = () => { if (draw3d && mine.length) Object.assign(anchors, draw3d(c, mine, t, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'), cast)); };
   // 2D 畫風的恐龍又大又長（尾巴、脖子），先畫在後面，人和小動物才不會被蓋住
   if (dino2d) draw3dNow();
+  // 香蕉船：整條船、拖繩和前面的快艇先畫（坐在上面的人之後再畫）；跟著坐第一個位子的人一起移到背景的海裡
+  for (const { ch, st } of states) if (st.banana?.seat === 0 && st.surf > 0) inSea(c, st, () => drawBananaTow(c, st, sizeK(ch) * CHAR_SCALE, t));
   // 海邊游泳的人在背景的海裡（比較遠）：先畫，其他人蓋在前面
   const far = (o) => (o.st.back ? 0 : 1);
   for (const o of [...states].sort((p, q) => far(p) - far(q))) {
@@ -339,10 +341,13 @@ function onBoard(c, st, S, ch, draw, part = 'all', t = 0) {
     return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), hands: an.hands?.map(P), top: typeof an.top === 'number' ? an.top - up : an.top };
   }
   if (part === 'front') { c.restore(); return null; }
-  if (st.ride === 'jetski') {
-    c.globalAlpha = clamp(st.surf * 1.5);
-    drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
-    c.globalAlpha = 1;
+  if (st.ride === 'jetski' || st.ride === 'banana') {
+    // 香蕉船的船身（整條，連同前面的快艇）在 drawBananaTow 另外畫，這裡只畫人
+    if (st.ride === 'jetski') {
+      c.globalAlpha = clamp(st.surf * 1.5);
+      drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
+      c.globalAlpha = 1;
+    }
     const an = draw();
     c.restore();
     if (!an) return an;
@@ -375,6 +380,77 @@ function onBoard(c, st, S, ch, draw, part = 'all', t = 0) {
   const cs = Math.cos(a), sn = Math.sin(a);
   const P = (q) => (Array.isArray(q) ? [px + (q[0] - px) * cs - (q[1] - py) * sn, py - up + (q[0] - px) * sn + (q[1] - py) * cs] : q);
   return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), hands: an.hands?.map(P), top: typeof an.top === 'number' ? an.top - up : an.top };
+}
+
+/**
+ * 香蕉船和拖它的快艇（側面）：黃色的長香蕉管子（船頭往上翹、兩頭咖啡色的蒂頭），每個位子前面一個深色把手，
+ * 底下兩側各一條小浮管；船頭一條繩子拉到前面快艇的船尾，快艇白色船身、彩色條紋、擋風玻璃、船尾的馬達，後面拖著白色水花。
+ * st 是坐第一個位子的人（banana.x 是整條船的位置，第一個位子；後面的位子往船尾排）
+ */
+function drawBananaTow(c, st, S, t) {
+  const b = st.banana, f = b.dir, gap = BANANA.gap * CHAR_SCALE, up = (st.surfUp ?? 0) * S, k = clamp(st.surf * 1.5);
+  const bx = b.x, y0 = GROUND - up;
+  const X = (dx) => bx + f * dx, Y = (dy) => y0 - dy * S;
+  const tail = -((b.n - 1) * gap + 140 * S), nose = 78 * S, h = 21, r = 18;
+  c.save();
+  c.globalAlpha = k; c.lineJoin = 'round'; c.lineCap = 'round';
+  c.translate(bx, GROUND); c.rotate((st.surfTilt ?? 0) * f * 0.5); c.translate(-bx, -GROUND);
+  // 快艇：在香蕉船前面一段繩子遠，自己也上下晃
+  const rope = 250 * S, s0 = nose + rope, L = 230 * S, bob = Math.sin(t * 3.1 + 1) * 4 * S;
+  const BX = (dx) => X(s0 + dx * S), BY = (dy) => Y(dy) + bob;
+  // 拖繩：從快艇船尾的拖架拉到香蕉船頭，中間微微下垂
+  c.strokeStyle = '#f4f1e8'; c.lineWidth = 3.2 * S;
+  c.beginPath(); c.moveTo(BX(4), BY(46)); c.quadraticCurveTo(X(nose + rope * 0.5), Y(h + 8) + 16 * S, X(nose + 6 * S), Y(h + r + 22)); c.stroke();
+  // 快艇船尾的白色水花
+  c.fillStyle = '#ffffff';
+  for (let i = 0; i < 7; i++) {
+    const ph = (t * 2.2 + i / 7) % 1;
+    c.globalAlpha = k * (1 - ph) * 0.9;
+    c.beginPath(); c.arc(BX(-10 - ph * 150), BY(4 + Math.sin(i * 2.1) * 6) - ph * 14 * S, (6 + ph * 10) * S, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = k;
+  // 馬達（船尾）
+  c.fillStyle = '#2b2d42';
+  c.beginPath(); c.moveTo(BX(4), BY(52)); c.lineTo(BX(-20), BY(52)); c.lineTo(BX(-24), BY(8)); c.lineTo(BX(-8), BY(-14)); c.lineTo(BX(4), BY(10)); c.closePath(); c.fill();
+  // 船身：白色，往前翹的尖船頭，下半截一條紅色條紋
+  const hull = [[0, 48], [L / S * 0.62, 50], [L / S, 40], [L / S * 0.9, 12], [L / S * 0.55, -10], [0, -8]];
+  c.beginPath(); hull.forEach(([dx, dy], i) => (i ? c.lineTo(BX(dx), BY(dy)) : c.moveTo(BX(dx), BY(dy)))); c.closePath();
+  c.fillStyle = '#f7f9fc'; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2.5 * S; c.stroke();
+  c.fillStyle = '#e63946';
+  c.beginPath(); c.moveTo(BX(0), BY(14)); c.lineTo(BX(L / S * 0.88), BY(16)); c.lineTo(BX(L / S * 0.82), BY(4)); c.lineTo(BX(0), BY(2)); c.closePath(); c.fill();
+  // 擋風玻璃與駕駛座
+  c.fillStyle = 'rgba(120,190,230,0.85)'; c.strokeStyle = '#2b2d42'; c.lineWidth = 2.5 * S;
+  c.beginPath(); c.moveTo(BX(120), BY(50)); c.lineTo(BX(140), BY(84)); c.lineTo(BX(160), BY(50)); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#2b2d42';
+  c.beginPath(); c.moveTo(BX(50), BY(48)); c.lineTo(BX(56), BY(76)); c.lineTo(BX(74), BY(76)); c.lineTo(BX(80), BY(48)); c.closePath(); c.fill();
+  // 香蕉船底下兩側的小浮管（深一點的黃）
+  c.fillStyle = '#e8b400';
+  c.beginPath(); c.ellipse(X((tail + nose) / 2 - 10 * S), Y(7), Math.abs(nose - tail) / 2 - 10 * S, 9 * S, 0, 0, Math.PI * 2); c.fill();
+  // 香蕉管子：長長的膠囊，船頭往上翹出一個尖尖的蒂頭
+  c.beginPath();
+  c.moveTo(X(tail), Y(h + r));
+  c.lineTo(X(nose - 20 * S), Y(h + r));
+  c.quadraticCurveTo(X(nose + 10 * S), Y(h + r + 2), X(nose + 18 * S), Y(h + r + 26));
+  c.lineTo(X(nose + 30 * S), Y(h + r + 22));
+  c.quadraticCurveTo(X(nose + 26 * S), Y(h - r + 2), X(nose - 20 * S), Y(h - r));
+  c.lineTo(X(tail), Y(h - r));
+  c.arc(X(tail), Y(h), r * S, Math.PI / 2, Math.PI * 1.5, f < 0);
+  c.closePath();
+  c.fillStyle = '#ffd23f'; c.fill(); c.strokeStyle = '#c99700'; c.lineWidth = 2.5 * S; c.stroke();
+  // 亮面
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 4 * S;
+  c.beginPath(); c.moveTo(X(tail + 10 * S), Y(h + r - 6)); c.lineTo(X(nose - 30 * S), Y(h + r - 6)); c.stroke();
+  // 兩頭咖啡色的蒂頭
+  c.fillStyle = '#6b4f2a';
+  c.beginPath(); c.arc(X(nose + 24 * S), Y(h + r + 24), 6 * S, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(X(tail - r * S + 3 * S), Y(h), 5 * S, 0, Math.PI * 2); c.fill();
+  // 每個位子前面一個把手
+  c.strokeStyle = '#2b2d42'; c.lineWidth = 4 * S;
+  for (let i = 0; i < b.n; i++) {
+    const hx = -i * gap + 30 * S;
+    c.beginPath(); c.moveTo(X(hx - 8 * S), Y(h + r)); c.quadraticCurveTo(X(hx), Y(h + r + 20), X(hx + 8 * S), Y(h + r)); c.stroke();
+  }
+  c.restore();
 }
 
 /** 衝浪的浪：板子下面一片水（上緣在板子底下、跟著起伏），身後捲起白色浪頭，板尾拖出白色水花 */

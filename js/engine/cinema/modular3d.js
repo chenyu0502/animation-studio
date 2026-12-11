@@ -124,6 +124,7 @@ export const REAL_CLIPS = {
   dribble: { clip: 'Walk_Loop', loop: true, stride: 0.93 }, // 運球：拍球的手由 three3d.js 的 applyPose 補
   jetski: { clip: 'Sitting_Enter', hold: true, ride: true },
   kayak: { clip: 'Sitting_Enter', hold: true, ride: true, paddle: true },
+  bananaboat: { clip: 'Sitting_Enter', hold: true, ride: true },
   sup: { clip: 'Idle_Loop', loop: true, sup: true },
   surf: { clip: 'Idle_Loop', loop: true, surf: true },
   flykite: { clip: 'Idle_Loop', loop: true },

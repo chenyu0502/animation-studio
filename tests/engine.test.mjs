@@ -1602,3 +1602,24 @@ test('立槳：海邊先走進海裡，再站上立槳板，用單頭長槳往�
   for (const w of ['SUP', 'paddleboard', '立槳', '划立槳']) assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: w }] }).script.actions[0].do, 'sup');
   assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: 'paddle' }] }).script.actions[0].do, 'kayak');
 });
+
+test('香蕉船：同時坐的人坐同一條船，依上船位置排位子，一起被拖到同一個地方；跨坐、換泳裝', () => {
+  const r = normalizeScript({ duration: 8, scene: 'beach', characters: [{ id: 'a', x: 25 }, { id: 'b', x: 35 }, { id: 'c', x: 45 }], actions: [{ t: 0.2, who: 'a', do: '香蕉船', dur: 7 }, { t: 0.5, who: 'b', do: '坐香蕉船', dur: 6 }, { t: 0.3, who: 'c', do: 'banana boat', to: 80, dur: 6.5 }] });
+  const acts = r.script.actions;
+  assert.ok(acts.every((a) => a.do === 'bananaboat' && a.boat === 'banana1' && a.t === 0.2 && a.dur === 7 && a.to === 80));
+  assert.ok(r.script.characters.every((c) => c.look.outfit === 'swimsuit'));
+  const m = compile(r.script), g = m.bananas.banana1;
+  assert.equal(g.n, 3);
+  assert.equal(g.dir, 1);
+  assert.deepEqual(g.seat, { c: 0, b: 1, a: 2 }); // 站最前面的人坐第一個
+  const s = ['a', 'b', 'c'].map((id) => charState(m, id, 4));
+  assert.ok(s.every((q) => q.ride === 'banana' && q.pose.sitK === 1 && q.banana.id === 'banana1'));
+  // 一個接一個排好，間距一樣
+  assert.ok(s[2].x > s[1].x && s[1].x > s[0].x);
+  assert.ok(Math.abs((s[2].x - s[1].x) - (s[1].x - s[0].x)) < 1);
+  // 被拖著往前走
+  assert.ok(charState(m, 'c', 6).x > s[2].x + 50);
+  // 第二條船：時間不重疊的人另外開一條
+  const r2 = normalizeScript({ duration: 14, scene: 'beach', characters: [{ id: 'a' }, { id: 'b' }], actions: [{ t: 0, who: 'a', do: '香蕉船', dur: 5 }, { t: 7, who: 'b', do: '香蕉船', dur: 5 }] });
+  assert.deepEqual(r2.script.actions.map((a) => a.boat), ['banana1', 'banana2']);
+});
