@@ -10,6 +10,7 @@ import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js'
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
+import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
 import { buildWorld, makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './world.js';
@@ -589,6 +590,21 @@ function snowball(key, r) {
   return o;
 }
 
+/**
+ * 球與飛盤（balls3d.js）：大小和 2D 的圖一樣（mult 和看板一樣），spin 是 2D 的轉角（滾動、飛行、運球時跟著轉）。
+ * 回傳的物件原點在球心；dy 是 2D 圖的中心相對 (x, y) 的偏移（公尺，往上為正）
+ */
+function ball3d(key, p, mult, spin = 0) {
+  const o = solid('ball:' + key, () => { const { THREE } = three(); const g = new THREE.Group(); g.add(makeBall3d(THREE, p.kind, p.color)); return g; });
+  const k = (CHAR_SCALE / U) * mult * (p.scale ?? 1), disc = p.kind === 'frisbee', inner = o.children[0];
+  o.scale.setScalar((disc ? DISC_R : BALL_R) * k);
+  if (disc) { o.rotation.set(DISC_TILT * 0.6, 0, -spin * 0.5); inner.rotation.set(0, (p.wx ?? 0) * 0.08, 0); }
+  else { o.rotation.set(0, 0, -spin); inner.rotation.set(0.25, 0.6, 0); }
+  o.userData.dy = -(disc ? DISC_DY : BALL_DY) * k;
+  o.userData.r = (disc ? 0.15 : 1) * o.scale.y;
+  return o;
+}
+
 // ---------------------------------------------------------------- 立體道具（props3d.js：食物、交通工具…）
 /** 2D 道具圖的高度（和 things.js 的 ART_BOX 一樣，基本道具沒在擴充表裡的用這幾個值） */
 const BASE_H = { fish: 64, apple: 46, icecream: 70 };
@@ -927,6 +943,11 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, h.hold.lift ? r * 0.85 : 0, 0.06));
       continue;
     }
+    if (BALLS3D.has(h.hold.kind)) {
+      const o = ball3d('hold:' + h.hold.id, h.hold, 0.7 * h.k, h.hold.spin ?? 0);
+      o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, o.userData.dy, 0.12));
+      continue;
+    }
     const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k);
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
       o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * 0.3, 0.1));
@@ -991,6 +1012,13 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     }
     if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }
     if (SEATS[p.kind]) { seat3d(p, X, stage.world.heightAt(X, SEAT_Z)); continue; }
+    if (BALLS3D.has(p.kind)) {
+      // 地上的球：整顆放在地面上；飛盤平放
+      const o = ball3d('ground:' + p.id, p, 1, p.spin ?? 0);
+      if (p.kind === 'frisbee') o.rotation.set(0, 0, 0);
+      o.position.set(X, stage.world.heightAt(X, -0.15) + o.userData.r + (p.bob ?? 0) / U, -0.15);
+      continue;
+    }
     const o3 = prop3d('ground:' + p.id, p, 1);
     if (o3) {
       const P = PROPS3D[p.kind], Z = P.z ?? -0.15;
@@ -1029,6 +1057,12 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     // 彈跳的球：一路滾回地上道具那一排、大小也變回地上的大小，停下來時不會突然跳位置
     const bk = f.bounce ? seg(t, f.t0, f.t1) : 0;
     const FZ = f.pop ? -0.15 : lerp(0.3, -0.15, bk), FK = f.pop ? 1 : lerp(0.85, 1, bk);
+    if (BALLS3D.has(f.kind)) {
+      // 飛行中、彈跳、運球的球：跟著 spin 轉；落到地面高度時整顆在地面上
+      const o = ball3d('fly:' + f.prop, f, f.pop ? 0.85 : FK, f.spin ?? 0);
+      o.position.set(X, stage.world.heightAt(X, FZ) + Math.max((GROUND - f.wy) / U * FK + o.userData.dy, o.userData.r), FZ);
+      continue;
+    }
     const o3 = prop3d('fly:' + f.prop, f, FK);
     if (o3) { o3.position.set(X, stage.world.heightAt(X, FZ) + (GROUND - f.wy) / U * FK - (f.pop ? 0 : o3.scale.y * 0.4), FZ); o3.rotation.set(f.pop ? 0 : f.spin * 0.6, f.pop ? f.spin : 0, f.pop ? 0 : f.spin); continue; }
     const sp = propSprite('fly:' + f.prop, f, style, env, f.facing);

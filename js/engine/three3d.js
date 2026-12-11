@@ -14,6 +14,7 @@ import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
+import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './cinema/balls3d.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './cinema/world.js';
 import { SNOWMAN_K, partK } from './things.js';
@@ -1395,6 +1396,7 @@ export async function prepareProps3d(props = []) {
 export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'ground') {
   if (!T) return false;
   if (SOLIDS[p.kind]) return drawSolid(ctx, p, x, y, s, facing, spin, mode);
+  if (BALLS3D.has(p.kind)) return drawBall(ctx, p, x, y, s, spin);
   const P = PROPS3D[p.kind];
   if (!P) return false;
   if (!modelLoaded(P.m)) { want(P.m); return false; }
@@ -1470,6 +1472,26 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
   }
   // 雪人底部就在 y；座位的地面在 y + 6（drawSeat）
   return renderHolder(ctx, x, p.kind === 'snowman' ? y : y + 6, s, 0);
+}
+/** 球與飛盤：大小、位置和 2D 的圖一樣（球的中心在 y 上面 2），跟著 spin 轉（滾動、飛行、運球） */
+function drawBall(ctx, p, x, y, s, spin) {
+  const key = 'ball:' + p.kind + '|' + (p.color ?? '');
+  if (!solidCache.has(key)) solidCache.set(key, makeBall3d(T.THREE, p.kind, p.color));
+  const o = solidCache.get(key), k = s * (p.scale ?? 1) * (1 - 0.6 * clamp(p.eatK ?? 0));
+  if (k <= 0) return true;
+  propSetup();
+  const g = propGL.holder;
+  g.clear(); g.add(o);
+  const r = spin || p.spin || 0;
+  if (p.kind === 'frisbee') {
+    // 飛盤：往前傾一點看得到上面，飛的時候水平轉
+    o.rotation.set(0, (p.wx ?? x) * 0.08, 0);
+    g.rotation.set(DISC_TILT, 0, -r);
+    return renderHolder(ctx, x, y + DISC_DY * k, DISC_R * k, 'center');
+  }
+  o.rotation.set(0, 0.6, 0);
+  g.rotation.set(0.25, 0, -r);
+  return renderHolder(ctx, x, y + BALL_DY * k, BALL_R * k, 'center');
 }
 function propSetup() {
   const { THREE } = T;

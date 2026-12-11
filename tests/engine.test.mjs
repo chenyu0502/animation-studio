@@ -10,6 +10,7 @@ import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
 import { critterOf } from '../js/engine/critters.js';
+import { ballPattern } from '../js/engine/cinema/balls3d.js';
 import { SPECIES } from '../js/engine/species.js';
 import { speciesOf } from '../js/engine/script.js';
 import { SAMPLES } from '../js/samples.js';
@@ -1650,4 +1651,15 @@ test('騎腳踏船：海邊先走進海裡，再坐上腳踏船，兩腳輪流�
   // 踩踏板：半圈之後前後腳交換
   assert.ok(Math.sign(s1.pose.legF[1] - s1.pose.legB[1]) !== Math.sign(s2.pose.legF[1] - s2.pose.legB[1]));
   for (const w of ['天鵝船', 'pedal boat', '踩腳踏船']) assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: w }] }).script.actions[0].do, 'pedalboat');
+});
+
+test('3D 球的花紋：足球 12 塊黑色五邊形、籃球有黑線、排球三色', () => {
+  const P = (1 + Math.sqrt(5)) / 2, n = (v) => { const l = Math.hypot(...v); return v.map((c) => c / l); };
+  // 正二十面體頂點方向是黑色五邊形中心，正十二面體頂點方向是白色六邊形中心
+  for (const v of [[0, 1, P], [P, 0, -1], [-1, -P, 0]]) assert.equal(ballPattern('soccer', n(v)), 1);
+  for (const v of [[1, 1, 1], [-1, 1, -1], [0, 1 / P, -P]]) assert.equal(ballPattern('soccer', n(v)), 0);
+  assert.equal(ballPattern('basketball', [0, 0, 1]), 1);
+  assert.equal(ballPattern('basketball', n([0.5, 0.5, 0.3])), 0);
+  const vb = new Set([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => ballPattern('volleyball', v)));
+  assert.equal(vb.size, 3);
 });
