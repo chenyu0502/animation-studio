@@ -974,7 +974,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     const k = st.kite, an = anchors[ch.id];
     if (!k || !an) continue;
     const X = an.x + toX(k.x) - toX(st.x), Z = an.z - 0.35;
-    const o3 = prop3d('kite:' + ch.id, k, 0.7 + 0.35 * k.up);
+    // 飛上天時放大（鏡頭離得遠，和 2D 一樣大會看不清楚）
+    const o3 = prop3d('kite:' + ch.id, k, (0.7 + 0.35 * k.up) * (1 + 0.8 * k.up));
     if (o3) {
       // 立體風箏：中心在風箏的位置，跟著風左右傾斜；線接到風箏尾巴上面一點（骨架交叉處下方）
       const h = o3.scale.y;
