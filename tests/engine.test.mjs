@@ -711,7 +711,7 @@ test('食物道具：新食物的中文、英文都認得，3D 模型檔都在�
   assert.deepEqual(script.props.map((p) => p.kind), ['hotdog', 'fries', 'chicken', 'soup', 'orange']);
   assert.deepEqual(props3dFiles(script.props), ['food/hotdog', 'food/fries', 'food/chickenleg', 'food/cookingpot_soup', 'food/orange']);
   for (const [k, P] of Object.entries(PROPS3D)) {
-    assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${P.m}.glb`, import.meta.url)), P.m);
+    if (!P.gen) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${P.m}.glb`, import.meta.url)), P.m);
     if (EXTRA_PROPS[k]) assert.ok(fs.existsSync(new URL(`../vendor/fluent/${EXTRA_PROPS[k][0]}.svg`, import.meta.url)), k);
   }
 });
@@ -1662,4 +1662,11 @@ test('3D 球的花紋：足球 12 塊黑色五邊形、籃球有黑線、排球�
   assert.equal(ballPattern('basketball', n([0.5, 0.5, 0.3])), 0);
   const vb = new Set([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => ballPattern('volleyball', v)));
   assert.equal(vb.size, 3);
+});
+
+test('程式產生的 3D 道具：沒有模型檔、不會被當成要下載的模型', async () => {
+  const { PROPS3D, props3dFiles } = await import('../js/engine/cinema/props3d.js');
+  const gen = Object.entries(PROPS3D).filter(([, P]) => P.gen).map(([k]) => k).sort();
+  assert.deepEqual(gen, ['balloon', 'gift', 'guitar', 'kite', 'shell', 'skateboard', 'teddy', 'umbrella']);
+  assert.deepEqual(props3dFiles(gen.map((kind) => ({ kind }))), []);
 });
