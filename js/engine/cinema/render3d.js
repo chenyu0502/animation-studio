@@ -591,13 +591,15 @@ function snowball(key, r) {
   return o;
 }
 
+const BALL_K = 1.15;
 /**
  * 球與飛盤（balls3d.js）：大小和 2D 的圖一樣（mult 和看板一樣），spin 是 2D 的轉角（滾動、飛行、運球時跟著轉）。
  * 回傳的物件原點在球心；dy 是 2D 圖的中心相對 (x, y) 的偏移（公尺，往上為正）
  */
-function ball3d(key, p, mult, spin = 0) {
+function ball3d(key, p, spin = 0) {
   const o = solid('ball:' + key, () => { const { THREE } = three(); const g = new THREE.Group(); g.add(makeBall3d(THREE, p.kind, p.color)); return g; });
-  const k = (CHAR_SCALE / U) * mult * (p.scale ?? 1), disc = p.kind === 'frisbee', inner = o.children[0];
+  // 同一顆球拿在手上、運球、飛行、落地都一樣大（半徑約 12 公分，和 2D 的球對人的比例一樣）
+  const k = (BALL_K / U) * (p.scale ?? 1), disc = p.kind === 'frisbee', inner = o.children[0];
   o.scale.setScalar((disc ? DISC_R : BALL_R) * k);
   if (disc) { o.rotation.set(DISC_TILT * 0.6, 0, -spin * 0.5); inner.rotation.set(0, (p.wx ?? 0) * 0.08, 0); }
   else { o.rotation.set(0, 0, -spin); inner.rotation.set(0.25, 0.6, 0); }
@@ -945,8 +947,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       continue;
     }
     if (BALLS3D.has(h.hold.kind)) {
-      const o = ball3d('hold:' + h.hold.id, h.hold, 0.7 * h.k, h.hold.spin ?? 0);
-      o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, o.userData.dy, 0.12));
+      const o = ball3d('hold:' + h.hold.id, h.hold, h.hold.spin ?? 0);
+      o.position.copy(h.at).add(new THREE.Vector3(h.facing * (0.02 + o.userData.r * 0.5), o.userData.dy, 0.12));
       continue;
     }
     const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k * (PROPS3D[h.hold.kind]?.holdK ?? 1));
@@ -1026,7 +1028,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     if (SEATS[p.kind]) { seat3d(p, X, stage.world.heightAt(X, SEAT_Z)); continue; }
     if (BALLS3D.has(p.kind)) {
       // 地上的球：整顆放在地面上；飛盤平放
-      const o = ball3d('ground:' + p.id, p, 1, p.spin ?? 0);
+      const o = ball3d('ground:' + p.id, p, p.spin ?? 0);
       if (p.kind === 'frisbee') o.rotation.set(0, 0, 0);
       o.position.set(X, stage.world.heightAt(X, -0.15) + o.userData.r + (p.bob ?? 0) / U, -0.15);
       continue;
@@ -1071,7 +1073,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     const FZ = f.pop ? -0.15 : lerp(0.3, -0.15, bk), FK = f.pop ? 1 : lerp(0.85, 1, bk);
     if (BALLS3D.has(f.kind)) {
       // 飛行中、彈跳、運球的球：跟著 spin 轉；落到地面高度時整顆在地面上
-      const o = ball3d('fly:' + f.prop, f, f.pop ? 0.85 : FK, f.spin ?? 0);
+      const o = ball3d('fly:' + f.prop, f, f.spin ?? 0);
       o.position.set(X, stage.world.heightAt(X, FZ) + Math.max((GROUND - f.wy) / U * FK + o.userData.dy, o.userData.r), FZ);
       continue;
     }

@@ -7,6 +7,7 @@ import { BANANA, TOW, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, s
 import { KAYAK_STROKE, PEDAL_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
+import { BALLS3D } from './cinema/balls3d.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
 
 const ZOOM = { wide: 1, medium: 1.45, close: 2.15 };
@@ -134,7 +135,8 @@ export function renderFrame(ctx, model, style, tReal) {
   const setM = (m) => c.setTransform(m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[5] * k);
   const pt = makePainter(c, style, env);
   // 畫風可以用立體模型畫道具（3D 動畫風）：沒有模型或還沒載入時照舊畫 2D 圖
-  const prop = (p, x, y, S, f, spin, mode) => { if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, S, f, spin); };
+  // 球和飛盤是同一顆：拿在手上、運球、飛出去、落在地上都一樣大（地上、飛行中的大小 1，拿在手上不跟著角色放大）
+  const prop = (p, x, y, S, f, spin, mode) => { if (mode === 'hold' && BALLS3D.has(p.kind)) S = 1; if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, S, f, spin); };
 
   c.save();
   c.setTransform(k, 0, 0, k, 0, 0);
