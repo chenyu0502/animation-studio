@@ -41,6 +41,8 @@ export function planShots(model) {
       // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
       // 投籃：全景，投籃的人和籃框都要在畫面裡
       if (main.do === 'photo' || main.do === 'shoot') { type = 'wide'; on = null; other = null; }
+      // 放風箏：拉遠、稍微往上拍，放風箏的人和天上的風箏都在畫面裡
+      else if (main.do === 'flykite') { type = 'kite'; other = null; }
       else if (main.do === 'talk') {
         const listener = other ?? nearest(model, main.who, main.t);
         type = listener && last !== 'ots' && R.f() < 0.6 ? 'ots' : last === 'close' ? 'medium' : 'close';
@@ -61,7 +63,10 @@ export function planShots(model) {
       else if (MOVES.has(main.do)) type = 'track';
       else if (BIG.has(main.do)) type = R.f() < 0.6 ? 'low' : 'medium';
       else type = R.f() < 0.5 ? 'medium' : 'close';
-      if (type === last && on === lastOn && type !== 'track' && main.do !== 'photo') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
+      // 有人在放風箏（風箏已經飛起來）時，說話、互動這類拍近的鏡頭改成風箏鏡頭：放風箏的人、風箏和說話的人一起拍
+      const kiteAct = acts.find((b) => b.do === 'flykite' && b.t + 1 < t + 0.5 && b.t + b.dur > t + 1);
+      if (kiteAct && type !== 'kite' && ['ots', 'close', 'medium', 'two', 'low', 'wide'].includes(type)) { other = main.who !== kiteAct.who ? main.who : other !== kiteAct.who ? other : null; on = kiteAct.who; type = 'kite'; }
+      if (type === last && on === lastOn && type !== 'track' && type !== 'kite' && main.do !== 'photo') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
     }
     // 鏡頭長度：跟著主要動作，1.5～4 秒
     let len = main ? Math.max(main.t + main.dur - t, 1.5) : 2.5;
@@ -201,6 +206,17 @@ export function shotCamera(shot, t, who, all, boxOf = () => null) {
       const f = A.facing, d = 3.6 + A.h * 1.8;
       const look = add(A.p, V(f * 0.6, A.h * 0.55, 0));
       return { pos: add(look, V(f * d * 0.35 + side * 0.3, 0.35 - A.h * 0.1, d * 0.88)), look, fov: 36, aperture: 0.0012 };
+    }
+    case 'kite': {
+      // 放風箏：人和風箏的中間為中心，距離大到上下（地面到風箏上方）、左右都拍得進來；鏡頭低一點往上看。
+      // 風箏還沒飛起來時（剛開始放）照人的高度，風箏升起時跟著慢慢拉遠
+      const [kx, ky] = A.kite ?? [A.p[0], A.h * 1.2];
+      // 一起拍的人（在旁邊說話的）也算進左右範圍
+      const xs = [A.p[0], kx, ...(Bc ? [Bc.p[0]] : [])], lo = Math.min(...xs), hi = Math.max(...xs);
+      const top = Math.max(ky + 0.9, A.h * 1.3), cx = (lo + hi) / 2, w = hi - lo + 2.4;
+      const tanH = Math.tan((38 / 2) * Math.PI / 180), d = Math.max((top + 0.3) / (2 * tanH) * 1.05, w / (2 * tanH * 16 / 9));
+      const look = V(cx, A.p[1] + top * 0.5, 0);
+      return { pos: lerp3(V(cx + side * d * 0.22, A.p[1] + top * 0.28, d), V(cx + side * d * 0.18, A.p[1] + top * 0.3, d * 0.95), e), look, fov: 38, aperture: 0.0008 };
     }
     case 'low': {
       // 低角度：英雄式仰拍，跳、歡呼、跳舞

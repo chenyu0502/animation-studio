@@ -1675,3 +1675,17 @@ test('程式產生的 3D 道具：沒有模型檔、不會被當成要下載的�
   assert.deepEqual(left, []);
   assert.deepEqual(props3dFiles(gen.map((kind) => ({ kind }))), []);
 });
+
+test('鏡頭：放風箏時 3D 拉遠，放風箏的人、天上的風箏和旁邊說話的人一起拍', async () => {
+  const { planShots, shotCamera } = await import('../js/engine/cinema/director.js');
+  const m = compile(normalizeScript({ title: 'x', duration: 9, scene: 'park', characters: [{ id: 'a', name: '小美', x: 35 }, { id: 'b', name: '小明', x: 60 }],
+    actions: [{ t: 0.5, who: 'a', do: '放風箏', dur: 7.5 }, { t: 3, who: 'b', do: 'talk', text: '好高喔！', dur: 2 }] }).script);
+  const shots = planShots(m).filter((s) => s.t0 > 1 && s.t0 < 7);
+  assert.ok(shots.length && shots.every((s) => s.type === 'kite' && s.on === 'a'), JSON.stringify(shots));
+  assert.ok(shots.some((s) => s.with === 'b'), '說話的人也拍進來');
+  // 風箏在 5 公尺高：攝影機要退到上下都拍得到的距離（比中景遠）
+  const who = (id) => ({ p: [id === 'a' ? 0 : 2, 0, 0], h: 1.55, facing: 1, kite: id === 'a' ? [-1.5, 5] : null });
+  const cam = shotCamera({ ...shots[0], t0: 0, t1: 1 }, 0.5, who, () => ({ cx: 0, span: 2 }));
+  assert.ok(cam.pos[2] > 8, String(cam.pos[2]));
+  assert.ok(cam.look[1] > 2, '往上看');
+});

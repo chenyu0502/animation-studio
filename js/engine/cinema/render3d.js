@@ -1175,16 +1175,18 @@ function smoothActor(model, id, t, shot, states) {
   const a = row.a, ch = row.ch;
   const b = !a ? beastOf(ch) : null;
   const h = a ? heightM(ch, a) : b ? beastH(ch, b) : (ch.kind === 'person' ? PERSON_H : 0.75) * sizeOf(ch);
-  let sx = 0, sw = 0, f = 0;
+  let sx = 0, sw = 0, f = 0, kx = 0, ky = 0, kw = 0;
   for (const d of [-0.35, -0.2, -0.1, 0, 0.1, 0.2, 0.35]) {
     const w = 1 - Math.abs(d) * 1.6;
     const st = charState(model, id, clamp(t + d, shot.t0, shot.t1 - 1e-3));
     sx += charX(st.x) * w; sw += w; f += st.facing * w;
+    // 放風箏：天上的風箏也平滑一下（風箏會飄），鏡頭用它把人和風箏一起拍進來
+    if (st.kite) { kx += charX(st.kite.x) * w; ky += ((GROUND - st.kite.y) / U) * w; kw += w; }
   }
   const X = sx / sw, Z = laneZ(ch, row.i);
   // 飛在空中、游在水中的動物：鏡頭對準牠實際的高度
   const up = (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * sizeOf(ch) * CHAR_SCALE) / U;
-  return { p: [X, stage.world.heightAt(X, Z) + up, Z], h, facing: f >= 0 ? 1 : -1 };
+  return { p: [X, stage.world.heightAt(X, Z) + up, Z], h, facing: f >= 0 ? 1 : -1, kite: kw ? [kx / kw, ky / kw] : null };
 }
 
 /** 在場角色的範圍（跑出畫面外的不算）；鏡頭頭尾各取一次，全景不會跟著人晃 */
