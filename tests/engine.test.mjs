@@ -1691,6 +1691,7 @@ test('鏡頭：放風箏時 3D 拉遠，放風箏的人、天上的風箏和旁�
 });
 
 test('球拿在手上、運球、投出去都一樣大（2D 拿在手上不跟著角色放大）', async () => {
+  const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../js/engine/render.js', import.meta.url), 'utf8');
   assert.ok(/mode === 'hold' && BALLS3D\.has\(p\.kind\)\) S = 1/.test(src));
   const r3 = fs.readFileSync(new URL('../js/engine/cinema/render3d.js', import.meta.url), 'utf8');
