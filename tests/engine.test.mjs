@@ -1667,6 +1667,11 @@ test('3D 球的花紋：足球 12 塊黑色五邊形、籃球有黑線、排球�
 test('程式產生的 3D 道具：沒有模型檔、不會被當成要下載的模型', async () => {
   const { PROPS3D, props3dFiles } = await import('../js/engine/cinema/props3d.js');
   const gen = Object.entries(PROPS3D).filter(([, P]) => P.gen).map(([k]) => k).sort();
-  assert.deepEqual(gen, ['balloon', 'gift', 'guitar', 'kite', 'shell', 'skateboard', 'teddy', 'umbrella']);
+  for (const k of ['balloon', 'gift', 'guitar', 'kite', 'shell', 'skateboard', 'teddy', 'umbrella', 'drum', 'lantern', 'wand', 'scooter', 'xmastree', 'bouquet']) assert.ok(gen.includes(k), k);
+  // 所有道具在 3D 畫風都是立體的：不是模型、程式產生、就是球類或雪人、座位這類特別處理的
+  const { EXTRA_PROPS } = await import('../js/engine/fluent.js');
+  const { BALLS3D } = await import('../js/engine/cinema/balls3d.js');
+  const left = Object.keys(EXTRA_PROPS).filter((k) => !PROPS3D[k] && !BALLS3D.has(k));
+  assert.deepEqual(left, []);
   assert.deepEqual(props3dFiles(gen.map((kind) => ({ kind }))), []);
 });

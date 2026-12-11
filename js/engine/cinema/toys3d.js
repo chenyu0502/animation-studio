@@ -1,9 +1,13 @@
-// 程式產生的低多邊形道具（沒有授權可用的現成模型）：氣球、禮物、雨傘、風箏、吉他、滑板、泰迪熊、貝殼。
+// 程式產生的低多邊形道具（沒有授權可用的現成模型）：氣球、禮物、雨傘、風箏、吉他、滑板、泰迪熊、貝殼，
+// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、向日葵、玫瑰、花束、滑板車、聖誕樹。
 // 每個道具做成一個 THREE.Group：原點在底部中央、+y 朝上、正面朝 +z（鏡頭），大小隨意（props3d 會把最長邊縮放到 2D 圖的高度）。
 // anim3d（three3d.js）和 3D 電影風、真實 3D（render3d.js）共用
 
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
-export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4' };
+export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
+  strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c',
+  sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 export function makeToy3d(THREE, kind, color) {
   const col = color ?? TOY_COLORS[kind];
@@ -125,6 +129,193 @@ export function makeToy3d(THREE, kind, color) {
       const inner = new THREE.Group(); inner.add(body, lip);
       g.clear(); g.add(inner);
       inner.rotation.set(0.25, 0, -1.25);
+    },
+    // ---- 食物
+    strawberry() {
+      // 上寬下尖的紅色草莓、表面的黃色籽、頂端的綠葉
+      const prof = []; for (let i = 0; i <= 12; i++) { const u = i / 12; prof.push(new THREE.Vector2(Math.sin(u * Math.PI * 0.62) * 0.32 * (0.35 + 0.65 * u) + 0.001, u * 0.8)); }
+      add(new THREE.LatheGeometry(prof, 14), M(col));
+      for (let i = 0; i < 14; i++) { const a = i * 2.4, y = 0.15 + (i % 5) * 0.12, r = 0.3 * (0.4 + 0.6 * y / 0.8) * Math.sin(y / 0.8 * Math.PI * 0.62) + 0.01; add(new THREE.SphereGeometry(0.018, 4, 3), M('#f6e27a'), Math.cos(a) * r, y, Math.sin(a) * r); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add(new THREE.ConeGeometry(0.06, 0.22, 3), M('#4fa35a'), Math.cos(a) * 0.1, 0.8, Math.sin(a) * 0.1, Math.sin(a) * 1.3, 0, -Math.cos(a) * 1.3); }
+      add(new THREE.CylinderGeometry(0.015, 0.02, 0.12, 5), M('#3f7a3a'), 0, 0.86, 0);
+    },
+    grapes() {
+      // 倒三角形的一串紫色葡萄、梗、一片葉子
+      const m = M(col, { roughness: 0.35, flatShading: false });
+      const rows = [[0.62, 4], [0.5, 4], [0.38, 3], [0.26, 3], [0.14, 2], [0.04, 1]];
+      rows.forEach(([y, n], j) => { for (let i = 0; i < n; i++) for (const z of [-0.05, 0.06]) add(new THREE.SphereGeometry(0.075, 12, 8), m, (i - (n - 1) / 2) * 0.13 + (j % 2) * 0.02, y + 0.07, z + (i % 2) * 0.02); });
+      add(new THREE.CylinderGeometry(0.015, 0.02, 0.2, 5), M('#6b4226'), 0.02, 0.82, 0, 0, 0, -0.3);
+      const leaf = add(new THREE.SphereGeometry(0.14, 8, 6), M('#4fa35a'), 0.15, 0.82, 0); leaf.scale.set(1, 0.5, 0.15); leaf.rotation.z = 0.4;
+    },
+    lollipop() {
+      // 白色的棒子、圓盤糖果，正面有白色的螺旋
+      add(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 6), M('#f7f5ee'), 0, 0.31, 0);
+      add(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 28), M(col, { roughness: 0.3 }), 0, 0.85, 0, Math.PI / 2);
+      const pts = []; for (let i = 0; i <= 60; i++) { const a = i * 0.32, r = 0.02 + i * 0.0038; pts.push(new THREE.Vector3(Math.cos(a) * r, 0.85 + Math.sin(a) * r, 0.042)); }
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.014, 4), M('#ffffff'));
+    },
+    candy() {
+      // 包裝紙包著的糖果：中間圓圓的，兩端扭起來的包裝紙
+      const body = add(new THREE.SphereGeometry(0.22, 16, 10), M(col, { roughness: 0.3 }), 0, 0.2, 0); body.scale.set(1.3, 0.9, 0.9);
+      for (const s of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 6), M(col), s * 0.32, 0.2, 0, 0, 0, Math.PI / 2);
+        add(new THREE.ConeGeometry(0.16, 0.22, 6), M(col, { roughness: 0.3 }), s * 0.45, 0.2, 0, 0, 0, s * Math.PI / 2);
+      }
+      for (const x of [-0.12, 0, 0.12]) { const st = add(new THREE.BoxGeometry(0.035, 0.3, 0.38), M('#ffffff'), x, 0.2, 0); st.scale.set(1, 1.1, 1); st.visible = x !== 0; }
+    },
+    riceball() {
+      // 三角飯糰：圓角三角形的白飯，下半部包一片海苔
+      // 圓角三角形：三個角各畫一段圓弧，再接直線
+      const s = new THREE.Shape(), P = [[0, 0.66], [-0.34, 0.1], [0.34, 0.1]], r = 0.1, R = 0.05;
+      const ang = P.map(([x, y], i) => { const [px, py] = P[(i + 2) % 3], [nx, ny] = P[(i + 1) % 3]; return [Math.atan2(py - y, px - x), Math.atan2(ny - y, nx - x)]; });
+      P.forEach(([x, y], i) => {
+        const [a1, a2] = ang[i], mid = (a1 + a2) / 2 + (Math.abs(a1 - a2) > Math.PI ? Math.PI : 0);
+        const d = r / Math.sin(Math.abs(Math.atan2(Math.sin(a1 - a2), Math.cos(a1 - a2))) / 2), cx = x + Math.cos(mid) * d, cy = y + Math.sin(mid) * d;
+        const s0 = a1 + Math.PI / 2 * Math.sign(Math.sin(a2 - a1)) * -1, s1 = a2 - Math.PI / 2 * Math.sign(Math.sin(a2 - a1)) * -1;
+        const p0 = [cx + Math.cos(s0 + Math.PI) * 0 + r * Math.cos(s0), cy + r * Math.sin(s0)];
+        if (!i) s.moveTo(...p0); else s.lineTo(...p0);
+        s.absarc(cx, cy, r, s0, s1, Math.sin(a2 - a1) > 0);
+      });
+      s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: true, bevelSize: R, bevelThickness: R, bevelSegments: 3, curveSegments: 6 });
+      add(geo, M('#fbfaf5', { roughness: 0.95 }), 0, -0.0, -0.11);
+      add(new THREE.BoxGeometry(0.34, 0.3, 0.42), M('#1f2a22', { roughness: 0.8 }), 0, 0.12, 0);
+    },
+    dumpling() {
+      // 半月形的餃子，上緣一排摺子
+      const b = add(new THREE.SphereGeometry(0.4, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#f4ead2', { roughness: 0.9 }), 0, 0, 0); b.scale.set(1, 0.75, 0.55);
+      for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; const p = add(new THREE.SphereGeometry(0.07, 6, 5), M('#efe2c4', { roughness: 0.9 }), Math.sin(a) * 0.32, 0.06 + Math.cos(a) * 0.24, 0); p.scale.set(1, 0.7, 0.6); }
+    },
+    milk() {
+      // 牛奶盒：盒身、屋頂形的盒頂、藍色的標籤帶
+      add(new THREE.BoxGeometry(0.4, 0.6, 0.4), M('#f7f7f4'), 0, 0.3, 0);
+      add(new THREE.BoxGeometry(0.41, 0.24, 0.41), M(col), 0, 0.3, 0);
+      const roof = add(new THREE.CylinderGeometry(0.29, 0.29, 0.4, 3), M('#f7f7f4'), 0, 0.68, 0, 0, 0, Math.PI / 2); roof.rotation.set(0, Math.PI / 2, Math.PI / 2); roof.scale.set(0.5, 1, 1);
+      add(new THREE.BoxGeometry(0.03, 0.1, 0.4), M('#f7f7f4'), 0, 0.8, 0);
+      add(new THREE.SphereGeometry(0.06, 8, 6), M('#ffffff'), 0, 0.3, 0.21);
+      g.rotation.y = 0.5;
+    },
+    drink() {
+      // 熱飲：馬克杯、把手、咖啡色的飲料、上面一縷熱氣
+      add(new THREE.CylinderGeometry(0.25, 0.22, 0.5, 20, 1, true), M(col, { side: THREE.DoubleSide }), 0, 0.25, 0);
+      add(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 20), M(col), 0, 0.01, 0);
+      add(new THREE.CylinderGeometry(0.235, 0.235, 0.01, 20), M('#7a4a2a', { roughness: 0.3 }), 0, 0.44, 0);
+      add(new THREE.TorusGeometry(0.11, 0.035, 6, 12, Math.PI * 1.3), M(col), 0.26, 0.26, 0, 0, 0, -Math.PI * 0.65);
+      const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(new THREE.Vector3(Math.sin(u * 6) * 0.05, 0.5 + u * 0.3, 0)); }
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.015, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6 }));
+    },
+    // ---- 物品
+    drum() {
+      // 小鼓：紅色鼓身、白色鼓皮、金色鼓框與斜拉的繩子，上面擺兩支鼓棒
+      add(new THREE.CylinderGeometry(0.4, 0.4, 0.42, 24), M(col), 0, 0.25, 0);
+      for (const y of [0.04, 0.46]) add(new THREE.TorusGeometry(0.4, 0.025, 6, 24), M('#f2c230', { metalness: 0.4 }), 0, y, 0, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.39, 0.39, 0.01, 24), M('#f7f2e4'), 0, 0.465, 0);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, a2 = a + Math.PI / 10; const p1 = new THREE.Vector3(Math.cos(a) * 0.41, 0.05, Math.sin(a) * 0.41), p2 = new THREE.Vector3(Math.cos(a2) * 0.41, 0.45, Math.sin(a2) * 0.41); add(new THREE.TubeGeometry(new THREE.LineCurve3(p1, p2), 1, 0.008, 3), M('#f7f2e4')); }
+      for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.015, 0.015, 0.5, 6), M('#c8843a'), s * 0.1, 0.52, 0.05, Math.PI / 2 - 0.15, s * 0.5, 0); }
+    },
+    crayon() {
+      // 蠟筆：圓柱、尖頭、中間的紙捲
+      add(new THREE.CylinderGeometry(0.07, 0.07, 0.62, 12), M(col), 0, 0.31, 0);
+      add(new THREE.CylinderGeometry(0.073, 0.073, 0.36, 12), M('#f7f5ee'), 0, 0.3, 0);
+      add(new THREE.CylinderGeometry(0.075, 0.075, 0.26, 12), M(col), 0, 0.3, 0);
+      add(new THREE.ConeGeometry(0.07, 0.18, 12), M(col), 0, 0.71, 0);
+      g.rotation.z = -0.35;
+    },
+    pencil() {
+      // 鉛筆：六角形黃色筆桿、削好的木頭與筆芯、金屬圈、粉紅色橡皮擦
+      add(new THREE.CylinderGeometry(0.06, 0.06, 0.66, 6), M(col), 0, 0.42, 0);
+      add(new THREE.CylinderGeometry(0.062, 0.062, 0.06, 10), M('#b8bcc4', { metalness: 0.6 }), 0, 0.07, 0);
+      add(new THREE.CylinderGeometry(0.058, 0.058, 0.07, 10), M('#f08bb0'), 0, 0.02, 0);
+      add(new THREE.ConeGeometry(0.06, 0.16, 6), M('#e9c898'), 0, 0.83, 0);
+      add(new THREE.ConeGeometry(0.022, 0.06, 6), M('#3a3a3a'), 0, 0.88, 0);
+      g.rotation.z = -0.35;
+    },
+    wand() {
+      // 魔法棒：黑色細棒、白色尖端，頂端一顆發光的星星
+      add(new THREE.CylinderGeometry(0.02, 0.025, 0.7, 8), M('#2b2730'), 0, 0.35, 0);
+      add(new THREE.CylinderGeometry(0.021, 0.021, 0.1, 8), M('#f7f5ee'), 0, 0.66, 0);
+      const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 0.07 : 0.17; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      add(new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }), M(col, { emissive: col, emissiveIntensity: 0.35, metalness: 0.3 }), 0, 0.85, -0.02);
+    },
+    letter() {
+      // 信封：白色扁盒、封口三角、紅色心形封蠟；往鏡頭傾斜
+      add(new THREE.BoxGeometry(1, 0.66, 0.03), M('#f7f5ee'), 0, 0.33, 0);
+      const f = new THREE.Shape([new THREE.Vector2(-0.5, 0.66), new THREE.Vector2(0.5, 0.66), new THREE.Vector2(0, 0.28)]);
+      add(new THREE.ShapeGeometry(f), M('#e9e4d6', { side: THREE.DoubleSide }), 0, 0, 0.017);
+      const h = new THREE.Shape(); h.moveTo(0, -0.05); h.bezierCurveTo(-0.11, 0.03, -0.06, 0.11, 0, 0.06); h.bezierCurveTo(0.06, 0.11, 0.11, 0.03, 0, -0.05);
+      add(new THREE.ExtrudeGeometry(h, { depth: 0.02, bevelEnabled: false }), M(col), 0, 0.27, 0.017);
+      g.rotation.set(-0.35, 0.3, 0);
+    },
+    popper() {
+      // 拉炮：條紋圓錐（尖端朝下）、上面噴出的彩帶
+      add(new THREE.ConeGeometry(0.22, 0.65, 16), M(col), 0, 0.33, 0, Math.PI);
+      for (const y of [0.25, 0.45]) add(new THREE.CylinderGeometry(0.07 + y * 0.24, 0.06 + y * 0.24, 0.06, 16), M('#f2c230'), 0, y, 0);
+      add(new THREE.CylinderGeometry(0.225, 0.225, 0.02, 16), M('#f7f5ee'), 0, 0.66, 0);
+      const cs = ['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a', '#f08bb0'];
+      for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.05 + (i % 4) * 0.05; add(new THREE.BoxGeometry(0.05, 0.02, 0.03), M(cs[i % 5]), Math.cos(a) * r, 0.72 + (i % 5) * 0.06, Math.sin(a) * r * 0.6, i, i * 0.7, i * 1.3); }
+    },
+    lantern() {
+      // 紅燈籠：一節節的鼓形燈身（有骨架的稜線）、金色上下蓋、頂端提環、底下的流蘇；燈身微微發光
+      const prof = []; for (let i = 0; i <= 12; i++) { const u = i / 12; prof.push(new THREE.Vector2(0.14 + 0.24 * Math.sin(u * Math.PI), 0.12 + u * 0.56)); }
+      const geo = new THREE.LatheGeometry(prof, 16), pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), a = Math.atan2(z, x), k = 1 - 0.04 * Math.abs(Math.sin(a * 4)); pos.setX(i, x * k); pos.setZ(i, z * k); }
+      geo.computeVertexNormals();
+      add(geo, M(col, { emissive: col, emissiveIntensity: 0.35, roughness: 0.6 }));
+      for (const y of [0.11, 0.69]) add(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 14), M('#f2c230', { metalness: 0.4 }), 0, y, 0);
+      add(new THREE.TorusGeometry(0.06, 0.012, 5, 12), M('#f2c230'), 0, 0.77, 0);
+      add(new THREE.CylinderGeometry(0.04, 0.012, 0.1, 6), M('#f2c230'), 0, 0.05, 0);
+      for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 3), M(col), (i - 2) * 0.012, -0.03, 0);
+    },
+    // ---- 花
+    sunflower() {
+      // 向日葵：長莖、兩片葉子、黃色花瓣一圈、咖啡色花心（花朝鏡頭）
+      add(new THREE.CylinderGeometry(0.02, 0.025, 0.72, 6), M('#4fa35a'), 0, 0.36, 0);
+      for (const s of [-1, 1]) { const l = add(new THREE.SphereGeometry(0.12, 8, 6), M('#4fa35a'), s * 0.1, 0.35 + s * 0.06, 0); l.scale.set(1, 0.45, 0.2); l.rotation.z = s * 0.5; }
+      const head = new THREE.Group(); head.position.set(0, 0.82, 0.02); g.add(head);
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const p = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 4), M(col)); p.scale.set(0.5, 1, 0.15); p.position.set(Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0); p.rotation.z = a - Math.PI / 2; head.add(p); }
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 16), M('#6b4226', { roughness: 0.95 })); c.rotation.x = Math.PI / 2; c.position.z = 0.02; head.add(c);
+    },
+    rose() {
+      // 玫瑰：長莖、葉子、一層層包起來的花瓣
+      add(new THREE.CylinderGeometry(0.015, 0.02, 0.68, 6), M('#3f7a3a'), 0, 0.34, 0);
+      for (const s of [-1, 1]) { const l = add(new THREE.SphereGeometry(0.08, 8, 6), M('#4fa35a'), s * 0.07, 0.38 + s * 0.08, 0); l.scale.set(1, 0.45, 0.25); l.rotation.z = s * 0.6; }
+      add(new THREE.SphereGeometry(0.11, 10, 8), M(col), 0, 0.78, 0);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const p = add(new THREE.SphereGeometry(0.1, 8, 6, 0, Math.PI), M(col), Math.cos(a) * 0.08, 0.76, Math.sin(a) * 0.08, 0, -a + Math.PI / 2, 0); p.scale.set(1, 1.2, 0.5); }
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; add(new THREE.ConeGeometry(0.03, 0.1, 3), M('#3f7a3a'), Math.cos(a) * 0.06, 0.68, Math.sin(a) * 0.06, Math.sin(a) * 2, 0, -Math.cos(a) * 2); }
+    },
+    bouquet() {
+      // 花束：粉紅色包裝紙（圓錐，尖端朝下）、紅緞帶、上面幾朵顏色不同的花與葉子
+      add(new THREE.ConeGeometry(0.3, 0.62, 10, 1, true), M(col, { side: THREE.DoubleSide }), 0, 0.31, 0, Math.PI);
+      add(new THREE.TorusGeometry(0.11, 0.025, 5, 12), M('#e0473c'), 0, 0.22, 0, Math.PI / 2);
+      const fl = [['#e0473c', -0.12, 0.72, 0.05], ['#f2c230', 0.12, 0.74, 0.03], ['#ffffff', 0, 0.82, -0.04], ['#f08bb0', -0.02, 0.7, 0.14], ['#9b6fd4', 0.18, 0.66, -0.08], ['#e0473c', -0.2, 0.64, -0.06]];
+      for (const [c, x, y, z] of fl) { add(new THREE.SphereGeometry(0.08, 10, 7), M(c), x, y, z); add(new THREE.SphereGeometry(0.03, 6, 4), M('#f2c230'), x, y, z + 0.07); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add(new THREE.ConeGeometry(0.05, 0.2, 3), M('#4fa35a'), Math.cos(a) * 0.22, 0.66, Math.sin(a) * 0.15, Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8); }
+    },
+    // ---- 大型道具
+    scooter() {
+      // 滑板車：踏板、前後輪、前面斜斜的立管與把手（側面朝鏡頭，前輪在 +x）
+      add(new THREE.BoxGeometry(0.62, 0.04, 0.14), M(col), -0.05, 0.12, 0);
+      add(new THREE.BoxGeometry(0.58, 0.012, 0.12), M('#2b2730'), -0.05, 0.146, 0);
+      for (const x of [-0.38, 0.3]) { add(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 16), M('#2b2730'), x, 0.09, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.04, 0.04, 0.055, 10), M('#b8bcc4', { metalness: 0.6 }), x, 0.09, 0, Math.PI / 2); }
+      add(new THREE.BoxGeometry(0.2, 0.025, 0.12), M('#2b2730'), -0.38, 0.17, 0, 0, 0, 0.15);
+      add(new THREE.CylinderGeometry(0.022, 0.022, 0.86, 8), M('#b8bcc4', { metalness: 0.6 }), 0.27, 0.53, 0, 0, 0, 0.08);
+      add(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 8), M('#b8bcc4', { metalness: 0.6 }), 0.235, 0.96, 0, Math.PI / 2);
+      for (const z of [-0.18, 0.18]) add(new THREE.CylinderGeometry(0.026, 0.026, 0.1, 8), M('#2b2730'), 0.235, 0.96, z, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.06, 0.1, 0.06), M(col), 0.3, 0.16, 0);
+    },
+    xmastree() {
+      // 聖誕樹：樹幹、三層綠色圓錐、彩色吊球、金色彩帶、頂端的星星
+      add(new THREE.CylinderGeometry(0.07, 0.09, 0.2, 8), M('#6b4226'), 0, 0.1, 0);
+      add(new THREE.CylinderGeometry(0.16, 0.13, 0.1, 10), M('#c0392b'), 0, 0.05, 0);
+      const tiers = [[0.42, 0.18, 0.46], [0.34, 0.4, 0.42], [0.25, 0.6, 0.38]];
+      for (const [r, y, h] of tiers) add(new THREE.ConeGeometry(r, h, 10), M(col), 0, y + h / 2, 0);
+      const cs = ['#e0473c', '#f2c230', '#3b8fe0', '#f7f5ee', '#f08bb0'];
+      let n = 0;
+      for (const [r, y, h] of tiers) for (let i = 0; i < 7; i++) { const a = i * 0.9 + y * 5, k = 0.78; add(new THREE.SphereGeometry(0.03, 8, 6), M(cs[n++ % 5], { roughness: 0.2, metalness: 0.3 }), Math.cos(a) * r * k, y + 0.06, Math.sin(a) * r * k); }
+      const pts = []; for (let i = 0; i <= 40; i++) { const u = i / 40, y = 0.22 + u * 0.7, r = 0.4 * (1 - u * 0.85) + 0.02; pts.push(new THREE.Vector3(Math.cos(u * 18) * r, y, Math.sin(u * 18) * r)); }
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.008, 4), M('#f2c230', { metalness: 0.5 }));
+      const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 0.035 : 0.08; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      add(new THREE.ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }), M('#f2c230', { emissive: '#f2c230', emissiveIntensity: 0.5 }), 0, 1.04, -0.01);
     },
   };
   BUILD[kind]?.();
