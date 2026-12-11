@@ -102,6 +102,7 @@ export const ACTIONS = {
   kick: ['踢（prop 填球，例如足球；用腳踢：球在腳邊，踢出去貼著地面低低飛、落地彈幾下滾停；target 可以填對象）', 0.9, false],
   throw: ['丟東西（prop 填道具，target 填對象；同時砸中好幾個人時 target 填陣列，例如 ["c1","c2"]；也可以丟雪人）', 0.9, false],
   pickup: ['撿起（prop 填道具）', 0.8, false],
+  tow: ['開快艇拖香蕉船（坐香蕉船時自動加上的船長，不用寫）', 6, true],
   bananaboat: ['坐香蕉船（海邊會先走進背景的海裡，跨坐上黃色的香蕉船，雙手抓著前面的把手；前面的快艇用繩子拖著香蕉船往前開，一路上下彈跳；同一時間一起坐的人坐同一條船，一個接一個排好；to 填位置就開過去；會自動換上泳裝）', 6, true],
   sup: ['立槳（站立式划槳 SUP：海邊會先走進背景的海裡，站上又長又寬的立槳板，雙手一上一下握著單頭長槳，在身體旁邊往後划水，慢慢划過去；to 填位置就划過去；會自動換上泳裝）', 5, true],
   kayak: ['划獨木舟（海邊會先走進背景的海裡，坐進獨木舟裡，雙手握著雙頭槳左右輪流划水，慢慢划過去；to 填位置就划過去；會自動換上泳裝）', 5, true],
@@ -550,7 +551,8 @@ export function normalizeScript(raw) {
 
   // ---- 角色 ----
   const chars = [];
-  const rawChars = Array.isArray(r.characters) ? r.characters : [];
+  // 香蕉船：每條船自動加一位開快艇的船長（boatman1、boatman2…，在畫面外，坐船時才出現在快艇的駕駛座上）
+  const { rawChars, rawActions } = withBoatmen(Array.isArray(r.characters) ? r.characters : [], Array.isArray(r.actions) ? r.actions : []);
   if (rawChars.length > LIMITS.maxChars) notes.push(`角色最多 ${LIMITS.maxChars} 個，其餘省略`);
   rawChars.slice(0, LIMITS.maxChars).forEach((c, i) => {
     let kind = pickKey(c?.kind, KINDS, null);
@@ -683,7 +685,6 @@ export function normalizeScript(raw) {
 
   // ---- 動作 ----
   const actions = [];
-  const rawActions = Array.isArray(r.actions) ? r.actions : [];
   const unknown = new Set();
   let cur = null;
   const thrown = new Set();
@@ -893,6 +894,7 @@ export function normalizeScript(raw) {
   for (let i = actions.length - 1; i >= 0; i--) if (actions[i].queue) actions.splice(i, 1);
   actions.sort((a, b) => a.t - b.t);
   bananaBoats(actions);
+  for (const c of chars) if (isBoatman(c.id)) c.extra = 'boat'; // 自動加的船長：角色清單不列出來
   ballGames(chars, props, actions, duration);
   actions.sort((a, b) => a.t - b.t);
   dressUp(chars, props, actions, scene, weather);
@@ -1002,7 +1004,7 @@ export function vocabularyText() {
   const list = (o) => Object.entries(o).map(([k, v]) => `${k}（${Array.isArray(v) ? v[0] : v}）`).join('、');
   return [
     `scene：${list(SCENES)}`, `time：${list(TIMES)}`, `weather：${list(WEATHERS)}`, `mood：${list(MOODS)}`,
-    `characters.kind：${list(KINDS)}`, `actions.do：${list(ACTIONS)}`, `props.kind：${list(PROPS)}`,
+    `characters.kind：${list(KINDS)}`, `actions.do：${list(Object.fromEntries(Object.entries(ACTIONS).filter(([k]) => k !== 'tow')))}`, `props.kind：${list(PROPS)}`,
     `effects.kind：${list(EFFECTS)}`, `camera.shot：${list(SHOTS)}`,
   ].join('\n');
 }
@@ -1014,13 +1016,42 @@ export const BANANA_MAX = 5;
  * 同一條船的人一起上船、一起下船（開始時間、長度對齊），boat 是船的 id（誰坐哪個位子由 compile.js 依上船時的位置決定）；
  * 有人寫了 to，整條船就開到那裡
  */
-function bananaBoats(actions) {
+function bananaGroups(list, T, D) {
   const groups = [];
-  for (const a of actions) {
-    if (a.do !== 'bananaboat') continue;
-    const g = groups.find((g) => g.list.length < BANANA_MAX && !g.list.some((b) => b.who === a.who) && a.t < g.t1 - 0.5 && a.t + a.dur > g.t0 + 0.5);
-    if (g) { g.list.push(a); g.t0 = Math.min(g.t0, a.t); g.t1 = Math.max(g.t1, a.t + a.dur); } else groups.push({ list: [a], t0: a.t, t1: a.t + a.dur });
+  for (const a of list) {
+    const g = groups.find((g) => g.list.length < BANANA_MAX && !g.list.some((b) => b.who === a.who) && T(a) < g.t1 - 0.5 && T(a) + D(a) > g.t0 + 0.5);
+    if (g) { g.list.push(a); g.t0 = Math.min(g.t0, T(a)); g.t1 = Math.max(g.t1, T(a) + D(a)); } else groups.push({ list: [a], t0: T(a), t1: T(a) + D(a) });
   }
+  return groups;
+}
+/** 船長的 id */
+export const isBoatman = (id) => /^boatman\d+$/.test(String(id ?? ''));
+/**
+ * 每條香蕉船加一位船長：先拿掉舊的船長與開船動作（再整理一次同一份劇本時不會越加越多），
+ * 照香蕉船的分組（和 bananaBoats 一樣的規則）每組加一位，站在畫面外，開船的動作在 bananaBoats 對齊時間
+ */
+function withBoatmen(chars, acts) {
+  chars = chars.filter((c) => !isBoatman(c?.id));
+  acts = acts.filter((a) => str(a?.do, 20).toLowerCase() !== 'tow' && !isBoatman(a?.who));
+  const banana = (a) => { const d = str(a?.do, 20).toLowerCase(); return (ACTIONS[d] ? d : ACTION_ALIASES[d]) === 'bananaboat'; };
+  const groups = bananaGroups(acts.filter(banana).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)), (a) => num(a?.t, 0), (a) => num(a?.dur, ACTIONS.bananaboat[1]));
+  const room = Math.max(0, LIMITS.maxChars - chars.length);
+  groups.slice(0, room).forEach((g, i) => {
+    const id = `boatman${i + 1}`;
+    chars = [...chars, { id, name: '船長', kind: 'person', voice: 'man', x: -10, look: { gender: 'male', age: 'adult', outfit: 'outdoor', main: '#f7f9fc', hair: 'short', accessories: ['cap', 'sunglasses'] } }];
+    acts = [...acts, { t: g.t0, who: id, do: 'tow', dur: g.t1 - g.t0 }];
+  });
+  return { rawChars: chars, rawActions: acts };
+}
+function bananaBoats(actions) {
+  const groups = bananaGroups(actions.filter((a) => a.do === 'bananaboat'), (a) => a.t, (a) => a.dur);
+  // 船長：第幾位船長開第幾條船；沒有船可開的船長不出場
+  const tows = actions.filter((a) => a.do === 'tow').sort((a, b) => a.who.localeCompare(b.who, 'en', { numeric: true }));
+  tows.forEach((a, i) => {
+    const g = groups[i];
+    if (!g) { actions.splice(actions.indexOf(a), 1); return; }
+    a.t = g.t0; a.dur = Math.round((g.t1 - g.t0) * 100) / 100; a.boat = `banana${i + 1}`;
+  });
   groups.forEach((g, i) => {
     const to = g.list.find((a) => a.to !== undefined && a.to !== null)?.to;
     g.list.forEach((a) => {

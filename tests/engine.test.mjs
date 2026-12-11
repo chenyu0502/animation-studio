@@ -1605,9 +1605,18 @@ test('立槳：海邊先走進海裡，再站上立槳板，用單頭長槳往�
 
 test('香蕉船：同時坐的人坐同一條船，依上船位置排位子，一起被拖到同一個地方；跨坐、換泳裝', () => {
   const r = normalizeScript({ duration: 8, scene: 'beach', characters: [{ id: 'a', x: 25 }, { id: 'b', x: 35 }, { id: 'c', x: 45 }], actions: [{ t: 0.2, who: 'a', do: '香蕉船', dur: 7 }, { t: 0.5, who: 'b', do: '坐香蕉船', dur: 6 }, { t: 0.3, who: 'c', do: 'banana boat', to: 80, dur: 6.5 }] });
-  const acts = r.script.actions;
-  assert.ok(acts.every((a) => a.do === 'bananaboat' && a.boat === 'banana1' && a.t === 0.2 && a.dur === 7 && a.to === 80));
-  assert.ok(r.script.characters.every((c) => c.look.outfit === 'swimsuit'));
+  const acts = r.script.actions.filter((a) => a.do === 'bananaboat');
+  assert.equal(acts.length, 3);
+  assert.ok(acts.every((a) => a.boat === 'banana1' && a.t === 0.2 && a.dur === 7 && a.to === 80));
+  assert.ok(r.script.characters.filter((c) => !c.extra).every((c) => c.look.outfit === 'swimsuit'));
+  // 自動加一位開快艇的船長：在畫面外，開船的時間和香蕉船一樣；再整理一次不會多加
+  const boss = r.script.characters.find((c) => c.extra === 'boat');
+  assert.equal(boss.id, 'boatman1');
+  assert.ok(boss.x < 0);
+  assert.deepEqual(r.script.actions.filter((a) => a.do === 'tow').map((a) => [a.who, a.t, a.dur, a.boat]), [['boatman1', 0.2, 7, 'banana1']]);
+  const again = normalizeScript(JSON.parse(JSON.stringify(r.script))).script;
+  assert.equal(again.characters.length, 4);
+  assert.equal(again.actions.filter((a) => a.do === 'tow').length, 1);
   const m = compile(r.script), g = m.bananas.banana1;
   assert.equal(g.n, 3);
   assert.equal(g.dir, 1);
@@ -1619,7 +1628,12 @@ test('香蕉船：同時坐的人坐同一條船，依上船位置排位子，�
   assert.ok(Math.abs((s[2].x - s[1].x) - (s[1].x - s[0].x)) < 1);
   // 被拖著往前走
   assert.ok(charState(m, 'c', 6).x > s[2].x + 50);
+  // 船長坐在前面快艇的駕駛座，船開之前、開完之後都在畫面外
+  const d = charState(m, 'boatman1', 4);
+  assert.ok(d.ride === 'banana' && d.pose.sitK === 1 && d.x > s[2].x + 300);
+  assert.ok(charState(m, 'boatman1', 0.3).x < 0 && charState(m, 'boatman1', 7.8).x < 0);
   // 第二條船：時間不重疊的人另外開一條
   const r2 = normalizeScript({ duration: 14, scene: 'beach', characters: [{ id: 'a' }, { id: 'b' }], actions: [{ t: 0, who: 'a', do: '香蕉船', dur: 5 }, { t: 7, who: 'b', do: '香蕉船', dur: 5 }] });
-  assert.deepEqual(r2.script.actions.map((a) => a.boat), ['banana1', 'banana2']);
+  assert.deepEqual(r2.script.actions.filter((a) => a.do === 'bananaboat').map((a) => a.boat), ['banana1', 'banana2']);
+  assert.deepEqual(r2.script.actions.filter((a) => a.do === 'tow').map((a) => [a.who, a.boat]), [['boatman1', 'banana1'], ['boatman2', 'banana2']]);
 });

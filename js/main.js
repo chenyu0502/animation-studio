@@ -98,7 +98,7 @@ function showScript(s, notes) {
   const T = { day: '白天', sunset: '黃昏', night: '晚上' }[s.time];
   const M = { happy: '歡樂', playful: '俏皮', epic: '熱血', calm: '溫馨', tense: '緊張', sad: '感傷' }[s.mood];
   $('scriptMeta').textContent = `${L}・${T}・${M}・${s.duration} 秒`;
-  $('cast').replaceChildren(...s.characters.map((c) => {
+  $('cast').replaceChildren(...s.characters.filter((c) => !c.extra).map((c) => {
     const el = document.createElement('span');
     el.className = 'chip cast';
     el.textContent = `${{ person: '🧒', cat: '🐱', dog: '🐶' }[c.kind]} ${c.name}`;

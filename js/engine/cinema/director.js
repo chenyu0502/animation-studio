@@ -47,6 +47,12 @@ export function planShots(model) {
         other = listener;
       } else if (INTERACT.has(main.do)) type = other ? 'two' : 'medium';
       else if (main.do === 'chase' && other) type = 'pair'; // 追人：追的和被追的一起拍
+      else if (main.do === 'bananaboat' && main.boat) {
+        // 香蕉船：坐最後面的人到前面開快艇的船長一起拍（整條船和快艇都在畫面裡）
+        const g = model.bananas?.[main.boat], driver = acts.find((b) => b.do === 'tow' && b.boat === main.boat)?.who;
+        const back = g ? Object.entries(g.seat).sort((p, q) => q[1] - p[1])[0][0] : main.who;
+        if (driver) { type = 'pair'; on = back; other = driver; } else type = 'track';
+      }
       else if (main.do === 'flee' && acts.some((b) => b.do === 'chase' && b.target === main.who && b.t < main.t + main.dur && b.t + b.dur > main.t)) {
         // 逃跑的人正被追（例如被暴龍追著跑）：後面追的也要拍到
         const c = acts.find((b) => b.do === 'chase' && b.target === main.who && b.t < main.t + main.dur && b.t + b.dur > main.t);

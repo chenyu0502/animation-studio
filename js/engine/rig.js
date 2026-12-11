@@ -148,6 +148,10 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'tow':
+      // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤，身體坐直
+      p.legF = [1.5, 1.45]; p.legB = [1.4, 1.35]; p.sitK = 1; p.bodyY = -0.62;
+      p.armF = [1.2, 0.45]; p.armB = [1.1, 0.5]; p.lean = 0.08; p.expr = 'happy'; break;
     case 'bananaboat':
       // 坐香蕉船：跨坐在香蕉管子上（屁股在座位上，compile.js 給 seatH），兩腿往下夾著船，身體前傾、雙手抓前面的把手，開心大笑
       p.legF = [1.15, 1.2]; p.legB = [1.05, 1.15]; p.sitK = 1; p.bodyY = -0.62;

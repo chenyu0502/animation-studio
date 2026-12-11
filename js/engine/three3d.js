@@ -162,6 +162,7 @@ const PEOPLE_CLIPS = {
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   jetski: { clip: 'SitDown', hold: true, ride: true },
   kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
+  tow: { clip: 'SitDown', hold: true, ride: true }, // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤
   bananaboat: { clip: 'SitDown', hold: true, ride: true }, // 坐香蕉船：跨坐，骨盆對準座位，雙手往前抓把手（applyPose 和水上摩托車一樣）
   sup: { clip: 'Idle', loop: true, sup: true }, // 立槳：站在板子上，一手在上握握把、一手在下握桿子，往後划（applyPose）
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）

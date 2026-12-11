@@ -69,6 +69,11 @@ export const KAYAK = { up: 4, bob: 4, tilt: 0.04, seat: 12, stroke: 1.3 };
 export const SUP = { up: 6, bob: 4, tilt: 0.04, stroke: 1.6 };
 /** 香蕉船：被快艇拖著、一路彈跳（bob 大、晃得快）；seat 是座位（香蕉管子頂端）的高度，gap 是一個位子的長度，go 是沒寫 to 時往前開多遠 */
 export const BANANA = { up: 6, bob: 9, tilt: 0.06, seat: 40, gap: 62, go: 460 };
+/**
+ * 快艇：nose 是香蕉船頭在第一個位子前面多遠（乘第一個位子那個人的 S，和香蕉船一樣大小）；
+ * 快艇照大人的大小畫（乘 CHAR_SCALE）：rope 是拖繩長度、seat 是駕駛座在船尾往前多遠、seatH 是座位高度
+ */
+export const TOW = { nose: 78, rope: 170, seat: 70, seatH: 46 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
@@ -217,9 +222,10 @@ export function compile(script) {
   const bananas = {};
   const bananaPlan = (a, t0, t1) => {
     if (bananas[a.boat]) return bananas[a.boat];
-    const riders = script.actions.filter((b) => b.boat === a.boat && byId[b.who]);
+    const riders = script.actions.filter((b) => b.boat === a.boat && b.do === 'bananaboat' && byId[b.who]);
+    if (!riders.length) return null;
     const xs = riders.map((b) => placeAt(b.who, t0).x), bx0 = xs.reduce((s, x) => s + x, 0) / xs.length;
-    let dir = placeAt(a.who, t0).facing || 1, bx1;
+    let dir = placeAt(riders[0].who, t0).facing || 1, bx1;
     if (typeof a.to === 'number') {
       bx1 = clamp(stageX(a.to), MIN_X, MAX_X);
       if (Math.abs(bx1 - bx0) > 20) dir = bx1 > bx0 ? 1 : -1;
@@ -230,7 +236,7 @@ export function compile(script) {
     // 位子：上船時站得最前面（往船開的方向）的人坐第一個，大家不用互相穿過去
     const order = riders.map((b, i) => [b.who, xs[i] * dir]).sort((p, q) => q[1] - p[1]);
     const seat = Object.fromEntries(order.map(([w], k) => [w, k]));
-    return (bananas[a.boat] = { id: a.boat, t0, t1, bx0, bx1, dir, n: riders.length, seat });
+    return (bananas[a.boat] = { id: a.boat, t0, t1, bx0, bx1, dir, n: riders.length, seat, S: sizeK(byId[order[0][0]]) * CHAR_SCALE });
   };
 
   /** 角色在 t 秒的位置與面向（只看已經排好的片段） */
@@ -380,9 +386,10 @@ export function compile(script) {
       }
     }
     // 香蕉船：整條船從大家上船的地方（平均位置）一起開到 to（沒寫就往前開 BANANA.go）；每個人停在自己的位子
-    const boat = a.do === 'bananaboat' && a.boat ? bananaPlan(a, t0, t1) : null;
+    const boat = (a.do === 'bananaboat' || a.do === 'tow') && a.boat ? bananaPlan(a, t0, t1) : null;
     if (boat) {
-      x1 = boat.bx1 - boat.dir * boat.seat[a.who] * BANANA.gap * CHAR_SCALE;
+      // 船長：只在開船時出現在快艇上，前後都待在畫面外
+      x1 = a.do === 'tow' ? here.x : boat.bx1 - boat.dir * boat.seat[a.who] * BANANA.gap * CHAR_SCALE;
       facing = boat.dir;
     } else
     // 移動
@@ -583,7 +590,7 @@ export function compile(script) {
       }
     }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -1164,8 +1171,8 @@ export function charState(model, id, t) {
   // 衝浪：和游泳一樣，海邊先走進背景的海裡；到了水裡跳上衝浪板站著，隨著浪上下起伏、前後傾斜（surf 0 → 1）
   // 水上摩托車也一樣，到了水裡跨坐上車（ride = 'jetski'；座位高度 seatH，屁股坐在座位上）
   let surf = 0, surfUp = 0, surfTilt = 0, ride = null, banana = null;
-  if (['surf', 'jetski', 'kayak', 'sup', 'bananaboat'].includes(cur?.act) && isPerson) {
-    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', ban = cur.act === 'bananaboat', P = jet ? JET : kayak ? KAYAK : sup ? SUP : ban ? BANANA : SURF;
+  if (['surf', 'jetski', 'kayak', 'sup', 'bananaboat', 'tow'].includes(cur?.act) && isPerson) {
+    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', tow = cur.act === 'tow', ban = cur.act === 'bananaboat' || tow, P = jet ? JET : kayak ? KAYAK : sup ? SUP : ban ? BANANA : SURF;
     const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
     const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
     back = beach ? EZ.io(clamp(edge / wade)) : 0;
@@ -1185,11 +1192,14 @@ export function charState(model, id, t) {
       const g = ban ? model.bananas?.[cur.boat] : null;
       if (g) {
         const bx = lerp(g.bx0, g.bx1, EZ.io(seg(t, g.t0, g.t1)));
-        x = lerp(x, bx - g.dir * cur.boatSeat * BANANA.gap * CHAR_SCALE, EZ.io(surf));
+        // 船長坐在前面快艇的駕駛座（直接出現，不從畫面外滑進來）
+        if (tow) x = surf > 0 ? bx + g.dir * (TOW.nose * g.S + (TOW.rope + TOW.seat) * CHAR_SCALE) : x;
+        else x = lerp(x, bx - g.dir * cur.boatSeat * BANANA.gap * CHAR_SCALE, EZ.io(surf));
         facing = g.dir;
         banana = { id: g.id, seat: cur.boatSeat, n: g.n, x: bx, dir: g.dir };
       }
       if (jet || kayak || ban) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
+      if (tow && g) pose = { ...pose, sitK: 1, seatH: TOW.seatH * CHAR_SCALE };
       if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }
   }

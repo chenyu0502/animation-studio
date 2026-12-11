@@ -3,7 +3,7 @@ import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
-import { BANANA, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
+import { BANANA, TOW, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { KAYAK_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
@@ -151,6 +151,8 @@ export function renderFrame(ctx, model, style, tReal) {
   const roadY = (p) => (s.scene === 'city' && DRIVES.has(p.kind) ? 862 : GROUND - 6);
   // 上了車的人不畫（在車裡）
   const states = s.characters.map((ch) => ({ ch, st: charState(model, ch.id, t) })).filter(({ st }) => !st.gone);
+  // 香蕉船在背景的海裡：船身（連同快艇）以第一個位子為中心縮小，坐在上面的人、船長和第一個位子的距離也跟著縮
+  for (const { st } of states) if (st.banana && st.back) st.x = st.banana.x + (st.x - st.banana.x) * lerp(1, SEA_K, st.back);
   // 正在上車的人：往車門走、踏上一階（往上）；踏上去之後（後半段）畫在車子後面，看起來是走進車門
   const anchors = {};
   const boarding = [];
@@ -391,13 +393,14 @@ function drawBananaTow(c, st, S, t) {
   const b = st.banana, f = b.dir, gap = BANANA.gap * CHAR_SCALE, up = (st.surfUp ?? 0) * S, k = clamp(st.surf * 1.5);
   const bx = b.x, y0 = GROUND - up;
   const X = (dx) => bx + f * dx, Y = (dy) => y0 - dy * S;
-  const tail = -((b.n - 1) * gap + 140 * S), nose = 78 * S, h = 21, r = 18;
+  const tail = -((b.n - 1) * gap + 140 * S), nose = TOW.nose * S, h = 21, r = 18;
   c.save();
   c.globalAlpha = k; c.lineJoin = 'round'; c.lineCap = 'round';
   c.translate(bx, GROUND); c.rotate((st.surfTilt ?? 0) * f * 0.5); c.translate(-bx, -GROUND);
   // 快艇：在香蕉船前面一段繩子遠，自己也上下晃
-  const rope = 250 * S, s0 = nose + rope, L = 230 * S, bob = Math.sin(t * 3.1 + 1) * 4 * S;
-  const BX = (dx) => X(s0 + dx * S), BY = (dy) => Y(dy) + bob;
+  // 快艇照大人的大小畫（SB），和香蕉船一起起伏（船長跟著同一個節奏）
+  const SB = CHAR_SCALE, rope = TOW.rope * SB, s0 = nose + rope, L = 230 * SB;
+  const BX = (dx) => X(s0 + dx * SB), BY = (dy) => y0 - dy * SB;
   // 拖繩：從快艇船尾的拖架拉到香蕉船頭，中間微微下垂
   c.strokeStyle = '#f4f1e8'; c.lineWidth = 3.2 * S;
   c.beginPath(); c.moveTo(BX(4), BY(46)); c.quadraticCurveTo(X(nose + rope * 0.5), Y(h + 8) + 16 * S, X(nose + 6 * S), Y(h + r + 22)); c.stroke();
@@ -413,16 +416,22 @@ function drawBananaTow(c, st, S, t) {
   c.fillStyle = '#2b2d42';
   c.beginPath(); c.moveTo(BX(4), BY(52)); c.lineTo(BX(-20), BY(52)); c.lineTo(BX(-24), BY(8)); c.lineTo(BX(-8), BY(-14)); c.lineTo(BX(4), BY(10)); c.closePath(); c.fill();
   // 船身：白色，往前翹的尖船頭，下半截一條紅色條紋
-  const hull = [[0, 48], [L / S * 0.62, 50], [L / S, 40], [L / S * 0.9, 12], [L / S * 0.55, -10], [0, -8]];
+  const hull = [[0, 48], [230 * 0.62, 50], [230, 40], [230 * 0.9, 12], [230 * 0.55, -10], [0, -8]];
   c.beginPath(); hull.forEach(([dx, dy], i) => (i ? c.lineTo(BX(dx), BY(dy)) : c.moveTo(BX(dx), BY(dy)))); c.closePath();
   c.fillStyle = '#f7f9fc'; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2.5 * S; c.stroke();
   c.fillStyle = '#e63946';
-  c.beginPath(); c.moveTo(BX(0), BY(14)); c.lineTo(BX(L / S * 0.88), BY(16)); c.lineTo(BX(L / S * 0.82), BY(4)); c.lineTo(BX(0), BY(2)); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(BX(0), BY(14)); c.lineTo(BX(230 * 0.88), BY(16)); c.lineTo(BX(230 * 0.82), BY(4)); c.lineTo(BX(0), BY(2)); c.closePath(); c.fill();
   // 擋風玻璃與駕駛座
   c.fillStyle = 'rgba(120,190,230,0.85)'; c.strokeStyle = '#2b2d42'; c.lineWidth = 2.5 * S;
   c.beginPath(); c.moveTo(BX(120), BY(50)); c.lineTo(BX(140), BY(84)); c.lineTo(BX(160), BY(50)); c.closePath(); c.fill(); c.stroke();
+  // 駕駛座的椅背（船長坐在前面）
   c.fillStyle = '#2b2d42';
-  c.beginPath(); c.moveTo(BX(50), BY(48)); c.lineTo(BX(56), BY(76)); c.lineTo(BX(74), BY(76)); c.lineTo(BX(80), BY(48)); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(BX(30), BY(48)); c.lineTo(BX(36), BY(88)); c.lineTo(BX(48), BY(88)); c.lineTo(BX(50), BY(48)); c.closePath(); c.fill();
+  // 方向盤：從船身伸出一根柱子，上面一個斜斜的圓盤（船長的手握在上面）
+  c.strokeStyle = '#2b2d42'; c.lineWidth = 5 * S;
+  c.beginPath(); c.moveTo(BX(112), BY(48)); c.lineTo(BX(106), BY(70)); c.stroke();
+  c.lineWidth = 4 * S;
+  c.beginPath(); c.ellipse(BX(104), BY(74), 5 * S, 13 * S, -0.3 * f, 0, Math.PI * 2); c.stroke();
   // 香蕉船底下兩側的小浮管（深一點的黃）
   c.fillStyle = '#e8b400';
   c.beginPath(); c.ellipse(X((tail + nose) / 2 - 10 * S), Y(7), Math.abs(nose - tail) / 2 - 10 * S, 9 * S, 0, 0, Math.PI * 2); c.fill();
