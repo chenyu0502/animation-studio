@@ -148,6 +148,13 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'kayak': {
+      // 划獨木舟：坐在船艙裡，腿往前伸直（藏在船身裡），雙手握著槳，左右輪流往後划（和 render.js 的槳同一個節奏）
+      const w = s(ctx.time * TAU / KAYAK_STROKE);
+      p.legF = [1.5, 0.05]; p.legB = [1.45, 0.05]; p.sitK = 1; p.bodyY = -0.62;
+      p.armF = [1.25 + 0.35 * w, 0.45]; p.armB = [1.25 - 0.35 * w, 0.45];
+      p.lean = 0.1 + 0.06 * Math.abs(w); p.expr = 'happy'; break;
+    }
     case 'jetski':
       // 騎水上摩托車：跨坐（屁股在座位上，compile.js 給 seatH），大腿往前、小腿往下，雙手往前握把手，身體微微前傾
       p.legF = [1.5, 1.45]; p.legB = [1.4, 1.35]; p.sitK = 1; p.bodyY = -0.62;
@@ -321,6 +328,9 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
   const back = ff > 0 ? ex[0] - lx : ex[1] + lx;
   pt.line([at(back, -4 * s), at(back - ff * 14 * s, -4 * s)], acc.color, 3 * s, { key: key + 'glT', noJitter: true });
 }
+
+/** 獨木舟划一下（左右各一槳）的秒數（和 compile.js 的 KAYAK.stroke 一樣） */
+export const KAYAK_STROKE = 1.3;
 
 /** 以 at（臉的座標，會跟著頭轉）為準的小矩形：中心 (x, y)、半寬 w、半高 h */
 const rectAt = (at, x, y, w, h) => [at(x - w, y - h), at(x + w, y - h), at(x + w, y + h), at(x - w, y + h)];

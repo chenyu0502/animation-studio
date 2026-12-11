@@ -123,6 +123,7 @@ export const REAL_CLIPS = {
   kick: { clip: 'Kick_Right', fit: true },
   dribble: { clip: 'Walk_Loop', loop: true, stride: 0.93 }, // 運球：拍球的手由 three3d.js 的 applyPose 補
   jetski: { clip: 'Sitting_Enter', hold: true, ride: true },
+  kayak: { clip: 'Sitting_Enter', hold: true, ride: true, paddle: true },
   surf: { clip: 'Idle_Loop', loop: true, surf: true },
   flykite: { clip: 'Idle_Loop', loop: true },
   volley: { clip: 'Idle_Loop', loop: true, shoot: true }, // 打排球：雙手往上推

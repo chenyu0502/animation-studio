@@ -1572,3 +1572,17 @@ test('水上摩托車：海邊先走進海裡，再跨坐在車上（坐姿、�
   assert.ok(s.pose.seatH > 50);
   assert.ok(s.x > w.x, '往前開');
 });
+
+test('划獨木舟：海邊先走進海裡，再坐進獨木舟，雙手左右輪流划槳；換泳裝', () => {
+  const r = normalizeScript({ duration: 7, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '划獨木舟', to: 60, dur: 6 }] });
+  assert.equal(r.script.actions[0].do, 'kayak');
+  assert.equal(r.script.characters[0].look.outfit, 'swimsuit');
+  const m = compile(r.script);
+  assert.equal(charState(m, 'a', 0.5).act, 'walk');
+  const s1 = charState(m, 'a', 3), s2 = charState(m, 'a', 3.65);
+  assert.equal(s1.ride, 'kayak');
+  assert.equal(s1.pose.sitK, 1);
+  assert.ok(s1.pose.seatH < 40, '坐在船艙裡，座位很低');
+  // 划槳：半個節奏後前後手交換
+  assert.ok(Math.sign(s1.pose.armF[0] - s1.pose.armB[0]) !== Math.sign(s2.pose.armF[0] - s2.pose.armB[0]));
+});

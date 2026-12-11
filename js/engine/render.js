@@ -4,7 +4,7 @@ import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
 import { SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
-import { drawCharacter } from './rig.js';
+import { KAYAK_STROKE, drawCharacter } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
@@ -183,15 +183,17 @@ export function renderFrame(ctx, model, style, tReal) {
     if (owns(ch) || boarding.includes(o)) continue;
     anchors[ch.id] = inSea(c, st, () => {
       const S = sizeK(ch) * CHAR_SCALE;
-      const an = onBoard(c, st, S, ch, () => drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold')));
+      const an = onBoard(c, st, S, ch, () => drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold')), 'all', t);
       if (st.back && !st.surf) drawSwimWater(c, st, S, t, true);
       if (st.surf) drawSurfWater(c, st, S, t, !!st.back);
       return an;
     });
   }
   // 3D 畫的人衝浪：衝浪板先畫（人站在上面蓋住板子），浪之後再畫
-  if (!dino2d) for (const { ch, st } of mine) if (st.surf) inSea(c, st, () => onBoard(c, st, sizeK(ch) * CHAR_SCALE, ch, () => null));
+  if (!dino2d) for (const { ch, st } of mine) if (st.surf) inSea(c, st, () => onBoard(c, st, sizeK(ch) * CHAR_SCALE, ch, () => null, 'back', t));
   if (!dino2d) draw3dNow();
+  // 3D 畫的人划獨木舟：船身（蓋住下半身）和槳畫在人前面
+  if (!dino2d) for (const { ch, st } of mine) if (st.surf && st.ride === 'kayak') inSea(c, st, () => onBoard(c, st, sizeK(ch) * CHAR_SCALE, ch, () => null, 'front', t));
   for (const { ch, st } of mine) if (st.surf) inSea(c, st, () => drawSurfWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
   // 在水面游泳的人：身邊一片半透明的水，蓋住下半身，水面有波紋與浪花（海底場景本來就在水裡，不畫；海邊的在背景的海裡，上面畫過了）
   if (s.scene !== 'sea') for (const { ch, st } of states) if ((st.swim > 0 || st.back) && !st.surf && owns(ch)) inSea(c, st, () => drawSwimWater(c, st, sizeK(ch) * CHAR_SCALE, t, !!st.back));
@@ -307,12 +309,28 @@ function drawKiteString(c, [hx, hy], k, sk) {
 /** 衝浪板的顏色：每個人一塊，依角色 id 挑 */
 const BOARDS = [['#ffb703', '#fb5607'], ['#4cc9f0', '#ffffff'], ['#ff6b6b', '#ffe66d'], ['#80ed99', '#2b9348'], ['#f72585', '#ffffff']];
 /** 衝浪：人和板子一起被浪抬高（surfUp）、繞腳底前後傾斜（surfTilt）；先畫腳下的衝浪板，再畫人（draw） */
-function onBoard(c, st, S, ch, draw) {
+function onBoard(c, st, S, ch, draw, part = 'all', t = 0) {
   if (!st.surf) return draw();
   const a = (st.surfTilt ?? 0) * st.facing, up = (st.surfUp ?? 0) * S, px = st.x, py = GROUND;
   c.save();
   c.translate(px, py - up); c.rotate(a); c.translate(-px, -py);
   const [col, stripe] = BOARDS[[...ch.id].reduce((n, q) => n + q.charCodeAt(0), 0) % BOARDS.length];
+  if (st.ride === 'kayak') {
+    // 獨木舟：人先畫（坐在船艙裡），船身蓋住下半身，槳畫在最前面
+    const an = part === 'front' ? null : draw();
+    if (part !== 'back') {
+      c.globalAlpha = clamp(st.surf * 1.5);
+      drawKayak(c, px, py, st.facing, S, col, stripe);
+      drawPaddle(c, px, py, st.facing, S, st.pose?.seatH ?? 12 * S, t, st.surf);
+      c.globalAlpha = 1;
+    }
+    c.restore();
+    if (!an) return an;
+    const cs = Math.cos(a), sn = Math.sin(a);
+    const P = (q) => (Array.isArray(q) ? [px + (q[0] - px) * cs - (q[1] - py) * sn, py - up + (q[0] - px) * sn + (q[1] - py) * cs] : q);
+    return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), top: typeof an.top === 'number' ? an.top - up : an.top };
+  }
+  if (part === 'front') { c.restore(); return null; }
   if (st.ride === 'jetski') {
     c.globalAlpha = clamp(st.surf * 1.5);
     drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
@@ -356,7 +374,7 @@ function drawSurfWater(c, st, S, t, sea = false) {
   const top = GROUND - up + 9 * S, x0 = st.x - w, x1 = st.x + w;
   c.save();
   // 身後的浪頭：比水面高一截的浪，頂上白色泡沫（衝浪才有；水上摩托車在平的海面上開）
-  if (st.ride !== 'jetski') {
+  if (st.ride === 'surf') {
     c.globalAlpha = (sea ? 0.95 : 0.8) * k;
     const bx = st.x - f * 170 * S, crest = top - 70 * S;
     c.fillStyle = sea ? '#3a93d2' : '#4aaee2';
@@ -426,5 +444,59 @@ function drawJetski(c, x, y, f, S, col, seatH) {
   c.moveTo(X(s0), Y(deck)); c.lineTo(X(s0), Y(top - 8)); c.quadraticCurveTo(X(s0), Y(top), X(s0 + 10), Y(top));
   c.lineTo(X(s1 - 12), Y(top)); c.quadraticCurveTo(X(s1), Y(top), X(s1 + 6), Y(deck)); c.closePath();
   c.fillStyle = '#2b2d42'; c.fill();
+  c.restore();
+}
+
+/** 獨木舟（側面）：細長、兩頭尖尖翹起的船身，上半截角色的顏色、中間一條白線，騎的人腰部有一圈深色的船艙口 */
+function drawKayak(c, x, y, f, S, col, stripe) {
+  const X = (dx) => x + f * dx * S, Y = (dy) => y - dy * S, L = 165, top = 30;
+  c.save();
+  c.beginPath();
+  c.moveTo(X(-L), Y(top + 8));
+  c.quadraticCurveTo(X(-L * 0.55), Y(top - 2), X(0), Y(top));
+  c.quadraticCurveTo(X(L * 0.55), Y(top - 2), X(L), Y(top + 8));
+  c.quadraticCurveTo(X(L * 0.7), Y(-12), X(0), Y(-12));
+  c.quadraticCurveTo(X(-L * 0.7), Y(-12), X(-L), Y(top + 8));
+  c.closePath();
+  c.fillStyle = col; c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2.5 * S; c.stroke();
+  c.strokeStyle = stripe === '#ffffff' ? '#ffffff' : 'rgba(255,255,255,0.85)'; c.lineWidth = 3.5 * S; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(X(-L * 0.85), Y(top * 0.45)); c.quadraticCurveTo(X(0), Y(top * 0.3), X(L * 0.85), Y(top * 0.45)); c.stroke();
+  // 船艙口：腰部一圈深色的邊
+  c.fillStyle = '#2b2d42';
+  c.beginPath(); c.ellipse(X(-4), Y(top + 1), 46 * S, 7 * S, 0, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
+/**
+ * 雙頭槳：桿子在胸前，跟著划水的節奏左右輪流往下斜（側面看是一頭往前下方插進水裡、再往後撥），
+ * 插進水裡的那一頭濺起水花。KAYAK_STROKE 秒划一下（左右各一槳），和 rig.js 手臂的節奏一樣
+ */
+function drawPaddle(c, x, y, f, S, seatH, t, k) {
+  const w = Math.sin(t * Math.PI * 2 / KAYAK_STROKE), L = 150 * S;
+  const cx = x + f * (40 + 22 * w) * S, cy = y - seatH - 96 * S;
+  const a = 0.62 * w; // 正的：前面那頭往下
+  const dx = Math.cos(a) * L * f, dy = Math.sin(a) * L;
+  const e1 = [cx + dx, cy + dy], e0 = [cx - dx, cy - dy];
+  c.save();
+  c.globalAlpha *= 1;
+  c.strokeStyle = '#3a3d4d'; c.lineWidth = 6 * S; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(...e0); c.lineTo(...e1); c.stroke();
+  for (const [e, s2] of [[e0, -1], [e1, 1]]) {
+    c.save(); c.translate(...e); c.rotate(a * f + (f < 0 ? Math.PI : 0));
+    c.fillStyle = '#ffb703'; c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 2 * S;
+    c.beginPath(); c.ellipse(s2 * 16 * S, 0, 26 * S, 11 * S, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.restore();
+  }
+  // 插進水裡的那一頭濺起水花
+  const low = e1[1] > e0[1] ? e1 : e0;
+  if (low[1] > y - 30 * S) {
+    c.fillStyle = '#ffffff';
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * 3 + i * 0.2) % 1;
+      c.globalAlpha = (1 - ph) * 0.85 * k;
+      c.beginPath(); c.arc(low[0] + (i - 2) * 8 * S, y - 22 * S - ph * 26 * S, (3 + (i % 2) * 2) * S, 0, Math.PI * 2); c.fill();
+    }
+  }
   c.restore();
 }

@@ -8,7 +8,7 @@ import { HOOP, charState, flying, groundProps, rimOf, stageX } from '../compile.
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, KAYAK_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -400,6 +400,42 @@ function jetski3d(id) {
     return g;
   });
 }
+/** 獨木舟：細長的橢球（上半截露出水面），中間深色的船艙口（單位是 2D 的 px，用的時候乘 S / U；船頭朝 +x） */
+function kayak3d(id) {
+  return solid('kayak:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const col = SURF_COLORS[([...id].reduce((n, q) => n + q.charCodeAt(0), 0) + 1) % SURF_COLORS.length];
+    const mat = (c, r = 0.4) => new THREE.MeshStandardMaterial({ color: c, roughness: r, transparent: true });
+    const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 16), mat(col, 0.35));
+    hull.scale.set(170, 30, 30); hull.position.y = 2; g.add(hull);
+    const line = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 8), mat('#ffffff', 0.4));
+    line.scale.set(168, 3, 30.5); line.position.y = 14; g.add(line);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 8, 28), mat('#2b2d42', 0.6));
+    rim.scale.set(44, 20, 30); rim.rotation.x = Math.PI / 2; rim.position.set(-4, 30, 0); g.add(rim);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(1, 28), mat('#1c1d2b', 0.9));
+    hole.scale.set(42, 19, 1); hole.rotation.x = -Math.PI / 2; hole.position.set(-4, 30.5, 0); g.add(hole);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return g;
+  });
+}
+/** 雙頭槳：桿子沿著 z（橫在身體前面），兩頭黃色的槳葉 */
+function paddle3d(id) {
+  return solid('paddle:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const m1 = new THREE.MeshStandardMaterial({ color: '#3a3d4d', roughness: 0.5, transparent: true });
+    const m2 = new THREE.MeshStandardMaterial({ color: '#ffb703', roughness: 0.45, transparent: true });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 300, 10), m1);
+    shaft.rotation.x = Math.PI / 2; g.add(shaft);
+    for (const sz of [1, -1]) {
+      const blade = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), m2);
+      blade.scale.set(14, 3, 30); blade.position.z = sz * 160; g.add(blade);
+    }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return g;
+  });
+}
 /** 衝浪板四周、板尾後面的白色水花（平放在水面上） */
 function surfWake3d(id) {
   return solid('wake:' + id, () => {
@@ -572,14 +608,44 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
       const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
       // 騎水上摩托車：坐下動畫的骨盆位置（量的時候會動到骨架，要在擺姿勢之前）
-      const ridePel = st.ride === 'jetski' && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
+      const ridePel = (st.ride === 'jetski' || st.ride === 'kayak') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
       // 衝浪：站在衝浪板上，和板子一起被浪抬高、前後傾斜；板子四周一圈白色水花
-      if (st.surf > 0 && st.ride === 'jetski') {
+      if (st.surf > 0 && st.ride === 'kayak') {
+        // 獨木舟：細長的船浮在海面上，人坐在船艙裡（骨盆對準座位、腿伸直藏在船裡），雙手握著雙頭槳左右輪流划
+        const sea = st.back ? SEA_LEVEL : Y, up = ((st.surfUp ?? 0) * S) / U * 0.5, tilt = -(st.surfTilt ?? 0) * st.facing;
+        const kb = kayak3d(ch.id);
+        kb.scale.setScalar(S / U);
+        kb.position.set(X, sea + up, Z);
+        kb.rotation.set(0, st.facing < 0 ? Math.PI : 0, tilt * st.facing);
+        kb.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+        if (ridePel) {
+          inst.root.updateMatrixWorld(true);
+          const now = inst.root.localToWorld(ridePel.clone()), sk = clamp(st.pose?.sitK ?? 0);
+          inst.root.position.x += (X - now.x) * sk;
+          inst.root.position.y += (sea + up + (st.pose?.seatH ?? 0) / U - now.y) * sk;
+        }
+        inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);
+        inst.root.updateMatrixWorld(true);
+        // 槳：桿子橫在兩手中間（和身體垂直），左右輪流往下插進水裡
+        const B2 = inst.bones, hr = (B2.FistR ?? B2.WristR)?.getWorldPosition(new THREE.Vector3()), hl = (B2.FistL ?? B2.WristL)?.getWorldPosition(new THREE.Vector3());
+        const pd = paddle3d(ch.id), w = Math.sin(t * Math.PI * 2 / KAYAK_STROKE);
+        pd.scale.setScalar(S / U);
+        const mid = hr && hl ? hr.clone().add(hl).multiplyScalar(0.5) : new THREE.Vector3(X + st.facing * hm * 0.15, sea + hm * 0.45, Z);
+        pd.position.copy(mid);
+        // 桿子先轉成大致沿著前後方向（斜一點，看得出是橫在身前），再依划水節奏讓前後兩頭輪流往下插進水裡（和 2D 一樣）
+        pd.quaternion.setFromEuler(new THREE.Euler(0, Math.PI / 2 - 0.55 * st.facing, 0));
+        pd.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -st.facing * 0.62 * w));
+        pd.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+        const w2 = surfWake3d(ch.id);
+        w2.scale.set(hm * 0.9, 1, hm * 0.28);
+        w2.position.set(X - st.facing * hm * 0.25, sea + 0.01, Z);
+        w2.children[0].material.opacity = 0.6 * st.surf;
+      } else if (st.surf > 0 && st.ride === 'jetski') {
         // 水上摩托車：浮在海面上跟著浪起伏、前後傾斜；骨盆對準座位（跨坐），四周一圈白色水花
         const sea = st.back ? SEA_LEVEL : Y, up = ((st.surfUp ?? 0) * S) / U * 0.4, tilt = -(st.surfTilt ?? 0) * st.facing;
         const j = jetski3d(ch.id);

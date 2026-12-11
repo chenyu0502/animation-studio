@@ -159,7 +159,8 @@ const PEOPLE_CLIPS = {
   throw: { clip: 'Punch', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
-  jetski: { clip: 'SitDown', hold: true, ride: true }, // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
+  jetski: { clip: 'SitDown', hold: true, ride: true },
+  kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
@@ -1134,7 +1135,10 @@ export function applyPose(inst, st, t, height) {
     // 騎水上摩托車：雙手往前伸、握著把手
     if (C.ride && B.UpperArmR && B.UpperArmL) {
       const k = clamp(st.surf ?? 1);
-      for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], 0.75 * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k); }
+      const w = C.paddle ? Math.sin(t * Math.PI * 2 / KAYAK_STROKE) : 0;
+      // 划獨木舟：腿往下壓一點，整條藏在船身裡（不從船頭露出來）
+      if (C.paddle) { turnHip(inst, 'R', -0.35 * k); turnHip(inst, 'L', -0.35 * k); fixShoes(inst); }
+      for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], (C.paddle ? 1.0 + (sd === 'R' ? 0.35 : -0.35) * w : 0.75) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k); }
     }
     // 衝浪：兩腳前後張開、膝蓋彎，前手往前、後手往後張開保持平衡，身體跟著浪輕輕晃
     if (C.surf && B.UpperArmR && B.UpperArmL) {
@@ -1202,6 +1206,8 @@ function turnLeg(inst, bone, foot, a) {
   foot.quaternion.premultiply(pq.clone().invert().multiply(q).multiply(pq));
   foot.updateMatrixWorld(true);
 }
+/** 獨木舟划一下（左右各一槳）的秒數（和 compile.js 的 KAYAK.stroke、rig.js 一樣） */
+export const KAYAK_STROKE = 1.3;
 /** 放風箏：手臂先往外打開一點再往前上舉，才不會舉到臉前面 */
 const KITE_OUT = 1.0;
 function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
@@ -1286,7 +1292,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const height = heightOf(s);
     const k = height * inst.unit;
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
-    const sk = (st.seat || st.ride === 'jetski') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
+    const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height) : null;
     if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
     else applyPose(inst, st, t, height);
@@ -1309,7 +1315,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const now = inst.root.localToWorld(pel.clone());
       inst.root.position.x += (st.x - now.x) * sk;
       // 水上摩托車：座位在海面上（海邊縮小、移到背景的海裡，跟著浪起伏）
-      const seatY = st.ride === 'jetski' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
+      const seatY = st.ride === 'jetski' || st.ride === 'kayak' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
     inst.root.visible = true;

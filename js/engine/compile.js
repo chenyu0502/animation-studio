@@ -63,6 +63,8 @@ export const SANDCASTLE_W = 170;
 export const SURF = { up: 22, bob: 12, tilt: 0.1 };
 /** 水上摩托車：浮在水面的高度、上下起伏、前後傾斜，座位高度（CHAR_SCALE 前的 px） */
 export const JET = { up: 10, bob: 5, tilt: 0.05, seat: 62 };
+/** 獨木舟：浮在水面的高度、起伏、傾斜，座位高度（坐在船艙裡，很低）；划一下（左右各一槳）的秒數 */
+export const KAYAK = { up: 4, bob: 4, tilt: 0.04, seat: 12, stroke: 1.3 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
@@ -1132,8 +1134,8 @@ export function charState(model, id, t) {
   // 衝浪：和游泳一樣，海邊先走進背景的海裡；到了水裡跳上衝浪板站著，隨著浪上下起伏、前後傾斜（surf 0 → 1）
   // 水上摩托車也一樣，到了水裡跨坐上車（ride = 'jetski'；座位高度 seatH，屁股坐在座位上）
   let surf = 0, surfUp = 0, surfTilt = 0, ride = null;
-  if ((cur?.act === 'surf' || cur?.act === 'jetski') && isPerson) {
-    const jet = cur.act === 'jetski', P = jet ? JET : SURF;
+  if (['surf', 'jetski', 'kayak'].includes(cur?.act) && isPerson) {
+    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', P = jet ? JET : kayak ? KAYAK : SURF;
     const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
     const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
     back = beach ? EZ.io(clamp(edge / wade)) : 0;
@@ -1146,10 +1148,11 @@ export function charState(model, id, t) {
       const ph = t * (jet ? 3.4 : 2.3) + cur.t0 * 3;
       surfUp = surf * (P.up + P.bob * Math.sin(ph));
       surfTilt = surf * P.tilt * Math.sin(ph + 1.1);
-      ride = jet ? 'jetski' : 'surf';
+      ride = jet ? 'jetski' : kayak ? 'kayak' : 'surf';
       // 跳上板子（坐上車）：剛上去時從站姿過渡到衝浪的蹲姿（坐姿）
       if (surf < 1) pose = blendPose(idle(t), pose, EZ.io(surf));
-      if (jet) pose = { ...pose, sitK: EZ.io(surf), seatH: JET.seat * CHAR_SCALE * sizeK(ch) };
+      if (jet || kayak) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
+      if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }
   }
   return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, catchK, dribble, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
