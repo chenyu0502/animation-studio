@@ -1586,3 +1586,19 @@ test('划獨木舟：海邊先走進海裡，再坐進獨木舟，雙手左右�
   // 划槳：半個節奏後前後手交換
   assert.ok(Math.sign(s1.pose.armF[0] - s1.pose.armB[0]) !== Math.sign(s2.pose.armF[0] - s2.pose.armB[0]));
 });
+
+test('立槳：海邊先走進海裡，再站上立槳板，用單頭長槳往後划；換泳裝', () => {
+  const r = normalizeScript({ duration: 7, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '玩立槳', to: 60, dur: 6 }] });
+  assert.equal(r.script.actions[0].do, 'sup');
+  assert.equal(r.script.characters[0].look.outfit, 'swimsuit');
+  const m = compile(r.script);
+  assert.equal(charState(m, 'a', 0.5).act, 'walk');
+  const s1 = charState(m, 'a', 3), s2 = charState(m, 'a', 3.8);
+  assert.equal(s1.ride, 'sup');
+  assert.ok(!s1.pose.sitK, '站著，不是坐著');
+  assert.ok(s1.surf > 0.99);
+  // 划槳：下面那隻手從前面往後拉，半個節奏後位置不一樣
+  assert.ok(Math.abs(s1.pose.armF[0] - s2.pose.armF[0]) > 0.3);
+  for (const w of ['SUP', 'paddleboard', '立槳', '划立槳']) assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: w }] }).script.actions[0].do, 'sup');
+  assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: 'paddle' }] }).script.actions[0].do, 'kayak');
+});

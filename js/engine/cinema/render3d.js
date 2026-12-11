@@ -8,7 +8,7 @@ import { HOOP, charState, flying, groundProps, rimOf, stageX } from '../compile.
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, KAYAK_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, KAYAK_STROKE, supLift, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -436,6 +436,23 @@ function paddle3d(id) {
     return g;
   });
 }
+/** 立槳的單頭長槳：原點是頂端的 T 字握把，桿子往 -y 延伸 1（用的時候乘槳的長度），底端黃色的長槳葉 */
+function supPaddle3d(id) {
+  return solid('sup-paddle:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const m1 = new THREE.MeshStandardMaterial({ color: '#3a3d4d', roughness: 0.5, transparent: true });
+    const m2 = new THREE.MeshStandardMaterial({ color: '#ffb703', roughness: 0.45, transparent: true });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.8, 10), m1);
+    shaft.position.y = -0.4; g.add(shaft);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.1, 10), m1);
+    grip.rotation.x = Math.PI / 2; g.add(grip);
+    const blade = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), m2);
+    blade.scale.set(0.012, 0.13, 0.055); blade.position.y = -0.86; g.add(blade);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return g;
+  });
+}
 /** 衝浪板四周、板尾後面的白色水花（平放在水面上） */
 function surfWake3d(id) {
   return solid('wake:' + id, () => {
@@ -668,8 +685,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
         const th = hm * 0.05, up = ((st.surfUp ?? 0) * S) / U * 0.25, tilt = -(st.surfTilt ?? 0) * st.facing;
         inst.root.position.y += up + th;
         inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);
-        const b = surfboard3d(ch.id);
-        b.scale.setScalar(hm);
+        const b = surfboard3d(ch.id), sup = st.ride === 'sup';
+        b.scale.set(hm * (sup ? 1.3 : 1), hm * (sup ? 1.4 : 1), hm * (sup ? 1.35 : 1)); // 立槳板：比衝浪板長、寬、厚
         b.position.set(X, Y + up + th * 0.5, Z);
         b.rotation.set(0, st.facing < 0 ? Math.PI : 0, tilt * st.facing);
         b.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
@@ -677,6 +694,23 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
         w.scale.set(hm * 0.75, 1, hm * 0.32);
         w.position.set(X - st.facing * hm * 0.2, (st.back ? SEA_LEVEL : Y) + up * 0.6 + 0.01, Z);
         w.children[0].material.opacity = 0.85 * st.surf * (0.75 + 0.25 * Math.sin(t * 6));
+        if (sup) {
+          // 立槳：單頭長槳從上面的手穿過下面的手往下，槳葉插進水裡
+          inst.root.updateMatrixWorld(true);
+          const B2 = inst.bones, hr = (B2.FistR ?? B2.WristR)?.getWorldPosition(new THREE.Vector3()), hl = (B2.FistL ?? B2.WristL)?.getWorldPosition(new THREE.Vector3());
+          const pd = supPaddle3d(ch.id);
+          if (hr && hl) {
+            const [a, b2] = hr.y > hl.y ? [hr, hl] : [hl, hr];
+            const dir = b2.clone().sub(a).normalize();
+            if (dir.y > -0.35) { dir.y = -0.35; const hz = Math.hypot(dir.x, dir.z) || 1, s2 = Math.sqrt(1 - 0.35 * 0.35) / hz; dir.x *= s2; dir.z *= s2; }
+            // 長度：槳葉插到水面下一截；收槳時提起來離開水面
+            const water = (st.back ? SEA_LEVEL : Y) + up * 0.6, len = clamp((a.y - water + hm * (0.1 - 0.25 * supLift(t))) / -dir.y, hm * 0.6, hm * 1.5) + hm * 0.06;
+            pd.scale.setScalar(len);
+            pd.position.copy(a).addScaledVector(dir, -0.06 * hm);
+            pd.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+            pd.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+          } else pd.visible = false;
+        }
       }
       // 在水面游泳：身邊一片半透明的水（海底場景本來就在水裡、海邊游進真的海裡，不畫）
       if ((st.swim > 0 || st.surf > 0) && s.scene !== 'sea' && !st.back) {

@@ -1,7 +1,7 @@
 // 角色骨架：動作 → 姿勢（關節角度），姿勢 → 形狀（交給畫風去畫）。
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
-import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, SUP_STROKE, supLift, supPull } from './core.js';
 import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
@@ -147,6 +147,14 @@ export function personPose(act, tau, u, ctx) {
       p.legF = [0.35 * crouch + 0.15 * air, 0.7 * crouch + 0.3 * air]; p.legB = [-0.1 * crouch, 0.7 * crouch + 0.4 * air];
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
+    }
+    case 'sup': {
+      // 立槳：站在板子上，膝蓋微彎；上面的手握著槳頂端的握把、下面的手握在桿子中段，
+      // 從前面把槳插進水裡往後拉（pull 0 → 1），再提起來往前（和 render.js 的槳、three3d.js 同一個節奏）
+      const pull = supPull(ctx.time);
+      p.legF = [0.1, 0.18]; p.legB = [-0.1, 0.18]; p.bodyY = -6;
+      p.armF = [lerp(1.25, 0.2, pull), 0.25]; p.armB = [lerp(1.9, 1.5, pull), 0.95];
+      p.lean = 0.2 - 0.12 * pull; p.expr = 'happy'; break;
     }
     case 'kayak': {
       // 划獨木舟：坐在船艙裡，腿往前伸直（藏在船身裡），雙手握著槳，左右輪流往後划（和 render.js 的槳同一個節奏）
@@ -331,6 +339,7 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
 
 /** 獨木舟划一下（左右各一槳）的秒數（和 compile.js 的 KAYAK.stroke 一樣） */
 export const KAYAK_STROKE = 1.3;
+export { SUP_STROKE, supLift, supPull };
 
 /** 以 at（臉的座標，會跟著頭轉）為準的小矩形：中心 (x, y)、半寬 w、半高 h */
 const rectAt = (at, x, y, w, h) => [at(x - w, y - h), at(x + w, y - h), at(x + w, y + h), at(x - w, y + h)];
@@ -672,7 +681,7 @@ function drawPerson(pt, ch, st, drawProp) {
   }
   if (!peep) for (const a of accs) if (a.where === 'head') drawHeadAccessory(pt, a, T, tr, hc, R, p, f, key);
   const head = tr(hc);
-  return { head, hand, top: head[1] - R * 1.1, scale: S, mouth: tr([hc[0] + R * 0.25, hc[1] + R * 0.5]) };
+  return { head, hand, hands: [tr(handF), tr(handB)], top: head[1] - R * 1.1, scale: S, mouth: tr([hc[0] + R * 0.25, hc[1] + R * 0.5]) };
 }
 
 /** 依表情挑 Kenney 的頭：驚嚇、生氣／專注、其他 */

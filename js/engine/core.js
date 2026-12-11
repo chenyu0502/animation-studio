@@ -101,3 +101,16 @@ export function hexToRgb(h) {
 export const rgbToHex = ([r, g, b]) => '#' + [r, g, b].map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
 export const mix = (a, b, u) => { const A = hexToRgb(a), B = hexToRgb(b); return rgbToHex(A.map((v, i) => lerp(v, B[i], u))); };
 export const shade = (c, k) => (k >= 0 ? mix(c, '#ffffff', k) : mix(c, '#1a1020', -k));
+
+/** 立槳划一下的秒數（和 compile.js 的 SUP.stroke 一樣） */
+export const SUP_STROKE = 1.6;
+/** 立槳划槳的進度：0 是槳在前面剛插進水裡，1 是拉到身體後面；前 65% 的時間往後拉，之後提起來往前（2D、3D 同一個節奏） */
+/** 立槳收槳（提起來往前）的程度：0 是槳葉在水裡，1 是提到最高 */
+export function supLift(time) {
+  const ph = (((time / SUP_STROKE) % 1) + 1) % 1;
+  return ph < 0.65 ? 0 : Math.sin(Math.PI * (ph - 0.65) / 0.35);
+}
+export function supPull(time) {
+  const ph = (((time / SUP_STROKE) % 1) + 1) % 1;
+  return ph < 0.65 ? EZ.io(ph / 0.65) : 1 - EZ.io((ph - 0.65) / 0.35);
+}

@@ -2,7 +2,8 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
-import { CHAR_SCALE, EZ, GROUND, clamp, lerp } from './core.js';
+import { CHAR_SCALE, EZ, GROUND, clamp, lerp, supLift, supPull } from './core.js';
+export { supLift };
 import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
@@ -161,6 +162,7 @@ const PEOPLE_CLIPS = {
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   jetski: { clip: 'SitDown', hold: true, ride: true },
   kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
+  sup: { clip: 'Idle', loop: true, sup: true }, // 立槳：站在板子上，一手在上握握把、一手在下握桿子，往後划（applyPose）
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
@@ -1150,6 +1152,15 @@ export function applyPose(inst, st, t, height) {
       turnKnee(inst, 'R', -0.35); turnKnee(inst, 'L', -0.25);
       fixShoes(inst);
     }
+    // 立槳：右手在上（握槳頂端的握把，舉在胸前上方），左手在下往前伸（握桿子中段），從前面往後拉
+    if (C.sup && B.UpperArmR && B.UpperArmL) {
+      const pull = supPull(t), k = clamp(st.surf ?? 1);
+      turnSide(inst, B.UpperArmR, lerp(1.9, 1.45, pull) * k); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.9 * k);
+      turnSide(inst, B.UpperArmL, lerp(1.2, 0.25, pull) * k); if (B.LowerArmL) turnSide(inst, B.LowerArmL, 0.25 * k);
+      turnSide(inst, B.UpperArmR, 0.25 * k, [0, 0, 1]); turnSide(inst, B.UpperArmL, -0.2 * k, [0, 0, 1]);
+      turnKnee(inst, 'R', -0.2 * k); turnKnee(inst, 'L', -0.2 * k); turnHip(inst, 'R', 0.1 * k); turnHip(inst, 'L', 0.1 * k);
+      fixShoes(inst);
+    }
     // 放風箏：右手往風箏的方向舉高（往後上方時轉過頭頂），手肘微彎
     if (st.kite?.arm > 0 && B.UpperArmR) { const k = Math.min(1, st.kite.arm); turnSide(inst, B.UpperArmR, KITE_OUT * k, [0, 0, 1]); turnSide(inst, B.UpperArmR, Math.min(2.6, st.kite.arm) * 0.85); }
     // 接飛盤：右手往前上方伸出去
@@ -1323,7 +1334,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const head = B.Head ? world(B.Head) : [st.x, GROUND - height * 0.8];
     const hand = B.FistR ? world(B.FistR) : inst.animal ? [head[0] + height * 0.15 * st.facing, head[1] + height * 0.1] : [st.x + 40 * st.facing, GROUND - height * 0.4];
     const headR = height * (inst.animal ? 0.16 : 0.27);
-    anchors[ch.id] = { head: [head[0], head[1] - headR * 0.6], hand, top: head[1] - headR * 1.5, scale: S, mouth: [head[0] + headR * 0.4 * st.facing, head[1]] };
+    anchors[ch.id] = { head: [head[0], head[1] - headR * 0.6], hand, hands: B.FistR && B.FistL ? [world(B.FistR), world(B.FistL)] : null, top: head[1] - headR * 1.5, scale: S, mouth: [head[0] + headR * 0.4 * st.facing, head[1]] };
   }
   renderer.render(scene, camera);
   ctx.save();
