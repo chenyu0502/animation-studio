@@ -2,8 +2,8 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
-import { CHAR_SCALE, EZ, GROUND, clamp, lerp, supLift, supPull } from './core.js';
-export { supLift };
+import { CHAR_SCALE, EZ, GROUND, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
+export { supLift, PEDAL_STROKE };
 import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
@@ -162,6 +162,7 @@ const PEOPLE_CLIPS = {
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   jetski: { clip: 'SitDown', hold: true, ride: true },
   kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
+  pedalboat: { clip: 'SitDown', hold: true, ride: true, pedal: true }, // 騎腳踏船：坐著，兩腳輪流踩踏板（applyPose）
   tow: { clip: 'SitDown', hold: true, ride: true }, // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤
   bananaboat: { clip: 'SitDown', hold: true, ride: true }, // 坐香蕉船：跨坐，骨盆對準座位，雙手往前抓把手（applyPose 和水上摩托車一樣）
   sup: { clip: 'Idle', loop: true, sup: true }, // 立槳：站在板子上，一手在上握握把、一手在下握桿子，往後划（applyPose）
@@ -1142,6 +1143,13 @@ export function applyPose(inst, st, t, height) {
       const w = C.paddle ? Math.sin(t * Math.PI * 2 / KAYAK_STROKE) : 0;
       // 划獨木舟：腿往下壓一點，整條藏在船身裡（不從船頭露出來）
       if (C.paddle) { turnHip(inst, 'R', -0.35 * k); turnHip(inst, 'L', -0.35 * k); fixShoes(inst); }
+      // 騎腳踏船：兩腳輪流踩（大腿上下、膝蓋一彎一伸，左右差半圈）
+      if (C.pedal) {
+        const p = t * Math.PI * 2 / PEDAL_STROKE;
+        turnHip(inst, 'R', 0.3 * Math.sin(p) * k); turnKnee(inst, 'R', -0.45 * (1 - Math.cos(p)) * k);
+        turnHip(inst, 'L', -0.3 * Math.sin(p) * k); turnKnee(inst, 'L', -0.45 * (1 + Math.cos(p)) * k);
+        fixShoes(inst);
+      }
       for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], (C.paddle ? 1.0 + (sd === 'R' ? 0.35 : -0.35) * w : 0.75) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k); }
     }
     // 衝浪：兩腳前後張開、膝蓋彎，前手往前、後手往後張開保持平衡，身體跟著浪輕輕晃
@@ -1305,7 +1313,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const height = heightOf(s);
     const k = height * inst.unit;
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
-    const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
+    const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height) : null;
     if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
     else applyPose(inst, st, t, height);
@@ -1328,7 +1336,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const now = inst.root.localToWorld(pel.clone());
       inst.root.position.x += (st.x - now.x) * sk;
       // 水上摩托車：座位在海面上（海邊縮小、移到背景的海裡，跟著浪起伏）
-      const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
+      const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
     inst.root.visible = true;

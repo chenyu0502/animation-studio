@@ -1637,3 +1637,17 @@ test('香蕉船：同時坐的人坐同一條船，依上船位置排位子，�
   assert.deepEqual(r2.script.actions.filter((a) => a.do === 'bananaboat').map((a) => a.boat), ['banana1', 'banana2']);
   assert.deepEqual(r2.script.actions.filter((a) => a.do === 'tow').map((a) => [a.who, a.boat]), [['boatman1', 'banana1'], ['boatman2', 'banana2']]);
 });
+
+test('騎腳踏船：海邊先走進海裡，再坐上腳踏船，兩腳輪流踩；換泳裝', () => {
+  const r = normalizeScript({ duration: 7, scene: 'beach', characters: [{ id: 'a', voice: 'girl', x: 30 }], actions: [{ t: 0.2, who: 'a', do: '騎腳踏船', to: 60, dur: 6 }] });
+  assert.equal(r.script.actions[0].do, 'pedalboat');
+  assert.equal(r.script.characters[0].look.outfit, 'swimsuit');
+  const m = compile(r.script);
+  assert.equal(charState(m, 'a', 0.5).act, 'walk');
+  const s1 = charState(m, 'a', 3), s2 = charState(m, 'a', 3.45);
+  assert.equal(s1.ride, 'pedal');
+  assert.equal(s1.pose.sitK, 1);
+  // 踩踏板：半圈之後前後腳交換
+  assert.ok(Math.sign(s1.pose.legF[1] - s1.pose.legB[1]) !== Math.sign(s2.pose.legF[1] - s2.pose.legB[1]));
+  for (const w of ['天鵝船', 'pedal boat', '踩腳踏船']) assert.equal(normalizeScript({ characters: [{ id: 'a' }], actions: [{ who: 'a', do: w }] }).script.actions[0].do, 'pedalboat');
+});

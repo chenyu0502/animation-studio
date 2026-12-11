@@ -8,7 +8,7 @@ import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, KAYAK_STROKE, supLift, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -490,6 +490,50 @@ function bananaTow3d(id, n, gap, sb) {
     return g;
   });
 }
+/**
+ * 天鵝腳踏船（單位是 2D 的 px，乘 S / U；原點是騎的人腳底的水面，船頭朝 +x）：和 2D 的 drawPedalBoat 同一個側面形狀，
+ * 白色船身、下半截彩色，船頭天鵝的脖子、頭、橘色的嘴，座位的椅背，船尾的槳輪（userData.wheel）、腳前面的踏板（userData.crank）
+ */
+function pedalBoat3d(id) {
+  return solid('pedal:' + id, () => {
+    const { THREE } = three();
+    const g = new THREE.Group();
+    const col = SURF_COLORS[([...id].reduce((n, q) => n + q.charCodeAt(0), 0) + 2) % SURF_COLORS.length];
+    const mat = (c, r = 0.4) => new THREE.MeshStandardMaterial({ color: c, roughness: r, transparent: true });
+    const white = mat('#f7f9fc', 0.35), dark = mat('#2b2d42', 0.6);
+    const ext = (pts, depth, m, parent = g) => {
+      const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 5, bevelThickness: 5, bevelSegments: 2 });
+      geo.translate(0, 0, -depth / 2);
+      const o = new THREE.Mesh(geo, m); parent.add(o); return o;
+    };
+    const deck = 38;
+    // 船身中間的座艙低一截，看得到騎的人在踩踏板
+    ext([[-122, deck + 6], [-72, deck + 6], [-64, 20], [78, 20], [88, deck + 4], [96, deck + 4], [128, deck - 4], [110, 2], [70, -10], [-100, -10], [-124, 6]], 96, white);
+    ext([[-122, 14], [116, 16], [110, 2], [70, -10], [-100, -10], [-124, 6]], 104, mat(col, 0.35));
+    ext([[-62, deck], [-58, 94], [-50, 102], [-42, 94], [-34, deck]], 70, mat(col, 0.45)); // 椅背
+    // 天鵝：脖子沿著一條 S 形曲線，頭、橘色的嘴、黑眼睛
+    const neck = new THREE.CatmullRomCurve3([[92, deck], [118, 70], [98, 110], [112, 150]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(neck, 24, 10, 10), white));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(15, 16, 12), white); head.position.set(116, 152, 0); g.add(head);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(6, 24, 10), mat('#ff9f1c', 0.4)); beak.rotation.z = -Math.PI / 2 - 0.3; beak.position.set(136, 150, 0); g.add(beak);
+    for (const z of [-9, 9]) { const e = new THREE.Mesh(new THREE.SphereGeometry(2.6, 8, 6), dark); e.position.set(122, 157, z); g.add(e); }
+    // 船尾的槳輪
+    const wheel = new THREE.Group(); wheel.position.set(-128, 18, 0); g.add(wheel); g.userData.wheel = wheel;
+    const wood = mat('#8d6e4f', 0.7);
+    for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(6, 30, 40), wood); p.rotation.z = (i * Math.PI) / 3; p.position.set(Math.sin(i * Math.PI / 3) * -15, Math.cos(i * Math.PI / 3) * 15, 0); wheel.add(p); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 46, 12), mat('#5c4632', 0.7)); hub.rotation.x = Math.PI / 2; wheel.add(hub);
+    // 踏板：腳前面的曲柄（兩邊各一個踏板，差半圈）
+    ext([[54, 20], [58, 34], [66, 34], [70, 20]], 20, dark);
+    const crank = new THREE.Group(); crank.position.set(62, 34, 0); g.add(crank); g.userData.crank = crank;
+    for (const [z, s] of [[-12, 1], [12, -1]]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(4, 16, 3), dark); arm.position.set(0, s * 7, z); crank.add(arm);
+      const pd = new THREE.Mesh(new THREE.BoxGeometry(14, 4, 10), dark); pd.position.set(0, s * 14, z + (z > 0 ? 5 : -5)); crank.add(pd);
+    }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    return g;
+  });
+}
 /** 立槳的單頭長槳：原點是頂端的 T 字握把，桿子往 -y 延伸 1（用的時候乘槳的長度），底端黃色的長槳葉 */
 function supPaddle3d(id) {
   return solid('sup-paddle:' + id, () => {
@@ -679,7 +723,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
       const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
       // 騎水上摩托車：坐下動畫的骨盆位置（量的時候會動到骨架，要在擺姿勢之前）
-      const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
+      const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
@@ -741,6 +785,27 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
         w.scale.set(hm * 0.6, 1, hm * 0.35);
         w.position.set(X, sea + 0.01, Z);
         w.children[0].material.opacity = 0.7 * st.surf * (0.75 + 0.25 * Math.sin(t * 7));
+      } else if (st.surf > 0 && st.ride === 'pedal') {
+        // 腳踏船：浮在海面上輕輕晃，骨盆對準座位；船尾的槳輪跟著踩踏的節奏轉
+        const sea = st.back ? SEA_LEVEL : Y, up = ((st.surfUp ?? 0) * S) / U * 0.4, tilt = -(st.surfTilt ?? 0) * st.facing;
+        const b = pedalBoat3d(ch.id);
+        b.scale.setScalar(S / U);
+        b.position.set(X, sea + up, Z);
+        b.rotation.set(0, st.facing < 0 ? Math.PI : 0, tilt * st.facing);
+        b.traverse((m) => { if (m.isMesh) m.material.opacity = clamp(st.surf * 1.5); });
+        b.userData.wheel.rotation.z = -t * Math.PI * 2 / PEDAL_STROKE * 0.5;
+        b.userData.crank.rotation.z = -t * Math.PI * 2 / PEDAL_STROKE;
+        if (ridePel) {
+          inst.root.updateMatrixWorld(true);
+          const now = inst.root.localToWorld(ridePel.clone()), sk = clamp(st.pose?.sitK ?? 0);
+          inst.root.position.x += (X - now.x) * sk;
+          inst.root.position.y += (sea + up + (st.pose?.seatH ?? 0) / U - now.y) * sk;
+        }
+        inst.root.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), tilt);
+        const w = surfWake3d(ch.id);
+        w.scale.set(hm * 0.75, 1, hm * 0.4);
+        w.position.set(X - st.facing * hm * 0.3, sea + 0.01, Z);
+        w.children[0].material.opacity = 0.6 * st.surf * (0.75 + 0.25 * Math.sin(t * 5));
       } else if (st.surf > 0 && st.ride === 'jetski') {
         // 水上摩托車：浮在海面上跟著浪起伏、前後傾斜；骨盆對準座位（跨坐），四周一圈白色水花
         const sea = st.back ? SEA_LEVEL : Y, up = ((st.surfUp ?? 0) * S) / U * 0.4, tilt = -(st.surfTilt ?? 0) * st.facing;

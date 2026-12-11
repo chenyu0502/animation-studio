@@ -67,6 +67,8 @@ export const JET = { up: 10, bob: 5, tilt: 0.05, seat: 62 };
 export const KAYAK = { up: 4, bob: 4, tilt: 0.04, seat: 12, stroke: 1.3 };
 /** 立槳（SUP）：站在又長又寬的板子上，浪小、晃得少；stroke 是划一下的秒數 */
 export const SUP = { up: 6, bob: 4, tilt: 0.04, stroke: 1.6 };
+/** 腳踏船：船身寬、晃得少；seat 是座位高度 */
+export const PEDAL = { up: 3, bob: 3, tilt: 0.03, seat: 60 };
 /** 香蕉船：被快艇拖著、一路彈跳（bob 大、晃得快）；seat 是座位（香蕉管子頂端）的高度，gap 是一個位子的長度，go 是沒寫 to 時往前開多遠 */
 export const BANANA = { up: 6, bob: 9, tilt: 0.06, seat: 40, gap: 62, go: 460 };
 /**
@@ -1171,8 +1173,8 @@ export function charState(model, id, t) {
   // 衝浪：和游泳一樣，海邊先走進背景的海裡；到了水裡跳上衝浪板站著，隨著浪上下起伏、前後傾斜（surf 0 → 1）
   // 水上摩托車也一樣，到了水裡跨坐上車（ride = 'jetski'；座位高度 seatH，屁股坐在座位上）
   let surf = 0, surfUp = 0, surfTilt = 0, ride = null, banana = null;
-  if (['surf', 'jetski', 'kayak', 'sup', 'bananaboat', 'tow'].includes(cur?.act) && isPerson) {
-    const jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', tow = cur.act === 'tow', ban = cur.act === 'bananaboat' || tow, P = jet ? JET : kayak ? KAYAK : sup ? SUP : ban ? BANANA : SURF;
+  if (['surf', 'jetski', 'kayak', 'sup', 'bananaboat', 'tow', 'pedalboat'].includes(cur?.act) && isPerson) {
+    const ped = cur.act === 'pedalboat', jet = cur.act === 'jetski', kayak = cur.act === 'kayak', sup = cur.act === 'sup', tow = cur.act === 'tow', ban = cur.act === 'bananaboat' || tow, P = ped ? PEDAL : jet ? JET : kayak ? KAYAK : sup ? SUP : ban ? BANANA : SURF;
     const beach = model.script.scene === 'beach', edge = Math.min(t - cur.t0, cur.t1 - t);
     const wade = beach ? Math.min(WADE, (cur.t1 - cur.t0) * 0.3) : 0;
     back = beach ? EZ.io(clamp(edge / wade)) : 0;
@@ -1185,7 +1187,7 @@ export function charState(model, id, t) {
       const ph = t * (jet ? 3.4 : ban ? 4.2 : 2.3) + cur.t0 * 3;
       surfUp = surf * (P.up + P.bob * Math.sin(ph));
       surfTilt = surf * P.tilt * Math.sin(ph + 1.1);
-      ride = jet ? 'jetski' : kayak ? 'kayak' : sup ? 'sup' : ban ? 'banana' : 'surf';
+      ride = ped ? 'pedal' : jet ? 'jetski' : kayak ? 'kayak' : sup ? 'sup' : ban ? 'banana' : 'surf';
       // 跳上板子（坐上車）：剛上去時從站姿過渡到衝浪的蹲姿（坐姿）
       if (surf < 1) pose = blendPose(idle(t), pose, EZ.io(surf));
       // 香蕉船：坐到自己的位子上（整條船的位置 − 前面幾個位子），跟著船一起被拖著走
@@ -1198,7 +1200,7 @@ export function charState(model, id, t) {
         facing = g.dir;
         banana = { id: g.id, seat: cur.boatSeat, n: g.n, x: bx, dir: g.dir };
       }
-      if (jet || kayak || ban) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
+      if (jet || kayak || ban || ped) pose = { ...pose, sitK: EZ.io(surf), seatH: P.seat * CHAR_SCALE * sizeK(ch) };
       if (tow && g) pose = { ...pose, sitK: 1, seatH: TOW.seatH * CHAR_SCALE };
       if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }

@@ -4,7 +4,7 @@ import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
 import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
 import { BANANA, TOW, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
-import { KAYAK_STROKE, drawCharacter, supLift } from './rig.js';
+import { KAYAK_STROKE, PEDAL_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
 import { drawEffect, drawProp, fxDuration } from './things.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
@@ -343,11 +343,12 @@ function onBoard(c, st, S, ch, draw, part = 'all', t = 0) {
     return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), hands: an.hands?.map(P), top: typeof an.top === 'number' ? an.top - up : an.top };
   }
   if (part === 'front') { c.restore(); return null; }
-  if (st.ride === 'jetski' || st.ride === 'banana') {
+  if (st.ride === 'jetski' || st.ride === 'banana' || st.ride === 'pedal') {
     // 香蕉船的船身（整條，連同前面的快艇）在 drawBananaTow 另外畫，這裡只畫人
-    if (st.ride === 'jetski') {
+    if (st.ride !== 'banana') {
       c.globalAlpha = clamp(st.surf * 1.5);
-      drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
+      if (st.ride === 'pedal') drawPedalBoat(c, px, py, st.facing, S, col, st.pose?.seatH ?? 60 * S, t, part !== 'back'); // 3D 畫的人腳的位置不一樣，不畫 2D 的踏板
+      else drawJetski(c, px, py, st.facing, S, col, (st.pose?.seatH ?? 62 * S));
       c.globalAlpha = 1;
     }
     const an = draw();
@@ -458,6 +459,56 @@ function drawBananaTow(c, st, S, t) {
   for (let i = 0; i < b.n; i++) {
     const hx = -i * gap + 30 * S;
     c.beginPath(); c.moveTo(X(hx - 8 * S), Y(h + r)); c.quadraticCurveTo(X(hx), Y(h + r + 20), X(hx + 8 * S), Y(h + r)); c.stroke();
+  }
+  c.restore();
+}
+
+/**
+ * 天鵝腳踏船（側面）：白色的船身、下半截角色的顏色，船頭一隻天鵝（彎彎的長脖子、橘色的嘴），
+ * 騎的人後面一片椅背，腳前面一組踏板（曲柄跟著腳一起轉），船尾一個槳輪也跟著轉
+ */
+function drawPedalBoat(c, x, y, f, S, col, seatH, t, pedals = true) {
+  const X = (dx) => x + f * dx * S, Y = (dy) => y - dy * S, deck = 38, sh = seatH / S;
+  const w = t * Math.PI * 2 / PEDAL_STROKE;
+  c.save();
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // 船尾的槳輪：一圈槳片繞著輪軸轉，下半截在水裡
+  const wx = X(-128), wy = Y(18), R = 30 * S;
+  c.strokeStyle = '#8d6e4f'; c.lineWidth = 6 * S;
+  for (let i = 0; i < 6; i++) {
+    const a = w * 0.5 * f + (i * Math.PI) / 3;
+    c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + Math.cos(a) * R, wy + Math.sin(a) * R); c.stroke();
+  }
+  c.fillStyle = '#5c4632'; c.beginPath(); c.arc(wx, wy, 7 * S, 0, Math.PI * 2); c.fill();
+  // 天鵝的脖子和頭（畫在船身後面，脖子從船頭長出來）
+  c.strokeStyle = '#ffffff'; c.lineWidth = 20 * S;
+  c.beginPath(); c.moveTo(X(92), Y(deck)); c.bezierCurveTo(X(150), Y(70), X(70), Y(110), X(112), Y(150)); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,0.15)'; c.lineWidth = 2 * S;
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X(116), Y(152), 15 * S, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#ff9f1c'; c.beginPath(); c.moveTo(X(126), Y(158)); c.lineTo(X(150), Y(148)); c.lineTo(X(126), Y(144)); c.closePath(); c.fill();
+  c.fillStyle = '#1c1d2b'; c.beginPath(); c.arc(X(120), Y(157), 2.6 * S, 0, Math.PI * 2); c.fill();
+  // 船身
+  const hull = [[-122, deck + 6], [96, deck + 4], [128, deck - 4], [110, 2], [70, -10], [-100, -10], [-124, 6]];
+  c.beginPath(); hull.forEach(([dx, dy], i) => (i ? c.lineTo(X(dx), Y(dy)) : c.moveTo(X(dx), Y(dy)))); c.closePath();
+  c.fillStyle = '#f7f9fc'; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2.5 * S; c.stroke();
+  c.fillStyle = col;
+  c.beginPath(); c.moveTo(X(-122), Y(14)); c.lineTo(X(116), Y(16)); c.lineTo(X(110), Y(2)); c.lineTo(X(70), Y(-10)); c.lineTo(X(-100), Y(-10)); c.lineTo(X(-124), Y(6)); c.closePath(); c.fill();
+  // 天鵝的翅膀（船身側面的白色羽毛線）
+  c.strokeStyle = 'rgba(160,170,190,0.7)'; c.lineWidth = 3 * S;
+  for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(X(-90 + i * 26), Y(deck - 4)); c.quadraticCurveTo(X(-70 + i * 26), Y(22), X(-40 + i * 26), Y(24)); c.stroke(); }
+  // 椅背（騎的人坐在前面）
+  c.fillStyle = col;
+  c.beginPath(); c.moveTo(X(-62), Y(deck)); c.lineTo(X(-58), Y(sh + 50)); c.quadraticCurveTo(X(-50), Y(sh + 58), X(-42), Y(sh + 50)); c.lineTo(X(-34), Y(deck)); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 2 * S; c.stroke();
+  // 踏板：曲柄跟著腳一起轉（左右差半圈）
+  if (!pedals) { c.restore(); return; }
+  const cx = X(78), cy = Y(sh - 22), r = 13 * S;
+  c.fillStyle = '#3a3d4d'; c.beginPath(); c.moveTo(X(70), Y(deck)); c.lineTo(X(74), Y(sh - 22)); c.lineTo(X(82), Y(sh - 22)); c.lineTo(X(86), Y(deck)); c.closePath(); c.fill();
+  c.strokeStyle = '#2b2d42'; c.lineWidth = 4 * S;
+  for (const ph of [0, Math.PI]) {
+    const a = w * f + ph, px2 = cx + Math.cos(a) * r, py2 = cy + Math.sin(a) * r;
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(px2, py2); c.stroke();
+    c.fillStyle = '#2b2d42'; c.fillRect(px2 - 7 * S, py2 - 2.5 * S, 14 * S, 5 * S);
   }
   c.restore();
 }

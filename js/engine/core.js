@@ -114,3 +114,6 @@ export function supPull(time) {
   const ph = (((time / SUP_STROKE) % 1) + 1) % 1;
   return ph < 0.65 ? EZ.io(ph / 0.65) : 1 - EZ.io((ph - 0.65) / 0.35);
 }
+
+/** 腳踏船踩一圈的秒數（2D、3D 的腳和船尾的槳輪同一個節奏） */
+export const PEDAL_STROKE = 0.9;

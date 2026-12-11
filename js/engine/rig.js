@@ -1,7 +1,7 @@
 // 角色骨架：動作 → 姿勢（關節角度），姿勢 → 形狀（交給畫風去畫）。
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
-import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, SUP_STROKE, supLift, supPull } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
 import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
@@ -147,6 +147,13 @@ export function personPose(act, tau, u, ctx) {
       p.legF = [0.35 * crouch + 0.15 * air, 0.7 * crouch + 0.3 * air]; p.legB = [-0.1 * crouch, 0.7 * crouch + 0.4 * air];
       p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
+    }
+    case 'pedalboat': {
+      // 騎腳踏船：坐在座位上，兩腳輪流往前踩踏板（大腿上下、膝蓋一彎一伸，左右差半圈），雙手放在身前的把手上
+      const w = ctx.time * TAU / PEDAL_STROKE;
+      p.legF = [1.5 + 0.2 * s(w), 0.75 - 0.4 * c(w)]; p.legB = [1.5 - 0.2 * s(w), 0.75 + 0.4 * c(w)];
+      p.sitK = 1; p.bodyY = -0.62;
+      p.armF = [0.75, 0.5]; p.armB = [0.7, 0.55]; p.lean = -0.05; p.expr = 'happy'; break;
     }
     case 'tow':
       // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤，身體坐直
@@ -347,7 +354,7 @@ function drawHeadAccessory(pt, acc, T, tr, hc, R, p, f, key) {
 
 /** 獨木舟划一下（左右各一槳）的秒數（和 compile.js 的 KAYAK.stroke 一樣） */
 export const KAYAK_STROKE = 1.3;
-export { SUP_STROKE, supLift, supPull };
+export { SUP_STROKE, PEDAL_STROKE, supLift, supPull };
 
 /** 以 at（臉的座標，會跟著頭轉）為準的小矩形：中心 (x, y)、半寬 w、半高 h */
 const rectAt = (at, x, y, w, h) => [at(x - w, y - h), at(x + w, y - h), at(x + w, y + h), at(x - w, y + h)];
