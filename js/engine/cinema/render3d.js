@@ -949,7 +949,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, o.userData.dy, 0.12));
       continue;
     }
-    const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k);
+    const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k * (PROPS3D[h.hold.kind]?.holdK ?? 1));
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
       o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * (PROPS3D[h.hold.kind].grip ?? 0.3), 0.1));
       o3.rotation.y = h.facing < 0 ? Math.PI : 0;

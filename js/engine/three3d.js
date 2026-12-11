@@ -1407,7 +1407,7 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   const o = propObject(p.kind, p.color);
   // 大小（世界座標的像素）：大型道具照真實高度（3D 人物 200 ＝ 1.55 公尺），其他照 2D 圖的高度（最長邊）
   const eat = 1 - 0.65 * clamp(p.eatK ?? 0);
-  const H = P.hM ? P.hM * (PERSON_H / 1.55) * CHAR_SCALE : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 : 1.3);
+  const H = P.hM ? P.hM * (PERSON_H / 1.55) * CHAR_SCALE : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 * (P.holdK ?? 1) : 1.3);
   if (H < 2) return true;
   // 方向：車這類有車頭的照行進方向（模型車頭預設朝右，nose：-1 朝左）；拿在手上的跟著角色面向
   const f = mode === 'ground' ? (p.facing ? p.facing * (P.nose ?? 1) : 1) : facing;

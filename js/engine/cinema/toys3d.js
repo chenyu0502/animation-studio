@@ -190,8 +190,10 @@ export function makeToy3d(THREE, kind, color) {
       // 牛奶盒：盒身、屋頂形的盒頂、藍色的標籤帶
       add(new THREE.BoxGeometry(0.4, 0.6, 0.4), M('#f7f7f4'), 0, 0.3, 0);
       add(new THREE.BoxGeometry(0.41, 0.24, 0.41), M(col), 0, 0.3, 0);
-      const roof = add(new THREE.CylinderGeometry(0.29, 0.29, 0.4, 3), M('#f7f7f4'), 0, 0.68, 0, 0, 0, Math.PI / 2); roof.rotation.set(0, Math.PI / 2, Math.PI / 2); roof.scale.set(0.5, 1, 1);
-      add(new THREE.BoxGeometry(0.03, 0.1, 0.4), M('#f7f7f4'), 0, 0.8, 0);
+      // 屋頂形的盒頂：三角形斷面往後拉長（從正面看是三角形），屋脊上一片封口
+      const tri = new THREE.Shape([new THREE.Vector2(-0.2, 0), new THREE.Vector2(0.2, 0), new THREE.Vector2(0, 0.17)]);
+      add(new THREE.ExtrudeGeometry(tri, { depth: 0.4, bevelEnabled: false }), M('#f7f7f4'), 0, 0.6, -0.2);
+      add(new THREE.BoxGeometry(0.03, 0.08, 0.4), M('#f7f7f4'), 0, 0.8, 0);
       add(new THREE.SphereGeometry(0.06, 8, 6), M('#ffffff'), 0, 0.3, 0.21);
       g.rotation.y = 0.5;
     },

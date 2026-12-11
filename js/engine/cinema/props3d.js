@@ -4,12 +4,12 @@
 // lean 拿在手上時往面向的方向斜舉（釣竿），握在下端。
 // 大型道具（交通工具、號誌）改用 hM：模型高度（公尺，人約 1.55），z：放在角色後面的深度（車很長，放在舞台上會擋住人）。
 export const PROPS3D = {
-  // 程式產生的道具（toys3d.js，gen：沒有模型檔）。grip：拿在手上時，手在道具高度的哪裡（預設 0.3）；雨傘、氣球的 k 放大到舉著時傘面、氣球在頭的上方
+  // 程式產生的道具（toys3d.js，gen：沒有模型檔）。grip：拿在手上時，手在道具高度的哪裡（預設 0.3），holdK：拿在手上時再放大（小東西拿著才看得清楚）；雨傘、氣球的 k 放大到舉著時傘面、氣球在頭的上方
   balloon: { gen: true, grip: 0, k: 1.5 }, gift: { gen: true }, umbrella: { gen: true, grip: 0.05, k: 1.45 }, kite: { gen: true },
   guitar: { gen: true, lean: 0.85, grip: 0.45 }, skateboard: { gen: true, k: 1.2 }, teddy: { gen: true }, shell: { gen: true, k: 1.4 },
   strawberry: { gen: true }, grapes: { gen: true }, lollipop: { gen: true }, candy: { gen: true, k: 1.1 }, riceball: { gen: true }, dumpling: { gen: true, k: 1.1 },
   milk: { gen: true }, drink: { gen: true }, drum: { gen: true }, crayon: { gen: true, k: 1.1 }, pencil: { gen: true, k: 1.1 }, wand: { gen: true, lean: 0.5, grip: 0.15 },
-  letter: { gen: true, k: 1.1 }, popper: { gen: true }, lantern: { gen: true }, sunflower: { gen: true, grip: 0.2 }, rose: { gen: true, grip: 0.25 }, bouquet: { gen: true, grip: 0.2 },
+  letter: { gen: true, k: 1.1 }, popper: { gen: true, holdK: 1.6 }, lantern: { gen: true }, sunflower: { gen: true, grip: 0.2 }, rose: { gen: true, grip: 0.25, holdK: 1.6 }, bouquet: { gen: true, grip: 0.2 },
   scooter: { gen: true, hM: 0.95, z: -0.9 }, xmastree: { gen: true, hM: 2.4, z: -1.8 },
   // 食物（Ultimate Food Pack，food/）
   apple: { m: 'food/apple' }, greenapple: { m: 'food/apple_green' }, banana: { m: 'food/banana', yaw: 0.4 }, carrot: { m: 'food/carrot', k: 1.1 },
