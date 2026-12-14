@@ -35,3 +35,7 @@ export const propM = (kind) => (M[kind] == null ? undefined : Math.max(MIN_M, M[
 const IMG = { fishingrod: 0.75, guitar: 0.75, skateboard: 0.5, sunflower: 0.55 };
 /** 2D：人物縮放 S（CHAR_SCALE × sizeK）時，道具圖最長邊的像素 */
 export const propPx2d = (kind, S) => (IMG[kind] ?? propM(kind)) * (PERSON_2D / PERSON_M) * S;
+/** 3D 畫風（3D 動畫風、3D 電影風、3D 寫實風）另外調整的：鑰匙的模型細細一支，照最小 0.12 公尺看不清楚，放大兩倍 */
+const M3D = { key: 0.24 };
+/** 3D：道具最長邊的公尺數 */
+export const propM3d = (kind) => M3D[kind] ?? propM(kind);

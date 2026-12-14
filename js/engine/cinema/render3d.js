@@ -7,7 +7,7 @@ import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
-import { propM } from '../propsize.js';
+import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
@@ -642,7 +642,7 @@ function prop3d(key, p, mult) {
   });
   if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
   // 有真實大小（propsize.js）的道具：最長邊 ＝ 真實公尺 × mult（拿著的人的大小、飛行的遠近），和人物身高同一把尺
-  const real = propM(p.kind);
+  const real = propM3d(p.kind);
   o.scale.setScalar(P.hM ?? (real ? real * mult : (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1)) * (1 - 0.65 * clamp(p.eatK ?? 0)));
   o.rotation.set(0, 0, 0);
   return o;
