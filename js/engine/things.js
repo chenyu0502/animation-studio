@@ -283,6 +283,9 @@ function drawHoop(pt, k, x, y, s, f) {
 }
 
 /** 道具的圖往 y 下面延伸多少（sz 單位）：球這類置中對齊的圖，放在地上時下半顆在 y 下面 */
+/** 手拿得動的小道具（有圖、圖高不到 120）：Q 版小鎮風會另外放大（style.propK） */
+export const smallArt = (kind) => (ART_BOX[kind]?.[0] ?? 999) < 120;
+
 export const propFoot = (kind) => { const b = ART_BOX[kind]; return b ? b[2] + b[0] * (1 - b[1]) : 0; };
 function artProp(pt, p, x, y, sz, facing, spin) {
   const box = ART_BOX[p.kind];

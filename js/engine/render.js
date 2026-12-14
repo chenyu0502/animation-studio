@@ -6,7 +6,7 @@ import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
 import { BANANA, TOW, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { KAYAK_STROKE, PEDAL_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
-import { drawEffect, drawProp, fxDuration } from './things.js';
+import { drawEffect, drawProp, fxDuration, smallArt } from './things.js';
 import { BALLS3D } from './cinema/balls3d.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
 
@@ -136,7 +136,10 @@ export function renderFrame(ctx, model, style, tReal) {
   const pt = makePainter(c, style, env);
   // 畫風可以用立體模型畫道具（3D 動畫風）：沒有模型或還沒載入時照舊畫 2D 圖
   // 球和飛盤是同一顆：拿在手上、運球、飛出去、落在地上都一樣大（地上、飛行中的大小 1，拿在手上不跟著角色放大）
-  const prop = (p, x, y, S, f, spin, mode) => { if (mode === 'hold' && BALLS3D.has(p.kind)) S = 1; if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, S, f, spin); };
+  // Q 版小鎮風的小道具（style.propK）：地上、飛行中的小道具原本畫 1 倍、手上的畫 CHAR_SCALE 倍，人物卻是 CHAR_SCALE 倍，
+  // 所以一律換成 CHAR_SCALE × propK；球類要穿過籃框，只乘 propK（拿著、地上、飛行一樣大）
+  const sizeUp = (p, S, mode) => !style.propK || !smallArt(p.kind) ? S : BALLS3D.has(p.kind) ? S * style.propK : S * (mode !== 'hold' && S === 1 ? CHAR_SCALE : 1) * style.propK;
+  const prop = (p, x, y, S, f, spin, mode) => { if (mode === 'hold' && BALLS3D.has(p.kind)) S = 1; if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, sizeUp(p, S, mode), f, spin); };
 
   c.save();
   c.setTransform(k, 0, 0, k, 0, 0);
