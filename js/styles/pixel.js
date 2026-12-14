@@ -29,6 +29,8 @@ export default {
   font: PIXEL_FONT,
   ink: '#1e1a2a',
   onTwos: true,
+  /** 小道具放大倍數（見 render.js sizeUp） */
+  propK: 1.2,
   hiResText: true,
   /** 樹、雲、仙人掌、蘑菇、糖果、柵欄、小屋改用 Kenney 的像素圖（scene.js 的 stamp）；沒有的照樣程式畫 */
   bgArt: (name, tint, tone) => pixelBg(name, tone),
