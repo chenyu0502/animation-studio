@@ -85,8 +85,6 @@ export default {
   font: HAND,
   ink: INK,
   onTwos: true,
-  /** 小道具放大倍數（見 render.js sizeUp） */
-  propK: 1.2,
   headArt: (ch, expr, mouth) => peepArt(ch, expr, mouth),
   ready: () => loadPeeps(SKIN_ON_PAPER),
   boilEvery: 2,

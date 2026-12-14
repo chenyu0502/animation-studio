@@ -11,8 +11,6 @@ export default {
   font: ROUND,
   ink: '#4a3240',
   onTwos: false,
-  /** 小道具放大倍數（見 render.js sizeUp） */
-  propK: 1.2,
 
   sky(ctx, top, bottom) {
     const g = ctx.createLinearGradient(0, 0, 0, H);

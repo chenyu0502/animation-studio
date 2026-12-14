@@ -6,7 +6,8 @@ import { DRIVES, NOSE, SEATS, sizeK } from './script.js';
 import { BANANA, TOW, SEA_K, SEA_Y, charState, flying, groundProps, halfWidth, stageX } from './compile.js';
 import { KAYAK_STROKE, PEDAL_STROKE, drawCharacter, supLift } from './rig.js';
 import { sceneLayers, skyColors, weatherParticles } from './scene.js';
-import { drawEffect, drawProp, fxDuration, smallArt } from './things.js';
+import { drawEffect, drawProp, fxDuration } from './things.js';
+import { propM } from './propsize.js';
 import { BALLS3D } from './cinema/balls3d.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from './painter.js';
 
@@ -136,10 +137,16 @@ export function renderFrame(ctx, model, style, tReal) {
   const pt = makePainter(c, style, env);
   // 畫風可以用立體模型畫道具（3D 動畫風）：沒有模型或還沒載入時照舊畫 2D 圖
   // 球和飛盤是同一顆：拿在手上、運球、飛出去、落在地上都一樣大（地上、飛行中的大小 1，拿在手上不跟著角色放大）
-  // Q 版小鎮風的小道具（style.propK）：地上、飛行中的小道具原本畫 1 倍、手上的畫 CHAR_SCALE 倍，人物卻是 CHAR_SCALE 倍，
-  // 所以一律換成 CHAR_SCALE × propK；球類要穿過籃框，只乘 propK（拿著、地上、飛行一樣大）
-  const sizeUp = (p, S, mode) => !style.propK || !smallArt(p.kind) ? S : BALLS3D.has(p.kind) ? S * style.propK : S * (mode !== 'hold' && S === 1 ? CHAR_SCALE : 1) * style.propK;
-  const prop = (p, x, y, S, f, spin, mode) => { if (mode === 'hold' && BALLS3D.has(p.kind)) S = 1; if (!style.prop3d?.(c, p, x, y, S, f, spin, mode)) drawProp(pt, p, x, y, sizeUp(p, S, mode), f, spin); };
+  // 有真實大小的道具（propsize.js）：照人物大小換算。手上的 S 是拿的人的縮放；地上、飛行中的 S 是 1（照一般人物 CHAR_SCALE），
+  // 天上的風箏這類另外給了縮放的照給的值
+  const charS = (S, mode) => (mode !== 'hold' && S === 1 ? CHAR_SCALE : S);
+  const prop = (p, x, y, S, f, spin, mode) => {
+    const S0 = S;
+    if (mode === 'hold' && BALLS3D.has(p.kind)) S = 1;
+    if (style.prop3d?.(c, p, x, y, propM(p.kind) ? charS(S0, mode) : S, f, spin, mode)) return;
+    if (propM(p.kind)) drawProp(pt, p, x, y, charS(S0, mode), f, spin, true);
+    else drawProp(pt, p, x, y, S, f, spin);
+  };
 
   c.save();
   c.setTransform(k, 0, 0, k, 0, 0);
@@ -220,7 +227,7 @@ export function renderFrame(ctx, model, style, tReal) {
     const k = st.kite, h = anchors[ch.id]?.hand;
     if (!k) continue;
     if (h && k.up > 0.05) drawKiteString(c, h, k, sizeK(ch));
-    prop(k, k.x, k.y, CHAR_SCALE * (1 + 0.3 * k.up), k.facing, k.tilt, 'fly');
+    prop(k, k.x, k.y, CHAR_SCALE * (0.6 + 0.2 * k.up), k.facing, k.tilt, 'fly');
   }
   // 飛行中的道具
   for (const f of flying(model, t)) prop(f, f.wx, f.wy, worldSized(f) ? CHAR_SCALE : 1, f.facing, f.spin, 'fly');

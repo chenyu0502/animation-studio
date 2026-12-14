@@ -2,6 +2,7 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
+import { PERSON_M, propM } from './propsize.js';
 import { CHAR_SCALE, EZ, GROUND, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
 import { SEA_K, SEA_Y } from './compile.js';
@@ -1407,7 +1408,9 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   const o = propObject(p.kind, p.color);
   // 大小（世界座標的像素）：大型道具照真實高度（3D 人物 200 ＝ 1.55 公尺），其他照 2D 圖的高度（最長邊）
   const eat = 1 - 0.65 * clamp(p.eatK ?? 0);
-  const H = P.hM ? P.hM * (PERSON_H / 1.55) * CHAR_SCALE : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 * (P.holdK ?? 1) : 1.3);
+  // 有真實大小（propsize.js）的道具：s 是人物的縮放（render.js 換算過），最長邊 ＝ 真實公尺 × 人物每公尺的像素
+  const H = P.hM ? P.hM * (PERSON_H / PERSON_M) * CHAR_SCALE : propM(p.kind) ? propM(p.kind) * (PERSON_H / PERSON_M) * s * eat
+    : (EXTRA_PROPS[p.kind]?.[3] ?? PROP_ART_H[p.kind] ?? 50) * 0.85 * (P.k ?? 1) * s * eat * (mode === 'hold' ? 0.8 * (P.holdK ?? 1) : 1.3);
   if (H < 2) return true;
   // 方向：車這類有車頭的照行進方向（模型車頭預設朝右，nose：-1 朝左）；拿在手上的跟著角色面向
   const f = mode === 'ground' ? (p.facing ? p.facing * (P.nose ?? 1) : 1) : facing;
@@ -1480,7 +1483,9 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
 function drawBall(ctx, p, x, y, s, spin) {
   const key = 'ball:' + p.kind + '|' + (p.color ?? '');
   if (!solidCache.has(key)) solidCache.set(key, makeBall3d(T.THREE, p.kind, p.color));
-  const o = solidCache.get(key), k = s * (p.scale ?? 1) * (1 - 0.6 * clamp(p.eatK ?? 0));
+  // s 是人物的縮放（render.js 換算過）：球的直徑 ＝ 真實大小（propsize.js）× 人物每公尺的像素
+  const R0 = p.kind === 'frisbee' ? DISC_R : BALL_R;
+  const o = solidCache.get(key), k = (propM(p.kind) * (PERSON_H / PERSON_M) * s) / (2 * R0) * (p.scale ?? 1) * (1 - 0.6 * clamp(p.eatK ?? 0));
   if (k <= 0) return true;
   propSetup();
   const g = propGL.holder;

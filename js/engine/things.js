@@ -2,14 +2,18 @@
 import { RNG, TAU, circlePts, ellipsePts, rectPts, roundRectPts, seg, shade, EZ, xform } from './core.js';
 import { EXTRA_PROPS, fluentArt } from './fluent.js';
 import { EMOTE_FX, drawEmote } from './emote.js';
+import { propM, propPx2d } from './propsize.js';
 
-/** 畫一個道具，(x, y) 是拿著的位置（手或嘴）或地上的位置 */
-export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0) {
+/**
+ * 畫一個道具，(x, y) 是拿著的位置（手或嘴）或地上的位置。
+ * real：s 是人物的縮放（CHAR_SCALE × sizeK），有真實大小（propsize.js）的道具照人物身高換算大小
+ */
+export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0, real = false) {
   const k = p.id ?? p.kind, c = p.color;
   const eat = p.eatK ?? 0;
   const sz = s * (1 - eat * 0.6);
   const R = (P) => (spin ? xform(P, x, y, spin) : P);
-  if (artProp(pt, p, x, y, sz, facing, spin)) return;
+  if (artProp(pt, p, x, y, sz, facing, spin, real)) return;
   switch (p.kind) {
     case 'ball': {
       const col = c ?? '#e0473c';
@@ -283,16 +287,16 @@ function drawHoop(pt, k, x, y, s, f) {
 }
 
 /** 道具的圖往 y 下面延伸多少（sz 單位）：球這類置中對齊的圖，放在地上時下半顆在 y 下面 */
-/** 手拿得動的小道具（有圖、圖高不到 120）：Q 版小鎮風會另外放大（style.propK） */
-export const smallArt = (kind) => (ART_BOX[kind]?.[0] ?? 999) < 120;
-
 export const propFoot = (kind) => { const b = ART_BOX[kind]; return b ? b[2] + b[0] * (1 - b[1]) : 0; };
-function artProp(pt, p, x, y, sz, facing, spin) {
+function artProp(pt, p, x, y, sz, facing, spin, real) {
   const box = ART_BOX[p.kind];
   // 擴充道具沒有程式畫的版本：畫風沒有提供圖時一律用 Fluent 平面版
   const im = box && (pt.style?.propArt?.(p.kind, facing < 0) ?? (EXTRA_PROPS[p.kind] ? fluentArt(EXTRA_PROPS[p.kind][0], '', facing < 0) : null));
   if (!im || sz <= 0) return false;
-  const [h, ay, dy] = box, H = h * sz, Wd = H * im.width / im.height;
+  const asp = im.width / im.height;
+  // 真實大小：圖的最長邊 ＝ 道具真實大小 ÷ 人物身高 × 人物的像素高度；偏移量跟著同比例縮放
+  if (real && propM(p.kind)) sz = propPx2d(p.kind, sz) / Math.max(1, asp) / box[0];
+  const [h, ay, dy] = box, H = h * sz, Wd = H * asp;
   const c = pt.ctx;
   c.save();
   c.translate(x, y); if (spin) c.rotate(spin);

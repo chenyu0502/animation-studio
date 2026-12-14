@@ -7,6 +7,7 @@ import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
 import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
+import { propM } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
@@ -591,7 +592,6 @@ function snowball(key, r) {
   return o;
 }
 
-const BALL_K = 1.15;
 /**
  * 球與飛盤（balls3d.js）：大小和 2D 的圖一樣（mult 和看板一樣），spin 是 2D 的轉角（滾動、飛行、運球時跟著轉）。
  * 回傳的物件原點在球心；dy 是 2D 圖的中心相對 (x, y) 的偏移（公尺，往上為正）
@@ -599,7 +599,8 @@ const BALL_K = 1.15;
 function ball3d(key, p, spin = 0) {
   const o = solid('ball:' + key, () => { const { THREE } = three(); const g = new THREE.Group(); g.add(makeBall3d(THREE, p.kind, p.color)); return g; });
   // 同一顆球拿在手上、運球、飛行、落地都一樣大（半徑約 12 公分，和 2D 的球對人的比例一樣）
-  const k = (BALL_K / U) * (p.scale ?? 1), disc = p.kind === 'frisbee', inner = o.children[0];
+  // 直徑 ＝ 真實大小（propsize.js，公尺）
+  const disc = p.kind === 'frisbee', k = (propM(p.kind) / (2 * (disc ? DISC_R : BALL_R))) * (p.scale ?? 1), inner = o.children[0];
   o.scale.setScalar((disc ? DISC_R : BALL_R) * k);
   if (disc) { o.rotation.set(DISC_TILT * 0.6, 0, -spin * 0.5); inner.rotation.set(0, (p.wx ?? 0) * 0.08, 0); }
   else { o.rotation.set(0, 0, -spin); inner.rotation.set(0.25, 0.6, 0); }
@@ -640,7 +641,9 @@ function prop3d(key, p, mult) {
     return g;
   });
   if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
-  o.scale.setScalar(P.hM ?? (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1) * (1 - 0.65 * clamp(p.eatK ?? 0)));
+  // 有真實大小（propsize.js）的道具：最長邊 ＝ 真實公尺 × mult（拿著的人的大小、飛行的遠近），和人物身高同一把尺
+  const real = propM(p.kind);
+  o.scale.setScalar(P.hM ?? (real ? real * mult : (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1)) * (1 - 0.65 * clamp(p.eatK ?? 0)));
   o.rotation.set(0, 0, 0);
   return o;
 }
@@ -951,7 +954,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       o.position.copy(h.at).add(new THREE.Vector3(h.facing * (0.02 + o.userData.r * 0.5), o.userData.dy, 0.12));
       continue;
     }
-    const o3 = prop3d('hold:' + h.hold.id, h.hold, 0.7 * h.k * (PROPS3D[h.hold.kind]?.holdK ?? 1));
+    const o3 = prop3d('hold:' + h.hold.id, h.hold, propM(h.hold.kind) ? h.k : 0.7 * h.k * (PROPS3D[h.hold.kind]?.holdK ?? 1));
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
       o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * (PROPS3D[h.hold.kind].grip ?? 0.3), 0.1));
       o3.rotation.y = h.facing < 0 ? Math.PI : 0;
@@ -977,7 +980,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
     if (!k || !an) continue;
     const X = an.x + toX(k.x) - toX(st.x), Z = an.z - 0.35;
     // 飛上天時放大（鏡頭離得遠，和 2D 一樣大會看不清楚）
-    const o3 = prop3d('kite:' + ch.id, k, (0.7 + 0.35 * k.up) * (1 + 0.8 * k.up));
+    const o3 = prop3d('kite:' + ch.id, k, (0.8 + 0.35 * k.up) * (1 + 0.8 * k.up));
     if (o3) {
       // 立體風箏：中心在風箏的位置，跟著風左右傾斜；線接到風箏尾巴上面一點（骨架交叉處下方）
       const h = o3.scale.y;
