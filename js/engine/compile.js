@@ -994,8 +994,16 @@ export function charState(model, id, t) {
     facing = s.facing;
     dist = s.dist0 + (s.move ? Math.abs(x - s.x0) : 0);
   }
+  // 講電話中間插的說話：和前後講電話的段落當成同一段（動作時間接著算，手不會重新舉一次，3D 動畫不跳）；對話框照說話那段的時間
+  const say = cur;
+  if (cur?.act === 'phone') {
+    let a = list.indexOf(cur), b = a;
+    while (a > 0 && list[a - 1].act === 'phone' && list[a - 1].t1 >= list[a].t0 - 0.05) a--;
+    while (b < list.length - 1 && list[b + 1].act === 'phone' && list[b + 1].t0 <= list[b].t1 + 0.05) b++;
+    if (a !== b) { cur = { ...cur, t0: list[a].t0, t1: list[b].t1 }; prev = list[a - 1] ?? null; }
+  }
   let pose;
-  const ci = cur ? list.indexOf(cur) : -1;
+  const ci = say ? list.indexOf(say) : -1;
   // 坐著接其他動作：下一段也坐著時，坐下這段結尾不站起來
   const sitNext = (s, k) => s.act === 'sit' && list[k + 1] && list[k + 1].t0 <= s.t1 + 0.05 && seatedFrom(list, k + 1);
   const seat = cur && isPerson && SEATED_OK.has(cur.act) ? seatedFrom(list, ci) : null;
@@ -1135,7 +1143,7 @@ export function charState(model, id, t) {
       : { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, arm, r), lerp(pose.armF?.[1] ?? 0.2, 0.2, r)], head: (pose.head ?? 0) - 0.3 * up, expr: 'happy' };
     hold = null;
   }
-  const talking = cur && (cur.act === 'talk' || cur.phoneTalk) && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0, t1: cur.t1, target: cur.target ?? null } : null;
+  const talking = say && (say.act === 'talk' || say.phoneTalk) && say.text ? { text: say.text, u: seg(t, say.t0, say.t1), t0: say.t0, t1: say.t1, target: say.target ?? null } : null;
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
   if (seat) {

@@ -1692,6 +1692,12 @@ test('日常動作：澆水、播種、採收、講電話、推的中文說法�
   const mid = charState(m2, 'a', 2);
   assert.ok(mid.act === 'phone' && mid.hold?.kind === 'phone' && mid.talking?.text === '喂？');
   assert.ok(charState(m2, 'a', 3).hold?.kind === 'phone' && !charState(m2, 'a', 0.5).hold && !charState(m2, 'a', 5).hold);
+  // 說話開始、結束時動作不跳：動作時間（tau）接著講電話開始算，姿勢連續
+  for (const tt of [1.5, 2.5]) {
+    const A = charState(m2, 'a', tt - 0.01), B = charState(m2, 'a', tt + 0.01);
+    assert.ok(Math.abs(B.tau - A.tau - 0.02) < 1e-6 && B.act === 'phone', '時間連續 ' + tt);
+    assert.ok(Math.abs(B.pose.armF[0] - A.pose.armF[0]) < 0.02 && Math.abs(B.pose.armF[1] - A.pose.armF[1]) < 0.02, '手不重新舉 ' + tt);
+  }
   const { PEOPLE_CLIPS } = await import('../js/engine/three3d.js');
   const names = new Set(['anims', 'anims_ual3', 'anims_daily'].flatMap((f) => {
     const buf = fs.readFileSync(new URL(`../vendor/quaternius/people/${f}.glb`, import.meta.url));
