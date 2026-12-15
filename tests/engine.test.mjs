@@ -1750,3 +1750,22 @@ test('購物推車：推車、推購物車沒寫道具會放一台，把手朝�
   assert.ok(at('k', 0.2).wx - at('k', 6).wx > 150);
   assert.equal(charState(m, 'a', 3).act, 'push');
 });
+
+test('購物車裡放東西：in 填購物車，東西一直看得到，推的時候跟著車走；拿出來之後照常', () => {
+  const { script, notes } = normalizeScript({ duration: 9, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 20 }],
+    props: [{ id: 'k', kind: 'cart', x: 30, facing: 1 }, { id: 'p1', kind: 'apple', in: 'k' }, { id: 'p2', kind: 'milk', in: '購物車' }],
+    actions: [{ t: 0.5, who: 'a', do: 'push', prop: 'k', to: 65, dur: 4 }, { t: 6, who: 'a', do: 'pickup', prop: 'p1', dur: 1.5 }] });
+  assert.deepEqual(notes, []);
+  assert.equal(script.props.find((p) => p.id === 'p2').in, 'k');
+  assert.deepEqual(normalizeScript(script).script, script);
+  const m = compile(script);
+  const at = (id, t) => groundProps(m, t).find((p) => p.id === id);
+  for (const t of [0, 1, 2.5, 4, 5.5]) {
+    const c = at('k', t);
+    for (const id of ['p1', 'p2']) { const g = at(id, t); assert.ok(g, `${id} 在 ${t} 秒看得到`); assert.ok(Math.abs(g.wx - c.wx) < 40 && g.bob > 0, '在車子的籃子裡'); }
+  }
+  assert.ok(at('p1', 5.5).wx - at('p1', 0).wx > 150, '跟著車子往前');
+  assert.equal(at('p1', 8), undefined, '拿出來之後在手上');
+  assert.ok(at('p2', 8));
+  assert.ok(Math.abs(charState(m, 'a', 7).x - at('k', 8).wx) < 160, '走到車子旁邊拿');
+});

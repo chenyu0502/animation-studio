@@ -145,6 +145,8 @@ const PUSH_SPEED = 95;
 const PUSH_2D = 45;
 // 推車這類高的道具：用一般推的姿勢（雙手平伸握把手），車頭跟著推的方向；2D 往前挪多少另外調
 const TALL_PUSH = { cart: 0 };
+// 購物車的籃子：裡面的東西離地多高、一個一個左右隔多遠（舞台像素，乘 CHAR_SCALE）
+const CART_FLOOR = 95, CART_SLOT = 30;
 const push2d = (kind) => TALL_PUSH[kind] ?? PUSH_2D;
 const pushHalf = (kind) => clamp((propPx2d(kind, CHAR_SCALE) || 60) / 2, 14, 110);
 export const reach = (ch) => (ch.kind === 'person' ? 40 : halfWidth(ch) * 0.95);
@@ -266,12 +268,14 @@ export function compile(script) {
   };
   const propPlaceAt = (id, t) => {
     const p = propById[id];
-    let x = stageX(p.x), holder = p.holder;
     const evs = propEvents[id];
+    // 購物車裡的東西：還沒被拿出來前跟著車子走
+    if (p.in && propById[p.in]?.kind === 'cart' && !(evs.length && t >= evs[0].t)) return { x: propPlaceAt(p.in, t).x, holder: null };
+    let x = stageX(p.x), holder = p.holder, gap = 0;
     for (let i = 0; i < evs.length; i++) {
       const e = evs[i];
       if (t < e.t) break;
-      if (e.type === 'hold' || e.type === 'push') holder = e.who;
+      if (e.type === 'hold' || e.type === 'push') { holder = e.who; gap = e.type === 'push' ? e.gap ?? 0 : 0; }
       // 丟出去、還在空中：當成已經在落點。角色這時跑去撿，會跑向球要落下的地方（像狗預判落點），
       // 不會以為球還在丟的人手上而跑反方向。
       if (e.type === 'fly') {
@@ -283,7 +287,9 @@ export function compile(script) {
       if (e.type === 'land' || e.type === 'drop') { holder = null; x = e.x; }
       if (e.type === 'gone') holder = '__gone';
     }
-    return { x: holder && holder !== '__gone' ? placeAt(holder, t).x : x, holder };
+    // 推著走的道具在推的人手前面
+    if (holder && holder !== '__gone') { const h = placeAt(holder, t); return { x: h.x + h.facing * gap, holder }; }
+    return { x, holder };
   };
 
   /**
@@ -913,6 +919,7 @@ export function compile(script) {
   for (const a of script.actions) if (a.do === 'open' && a.prop && propById[a.prop] && opened[a.prop] === undefined) { opened[a.prop] = a.t + a.dur - Math.min(0.5, a.dur * 0.4); opener[a.prop] = a.who; }
   const reveals = {};
   for (const p of script.props) {
+    if (p.in && propById[p.in]?.kind === 'cart') continue; // 購物車裡的東西一直看得到
     let t = p.appear ?? (p.in ? opened[p.in] : undefined);
     // 容器沒人打開：第一次用到這個道具前一下才出現
     if (t === undefined && p.in) { const u = script.actions.find((a) => a.prop === p.id); if (u) t = Math.max(0.1, u.t - 0.3); }
@@ -1308,8 +1315,10 @@ function bounceOf(t0, x0, dir, h0, prop, k = 1) {
 
 /** 落在地上的道具（沒人拿、沒在飛、沒消失） */
 export function groundProps(model, t) {
-  const out = [];
+  const out = [], inCart = [];
   for (const p of model.script.props) {
+    // 購物車裡的東西：還沒被拿出來前畫在車子的籃子裡（等車子的位置算好再放）
+    if (p.in && model.propById[p.in]?.kind === 'cart' && !(model.propEvents[p.id].length && t >= model.propEvents[p.id][0].t)) { inCart.push(p); continue; }
     let holder = p.holder, x = stageX(p.x), state = holder ? 'held' : 'ground', gap = null, pushT = 0, lane = null, x2d = null, d2 = PUSH_2D, face = null;
     for (const e of model.propEvents[p.id]) {
       if (t < e.t) break;
@@ -1336,6 +1345,12 @@ export function groundProps(model, t) {
       }
       out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
+  }
+  for (const p of inCart) {
+    const c = out.find((q) => q.id === p.in);
+    if (!c) continue;
+    const list = inCart.filter((q) => q.in === p.in), i = list.indexOf(p), dx = (i - (list.length - 1) / 2) * CART_SLOT * CHAR_SCALE;
+    out.push({ ...p, wx: c.wx + dx, wx2d: (c.wx2d ?? c.wx) + dx + (c.facing ?? -1) * 24 * CHAR_SCALE, ground: true, scale: 1, bob: CART_FLOOR * CHAR_SCALE, cartOf: c.id, ...(c.pusher ? { pusher: c.pusher, laneK: c.laneK } : {}) });
   }
   // 被打飛、落在地上的雪人帽子
   for (const h of model.hats ?? []) if (t >= h.t1) out.push({ id: 'hat_' + h.prop, kind: 'snowhat', wx: h.x1, ground: true });

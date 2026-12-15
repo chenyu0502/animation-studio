@@ -26,6 +26,8 @@ const VENDOR = new URL('../../../vendor/', import.meta.url).href;
 
 /** 2D 世界座標的像素換成公尺：人在 2D 裡高 200×CHAR_SCALE 像素，3D 裡是 1.55 公尺，兩邊比例一致，擁抱、遞東西的距離才對得上 */
 const U = (200 * CHAR_SCALE) / 1.55;
+// 購物車裡的東西放在籃子底板上（公尺，toys3d.js 的 cart 底板高 0.42）
+const CART_M = 0.44;
 const PERSON_H = 1.55;
 const toX = (x) => (x - W / 2) / U;
 /**
@@ -1033,13 +1035,13 @@ export function renderCinema(ctx, model, style, tReal) {
       // 地上的球：整顆放在地面上；飛盤平放
       const o = ball3d('ground:' + p.id, p, p.spin ?? 0);
       if (p.kind === 'frisbee') o.rotation.set(0, 0, 0);
-      o.position.set(X, stage.world.heightAt(X, -0.15) + o.userData.r + (p.bob ?? 0) / U, -0.15);
+      o.position.set(X, stage.world.heightAt(X, -0.15) + o.userData.r + (p.cartOf ? CART_M : (p.bob ?? 0) / U), -0.15);
       continue;
     }
     const o3 = prop3d('ground:' + p.id, p, 1);
     if (o3) {
       const P = PROPS3D[p.kind], Z = lerp(P.z ?? -0.15, p.pusher ? laneOf(p.pusher) : P.z ?? -0.15, p.laneK ?? 0);
-      o3.position.set(X, stage.world.heightAt(X, Z) + (p.bob ?? 0) / U, Z);
+      o3.position.set(X, stage.world.heightAt(X, Z) + (p.cartOf ? CART_M : (p.bob ?? 0) / U), Z);
       // 開進場／離場的車：車頭朝行進方向（模型原本車頭方向記在 nose，預設朝右）
       if (p.facing && p.facing * (P.nose ?? 1) < 0) o3.rotation.y = Math.PI;
       continue;
@@ -1048,7 +1050,7 @@ export function renderCinema(ctx, model, style, tReal) {
     // 寶箱放後面一點：裡面跳出來的東西落在它前面
     const SZ0 = p.kind === 'chest' ? -0.55 : -0.15, SZ = lerp(SZ0, p.pusher ? laneOf(p.pusher) : SZ0, p.laneK ?? 0);
     // 球這類圖置中對齊的道具：整顆放在地面上，不要下半顆陷進土裡
-    sp.position.set(X, stage.world.heightAt(X, SZ) + (Math.max(6, propFoot(p.kind) * CHAR_SCALE) + (p.bob ?? 0)) / U, SZ);
+    sp.position.set(X, stage.world.heightAt(X, SZ) + Math.max(6, propFoot(p.kind) * CHAR_SCALE) / U + (p.cartOf ? CART_M : (p.bob ?? 0) / U), SZ);
     sp.center.set(0.5, 0.5);
     sp.scale.setScalar(PROP / U);
   }

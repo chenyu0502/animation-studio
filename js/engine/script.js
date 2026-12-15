@@ -125,7 +125,7 @@ export const ACTIONS = {
   plant: ['播種、種東西（蹲下把種子、幼苗放進土裡）', 2.8, false],
   harvest: ['採收（摘菜、拔蘿蔔、摘水果：彎腰從地上拔起來）', 2.5, false],
   phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機，只在講電話時拿出來；要說的話另外寫 talk）', 3, false],
-  push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）', 2.6, false],
+  push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）。購物車（cart）裡可以放東西：道具寫 in 填購物車的 id，推的時候跟著車一起走', 2.6, false],
 };
 
 export const PROPS = {
@@ -661,7 +661,8 @@ export function normalizeScript(raw) {
   for (const p of props) {
     if (!p.in) continue;
     const c = props.find((q) => q.id === p.in && q !== p) ?? props.find((q) => q.kind === propOf(p.in) && q !== p);
-    if (!c || !CONTAINERS.has(c.kind) || c.in) { delete p.in; continue; }
+    // 購物推車也可以放東西（看得到，推的時候跟著車走，不用打開）
+    if (!c || !(CONTAINERS.has(c.kind) || c.kind === 'cart') || c.in) { delete p.in; continue; }
     p.in = c.id; p.holder = null; p.x = c.x;
   }
   /** 滾雪球、舉起時寫明 id 的道具 → 做這個動作的角色 */
