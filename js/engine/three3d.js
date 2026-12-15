@@ -182,7 +182,7 @@ const PEOPLE_CLIPS = {
   shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
   trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
-  pickup: { clip: 'PickUp_Table', fit: true },
+  pickup: { clip: 'PickUp', fit: true }, // 撿東西：模型附的彎腰撿地上（UAL 的 PickUp_Table 是從桌面高度拿，套在 Q 版短手上像在摸臉）
   open: { clip: 'Chest_Open', fit: true }, // 打開箱子、禮物：彎腰掀開
   give: { clip: 'Interact', still: 0.4 },
   eat: { clip: 'Consume', loop: true }, // 左手送到嘴邊（拿著的食物跟著舉起來的手，render3d.js、render.js 的 hand）
@@ -221,6 +221,28 @@ const SKINS = ['#f3c6a5', '#e8b48e', '#f7d4b8', '#d9a07a']; // 膚色（sRGB）
 const BLEND = 0.2;
 const SETTLE = 0.4; // 只播一次的動作播完後，接回待機的秒數
 const LIE = new Set(['sleep', 'fall']);
+const LOOK_IN = 0.35; // 轉頭看說話對象的秒數
+
+/**
+ * 說話時看著對方：說話的人看劇本的 target（沒寫就看最近的人），其他人看最近的那個說話的人。
+ * states：[{ ch, st }]；回傳 id → { dir（對方在左 -1、右 1）, k（轉過去的比例，句子開始、結束時淡入淡出） }
+ */
+export function lookTargets(states, t) {
+  const out = new Map();
+  const people = states.filter((s) => s.ch.kind === 'person' && !s.st.gone && !s.st.swim);
+  const speakers = people.filter((s) => s.st.talking);
+  if (!speakers.length) return out;
+  const ramp = (tk) => EZ.io(clamp((t - tk.t0) / LOOK_IN)) * EZ.io(clamp(((tk.t1 ?? Infinity) - t) / LOOK_IN));
+  const nearest = (s, pool) => pool.filter((o) => o !== s).sort((a, b) => Math.abs(a.st.x - s.st.x) - Math.abs(b.st.x - s.st.x))[0];
+  for (const s of people) {
+    const tk = s.st.talking;
+    const o = tk ? people.find((p) => p !== s && p.ch.id === tk.target) ?? nearest(s, people) : nearest(s, speakers);
+    const k = o ? ramp(tk ?? o.st.talking) : 0;
+    if (!o || !k || Math.abs(o.st.x - s.st.x) < 1) continue;
+    out.set(s.ch.id, { dir: Math.sign(o.st.x - s.st.x), k });
+  }
+  return out;
+}
 /** 每個角色固定的循環相位與播放速度差（依角色 id）：同時站著的人呼吸、晃動才不會整齊劃一 */
 const hash01 = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 export function setPhase(inst, id) {
@@ -1144,6 +1166,12 @@ export function applyPose(inst, st, t, height) {
       if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
     }
     if (C.camera) cameraArms(inst, EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3))));
+    // 看著說話的對象（lookTargets）：頭轉六成、上身轉四成；對方在背後時轉多一點。繞模型的上下軸轉，兩種骨架都一樣
+    if (st.look && !inst.animal && B.Head) {
+      const { dir, k } = st.look, a = dir * (dir === st.facing ? 0.3 : 1.0) * k, torso = B.Torso ?? B.Chest ?? B.Spine;
+      if (torso && torso !== B.Head) turnSide(inst, torso, a * 0.4, [0, 1, 0]);
+      turnSide(inst, B.Head, a * 0.6, [0, 1, 0]);
+    }
     // 揮手：上臂往旁邊舉高（y 軸），前臂來回擺（z 軸）。three.js 載入時會把骨頭名稱的「.」去掉，所以是 UpperArmR
     if (C.wave && B.UpperArmR) {
       const up = EZ.io(clamp(tau / 0.3)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3)));
@@ -1369,6 +1397,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   camera.top = -((py0 - m.f) / m.d); camera.bottom = -((py1 - m.f) / m.d);
   camera.updateProjectionMatrix();
   for (const inst of pool.values()) inst.root.visible = false;
+  const looks = lookTargets(list, t);
   const v = new THREE.Vector3();
   const world = (bone) => { bone.getWorldPosition(v); return [v.x, -v.y]; };
   for (const s of list) {
@@ -1381,7 +1410,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
     const pel = sk > 0 ? seatPelvis(inst, height, st.seat ? 'sit' : st.act) : null;
     if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
-    else applyPose(inst, st, t, height);
+    else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
     inst.root.rotation.set(0, poseYaw(inst, st, inst.animal ? Math.PI / 2 - 0.35 : YAW), 0);
