@@ -1,10 +1,12 @@
 <!doctype html>
 <!--
-  Quaternius「Universal Animation Library」1、2 代免費版（CC0，OpenGameArt）→ Modular Men／Women 骨架的動畫 glb。
+  Quaternius「Universal Animation Library」1、2 代免費版（CC0，OpenGameArt）→ Q 版人物骨架（people/，加 set=people）的動畫 glb。
+  註：3D 寫實風已刪除，vendor/quaternius/modular/ 不在專案裡了；不加 set=people 的目標（Modular Men／Women）與 src=modular 來源
+  要先從 git 紀錄或 Quaternius 官網取回那些檔案才能用。
   用法：把兩個 zip 裡的 AnimationLibrary_Godot_Standard.glb、UAL2_Standard.glb 改名成 tools/ual/ual1.glb、ual2.glb（不進版控），
-  在專案根目錄開本機伺服器，用瀏覽器開 tools/ual-retarget.html?t=men_suit&clips=Walk_Loop,Jump_Start@0-0.6%2BJump_Loop@0-0.25%2BJump_Land@0-0.8:Jump
+  在專案根目錄開本機伺服器，用瀏覽器開 tools/ual-retarget.html?set=people&t=casual_male&clips=Walk_Loop,Jump_Start@0-0.6%2BJump_Loop@0-0.25%2BJump_Land@0-0.8:Jump
   （t＝目標骨架的模型；clips 用逗號分隔，「A+B」接成一段，「名稱@起-迄」取一段秒數，「:新名稱」改名），
-  轉完 window.__glb 是 base64 的 glb，再用 tools/animpack.mjs 壓縮成 vendor/quaternius/modular/anims_*_ual.glb。
+  轉完 window.__glb 是 base64 的 glb，再用 tools/animpack.mjs 壓縮（例如 vendor/quaternius/people/anims_ual3.glb）。
   做法：兩邊都用 T 字型當基準（來源是 A_TPose 片段、目標是綁定姿勢），每根骨頭的世界旋轉＝來源目前的世界旋轉 × 來源基準的反轉 × 目標基準；
   骨盆位置依骨盆高度比例縮放；目標的腳是獨立的 IK 骨頭，位置用小腿末端算，腳才接得上。
 -->

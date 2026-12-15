@@ -17,7 +17,8 @@ https://creativecommons.org/publicdomain/zero/1.0/
    處理方式：OBJ＋MTL 用 obj2gltf 轉成 glb（材質是純色，沒有貼圖），再用 gltf-transform 合併重複頂點、量化。
    單位沿用原檔（Blender 公尺，例如單人床約 2×1.35×3.9、門約 1.7×4.2）。
 
-4. Ultimate Modular Men Pack（modular/men_*.glb，11 位）與 Ultimate Modular Women Pack（modular/women_*.glb，10 位）
+4. Ultimate Modular Men Pack 與 Ultimate Modular Women Pack（3D 寫實風已刪除，模型與動畫檔已不在專案裡；
+   只有 people/anims_ual3.glb 的揮手 Wave 是從 Modular Men 的動畫轉過來的，以下記錄原本的來源與處理）
    來源：https://quaternius.com/packs/ultimatemodularcharacters.html、
    https://quaternius.com/packs/ultimatemodularwomen.html（頁面都標示 CC0），取「Individual Characters/glTF」。
    男：adventurer、beach、casual_2、casual_hoodie、farmer、king、punk、spacesuit、suit、swat、worker
@@ -32,14 +33,14 @@ https://creativecommons.org/publicdomain/zero/1.0/
    檔案取自作者在 OpenGameArt 上傳的版本 https://opengameart.org/content/universal-animation-library
    與 https://opengameart.org/content/universal-animation-library-2（zip 內 License.txt 都是 CC0 1.0）。
    處理方式：用 tools/ual-retarget.html 把其中 24 段動畫轉到 Modular Men／Women 的骨架，
-   再用 tools/animpack.mjs 去掉多餘關鍵格、旋轉改成 16 位元整數，存成 modular/anims_men_ual.glb、modular/anims_women_ual.glb：
+   再用 tools/animpack.mjs 去掉多餘關鍵格、旋轉改成 16 位元整數，原本存成 modular/anims_men_ual.glb、modular/anims_women_ual.glb（已隨 3D 寫實風刪除）：
    Idle_Loop、Idle_Talking_Loop、Dance_Loop、Death01、Hit_Chest、Jog_Fwd_Loop、Sprint_Loop、Walk_Loop、Crouch_Idle_Loop、
    Crouch_Fwd_Loop、Roll、Interact、PickUp_Table、Sitting_Enter、Sitting_Idle_Loop、Sitting_Talking_Loop、
    Jump（Jump_Start 前 0.6 秒＋Jump_Loop 前 0.25 秒＋Jump_Land 前 0.8 秒接成一段）（以上 1 代），
    Consume、Idle_FoldArms_Loop、Idle_No_Loop、Yes、LayToIdle、OverhandThrow、Walk_Carry_Loop、Hit_Knockback（以上 2 代）。
    Q 版人物（people/，3D 動畫風、3D 電影風）也用同一個工具轉（網址加 set=people），存成 people/anims_ual3.glb，32 段：
    上面 1 代的片段（Jump 改名 Jump_UAL，另加 Swim_Fwd_Loop、Spell_Simple_Shoot），2 代的片段再加 Chest_Open。
-   另外兩段不是 UAL：揮手 Wave 取自本資料夾 modular/anims_men.glb（Ultimate Modular Men，CC0），
+   另外兩段不是 UAL：揮手 Wave 取自 Ultimate Modular Men 的動畫（原本的 modular/anims_men.glb，CC0），
    歡呼 Cheer，以及坐下 Sit_Chair（Sit_Chair_Down＋Sit_Chair_Idle 兩輪）、Sit_Floor（Sit_Floor_Down＋Sit_Floor_Idle 兩輪）、
    躺下 Lie（Lie_Down＋Lie_Idle 兩輪）取自 KayKit「Adventurers Character Pack」1.0（Kay Lousberg，www.kaylousberg.com，CC0 1.0），用同一個工具的 src=kaykit,modular 轉。
 

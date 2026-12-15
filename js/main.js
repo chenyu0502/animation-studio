@@ -17,17 +17,17 @@ import pixel from './styles/pixel.js';
 import sketch from './styles/sketch.js';
 import anim3d from './styles/anim3d.js';
 import cinema3d from './styles/cinema3d.js';
-import real3d from './styles/real3d.js';
 import { onModelLoaded } from './engine/three3d.js';
 import { onDinoLoaded, prepareDinos } from './engine/dino2d.js';
-import { onRealLoaded } from './engine/cinema/modular3d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
 import { createCloud } from './cloud.js';
 
-const STYLES = [cozy, pixel, sketch, anim3d, cinema3d, real3d];
+const STYLES = [cozy, pixel, sketch, anim3d, cinema3d];
+/** 已刪除的畫風（3D 寫實風 real3d）：舊作品、記住的選擇改用 3D 電影風 */
+const styleOf = (id) => STYLES.find((s) => s.id === (id === 'real3d' ? 'cinema3d' : id));
 /** 需要另外下載 three.js 與 3D 模型的畫風：選到才載入 */
-const is3d = (s) => s === anim3d || s === cinema3d || s === real3d;
+const is3d = (s) => s === anim3d || s === cinema3d;
 const $ = (id) => document.getElementById(id);
 const view = $('view'), vctx = view.getContext('2d');
 const local = {
@@ -49,7 +49,7 @@ const store = {
 };
 
 const state = {
-  model: null, script: null, style: STYLES.find((s) => s.id === store.get('animate-style', 'cozy')) ?? cozy,
+  model: null, script: null, style: styleOf(store.get('animate-style', 'cozy')) ?? cozy,
   playing: true, frame: 0, start: performance.now(), offset: 0, lastDrawn: -1,
   sound: false, audio: null, audioSrc: null, buffers: new Map(), exporting: false, abort: null, bridge: null, uid: 'local',
   base: null, voicing: false, spoken: -1,
@@ -307,7 +307,7 @@ function buildStylePicker() {
   markStyle();
 }
 /** 換畫風（範例可指定畫風） */
-function pickStyle(id) { const s = STYLES.find((x) => x.id === id); if (!s || state.exporting) return; state.style = s; store.set('animate-style', s.id); markStyle(); if (is3d(s)) load3dStyle(); }
+function pickStyle(id) { const s = styleOf(id); if (!s || state.exporting) return; state.style = s; store.set('animate-style', s.id); markStyle(); if (is3d(s)) load3dStyle(); }
 function markStyle() { for (const b of $('styles').children) b.setAttribute('aria-checked', String(b.dataset.id === state.style.id)); }
 /** 縮圖：每種畫風畫同一格（劇本 40% 的位置），先畫在全尺寸暫存畫布再縮小 */
 function renderThumbs() {
@@ -471,7 +471,6 @@ Promise.all([loadFluent(), sketch.ready()]).then(() => { renderThumbs(); draw(st
 onEmoteLoaded(() => draw(state.frame, true));
 onModelLoaded(() => draw(state.frame, true)); // 3D 畫風的角色、2D 畫風的恐龍模型
 onDinoLoaded(() => draw(state.frame, true));
-onRealLoaded(() => { if (state.style === real3d) draw(state.frame, true); });
 function load3dStyle() { return state.style.ready(state.model?.script.characters, state.model?.script.props, state.model?.script.scene).then(() => { renderThumbs(); draw(state.frame, true); }); }
 if (is3d(state.style)) load3dStyle();
 // 動物頭（兔子、熊貓…，所有畫風都用）載入完成後重畫（載入前先畫成狗頭）

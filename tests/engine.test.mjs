@@ -639,43 +639,6 @@ test('角色建立：運動服、睡衣與冬季服裝（高領毛衣、羽絨�
   sweep(compile(script));
 });
 
-test('3D 寫實風：人物只用寫實模型，依職業、服裝、性別挑，動物照 3D 電影風', async () => {
-  const { realAssign, REAL_CLIPS } = await import('../js/engine/cinema/modular3d.js');
-  const { ACTIONS } = await import('../js/engine/script.js');
-  const fs = await import('node:fs');
-  const cast = [
-    { id: 'a', kind: 'person', name: '警察', voice: 'man' },
-    { id: 'b', kind: 'person', name: '小美', voice: 'woman' },
-    { id: 'c', kind: 'person', name: '小華', voice: 'woman' },
-    { id: 'd', kind: 'person', name: '小明', voice: 'boy' },
-    { id: 'e', kind: 'person', name: 'Amy', voice: 'woman', look: { gender: 'female', outfit: 'office' } },
-    { id: 'f', kind: 'dog', name: '小黃', voice: 'dog' },
-  ];
-  const r = realAssign(cast);
-  assert.equal(r.get('a').model, 'men_swat');
-  assert.notEqual(r.get('b').model, r.get('c').model); // 同性別便服輪流
-  assert.ok(r.get('d').kid && r.get('d').anims === 'anims_men');
-  assert.equal(r.get('e').model, 'women_suit');
-  assert.ok(!r.get('f').real && r.get('f').animal);
-  for (const a of [...r.values()].filter((x) => x.real)) {
-    assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${a.file}.glb`, import.meta.url)), a.file);
-    assert.ok(a.file.startsWith('modular/')); // 不混用 Q 版模型
-  }
-  // 每個劇本動作都有對應的片段，而且男女版的動畫檔（模型附的 + Universal Animation Library 轉的）都有這個名稱
-  const clipsOf = (f) => {
-    const buf = fs.readFileSync(new URL(`../vendor/quaternius/modular/${f}.glb`, import.meta.url));
-    const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
-    return json.animations.map((a) => a.name);
-  };
-  for (const g of ['men', 'women']) {
-    const names = new Set([...clipsOf(`anims_${g}`), ...clipsOf(`anims_${g}_ual`)]);
-    for (const act of Object.keys(ACTIONS).filter((k) => !['ball', 'balloon', 'snowman', 'roar'].includes(k))) {
-      assert.ok(REAL_CLIPS[act], act);
-      assert.ok(names.has(REAL_CLIPS[act].clip), `${g} ${act} ${REAL_CLIPS[act].clip}`);
-    }
-  }
-});
-
 test('3D 全身動物：依名稱挑 Quaternius 模型（恐龍、魚…），每個動作用到的片段在模型裡都有', async () => {
   const fs = await import('node:fs');
   const { assign } = await import('../js/engine/three3d.js');
@@ -966,7 +929,7 @@ test('坐下：沙發最多坐 4 人、坐滿了不再排人上去；別人指�
 
 test('模型、圖片的網址從程式檔的位置算，不從網頁算（網站在 /animate/ 底下）', async () => {
   const fs = await import('node:fs');
-  for (const f of ['js/engine/cinema/render3d.js', 'js/engine/three3d.js', 'js/engine/cinema/modular3d.js']) {
+  for (const f of ['js/engine/cinema/render3d.js', 'js/engine/three3d.js']) {
     const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.ok(!/loadAsync\(\s*[`'"]\.\.?\//.test(src), f);
   }

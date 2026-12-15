@@ -1,5 +1,5 @@
 // 3D 畫風的全身動物、怪物模型（Quaternius，CC0，vendor/quaternius/）：劇本裡的全身動物（critters.js 的代號）
-// 在 3D 動畫風、3D 電影風、3D 寫實風改用這裡的 3D 模型；2D 畫風照舊用 Fluent Emoji 的圖。
+// 在 3D 動畫風、3D 電影風改用這裡的 3D 模型；2D 畫風照舊用 Fluent Emoji 的圖。
 // 這些模型都是 FBX 轉來的：動畫名稱前面帶物種名（TRex_Walk、Rat_Idle…，載入時去掉），材質帶 0.4 的金屬感（載入時拿掉）。
 //
 // 每個模型：dir 資料夾、critter 對應的全身動物代號、h 模型最高點（人＝200）、stride 走路一個循環前進的距離（身高的倍數，

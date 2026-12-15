@@ -21,7 +21,6 @@ import { BEASTS, beastOf, makeBeast } from './beasts3d.js';
 import { CRITTERS, critterLift } from '../critters.js';
 import { SPECIES } from '../species.js';
 import { planShots, shotCamera } from './director.js';
-import { REAL_CLIPS, realAssign, realExtra, realInstance, realLoaded, realWant } from './modular3d.js';
 // 素材的網址要從這個檔案的位置算（模型載入器的相對路徑是從網頁算的：網站放在 /animate/ 底下時會差一層，抓到首頁）
 const VENDOR = new URL('../../../vendor/', import.meta.url).href;
 
@@ -109,9 +108,9 @@ async function loadScenery() {
 export const CITY_BUILDINGS = ['building1_large', 'building1_small', 'building2_large', 'building2_small', 'building3_big', 'building3_small', 'building4'].map((n) => 'buildings/' + n);
 const cityKit = () => new Map(CITY_BUILDINGS.filter((f) => modelLoaded(f)).map((f) => [f.slice(10), modelScene(f)]));
 /** 匯出前：等劇本用到的模型都載入 */
-export async function prepareCinema(cast, real = false, props = [], scene = null) {
+export async function prepareCinema(cast, props = [], scene = null) {
   if (!(await loadCinema())) return false;
-  await Promise.all([...[...rolesOf(cast, real).values()].filter((a) => a.file).map(wantActor), ...props3dFiles(props).map((f) => want(f)), ...(scene === 'city' ? CITY_BUILDINGS.map((f) => want(f)) : [])]);
+  await Promise.all([...[...rolesOf(cast).values()].filter((a) => a.file).map(wantActor), ...props3dFiles(props).map((f) => want(f)), ...(scene === 'city' ? CITY_BUILDINGS.map((f) => want(f)) : [])]);
   return true;
 }
 
@@ -168,12 +167,10 @@ function buildStage(model, key) {
 }
 
 // ---------------------------------------------------------------- 角色
-/** 3D 寫實風（real）的人物用寫實模型（modular3d.js），3D 電影風用 Q 版模型；動物兩邊一樣 */
-const rolesOf = (cast, real) => (real ? realAssign(cast) : assign(cast, true));
-const wantActor = (a) => (a.real ? realWant(a) : want(a.file, a.look));
-const actorLoaded = (a) => (a.real ? realLoaded(a) : modelLoaded(a.file, a.look));
+const rolesOf = (cast) => assign(cast, true);
+const wantActor = (a) => want(a.file, a.look);
+const actorLoaded = (a) => modelLoaded(a.file, a.look);
 /** 寫實人物的身高（公尺）；小孩縮小 */
-const REAL_H = 1.72, KID_K = 0.74;
 const sizeOf = (ch) => sizeK(ch);
 /** 3D 模型的身高（2D 像素，和 three3d.js 的 heightOf 一樣，步伐才對得上移動距離） */
 const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 200) * sizeOf(ch) * CHAR_SCALE;
@@ -182,13 +179,13 @@ const heightPx = (ch, a) => (a.animal ? ANIMALS[a.model].h * (a.scale ?? 1) : 20
 const beastH = (ch, id) => BEASTS[id].h * sizeOf(ch) / (SIZES[SPECIES[ch.species]?.size] ?? 1);
 /** 程式做的貓：腳到耳朵尖的高度（公尺） */
 const CAT_H = 0.62;
-const heightM = (ch, a) => a.real ? REAL_H * (a.kid ? KID_K : 1) * sizeOf(ch) : a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
+const heightM = (ch, a) => a.beast ? beastH(ch, a.beast) : a.cat ? CAT_H * sizeOf(ch) : (a.animal ? (ANIMALS[a.model].h * (a.scale ?? 1)) / 200 : 1) * PERSON_H * sizeOf(ch);
 
 function actor3d(ch, a) {
   const k = ch.id + '|' + a.file + (a.lookKey ?? '');
   let inst = stage.actors.get(k);
   if (!inst) {
-    inst = setPhase(a.real ? realInstance(a) : makeInstance(a), ch.id);
+    inst = setPhase(makeInstance(a), ch.id);
     inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     stage.scene.add(inst.root);
     stage.actors.set(k, inst);
@@ -697,7 +694,7 @@ function propSprite(key, p, style, env, facing) {
 /**
  * @param {CanvasRenderingContext2D} ctx 輸出畫布（通常 1920×1080）
  */
-export function renderCinema(ctx, model, style, tReal, real = false) {
+export function renderCinema(ctx, model, style, tReal) {
   if (!cinemaReady()) return false;
   const { THREE } = three();
   const frame = Math.round(tReal * FPS), t = frame / FPS;
@@ -713,7 +710,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
   gl.renderer.toneMappingExposure = stage.world.exposure;
   stage.world.update(t);
 
-  const roles = rolesOf(s.characters, real);
+  const roles = rolesOf(s.characters);
   // 上了車的人不畫（在車裡）
   const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) })).filter(({ st }) => !st.gone);
   for (const inst of stage.actors.values()) inst.root.visible = false;
@@ -750,8 +747,8 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
-      inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
-      swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
+      inst.root.position.set(X, Y, Z);
+      swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U);
       if (!a.cat && !a.beast) liftLying(inst, st, inst.root.position.y, hm);
       // 衝浪：站在衝浪板上，和板子一起被浪抬高、前後傾斜；板子四周一圈白色水花
       if (st.surf > 0 && st.ride === 'kayak') {
@@ -915,10 +912,10 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const B = inst.bones;
       const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
-      // 有些動作用左手（吃東西送到嘴邊）：明顯比較高的那隻手才是拿東西的手（寫實人物的每個動作；Q 版人物只看吃東西，揮手這類程式舉的手不算）
+      // 有些動作用左手（吃東西送到嘴邊）：明顯比較高的那隻手才是拿東西的手（只看吃東西，揮手這類程式舉的手不算）
       let fist = B.FistR ?? B.WristR;
       const fistL = B.FistL ?? B.WristL;
-      if ((a.real || st.act === 'eat') && fistL && fist && fistL.getWorldPosition(v).y > fist.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = fistL;
+      if (st.act === 'eat' && fistL && fist && fistL.getWorldPosition(v).y > fist.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = fistL;
       const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing, root: inst.root };
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
