@@ -1,7 +1,7 @@
 // 角色骨架：動作 → 姿勢（關節角度），姿勢 → 形狀（交給畫風去畫）。
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
-import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, shootArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
 import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
@@ -145,7 +145,9 @@ export function personPose(act, tau, u, ctx) {
       const crouch = EZ.io(seg(u, 0, 0.3)) * (1 - EZ.io(seg(u, 0.3, 0.42))), air = s(seg(u, 0.38, 0.78) * Math.PI), push = EZ.o(seg(u, 0.4, 0.58));
       p.bodyY = air * 70 - crouch * 22;
       p.legF = [0.35 * crouch + 0.15 * air, 0.7 * crouch + 0.3 * air]; p.legB = [-0.1 * crouch, 0.7 * crouch + 0.4 * air];
-      p.armF = [lerp(1.2, 2.9, push), lerp(1.4, 0.15, push)]; p.armB = [lerp(1.1, 2.8, push), lerp(1.4, 0.2, push)];
+      // 單手投籃：投籃的手（前手）舉球到額頭前上方、出手時往前上方伸直，後手扶在球旁邊（core.js 的 shootArms）
+      const k = shootArms(u);
+      p.armF = [k.up, k.bend]; p.armB = [k.gUp, k.gBend];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
     case 'pedalboat': {

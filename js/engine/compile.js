@@ -81,7 +81,7 @@ export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose } from './rig.js';
-import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, W, clamp, lerp, seg } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, SHOT_REL, W, clamp, lerp, seg } from './core.js';
 
 /** 劇本的 0..100 → 世界座標 x */
 export const stageX = (x) => (x < 0 ? OFF_LEFT_X : x > 100 ? OFF_RIGHT_X : 170 + x * 15.8);
@@ -757,7 +757,7 @@ export function compile(script) {
       if (a.do === 'shoot' && a.hoop && propById[a.hoop]) {
         // 蹲下、跳起來，雙手舉高在最高點把球投出去，高高的拋物線進籃框，從籃網掉下來、在地上彈幾下
         const h = propById[a.hoop], rim = rimOf(h);
-        const rel = t0 + (t1 - t0) * 0.55, from = placeAt(a.who, rel);
+        const rel = t0 + (t1 - t0) * SHOT_REL, from = placeAt(a.who, rel);
         const flight = clamp(Math.abs(rim.x - from.x) / 650, 0.6, 1.1), tEnd = rel + flight, side = h.facing ?? 1;
         // 投不進：打在籃框前緣（離投的人近的那一邊），「鏘」一聲彈出來，往球場那邊掉
         const aimX = a.miss ? rim.x + side * HOOP.r * CHAR_SCALE * 0.9 : rim.x;

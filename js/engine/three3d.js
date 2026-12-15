@@ -3,7 +3,7 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { PERSON_M, propM, propM3d } from './propsize.js';
-import { CHAR_SCALE, EZ, GROUND, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
+import { CHAR_SCALE, EZ, GROUND, SHOT_REL, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
 import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
@@ -185,7 +185,7 @@ export const PEOPLE_CLIPS = {
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
-  shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
+  shoot: { clip: 'Jump', fit: true, shoot: true, apex: 0.42, idleArms: true }, // 投籃：跳起來（片段 0.42 秒是最高點，對準出手的 SHOT_REL），手用程式擺成單手投籃
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
   trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
   pickup: { clip: 'PickUp', fit: true }, // 撿東西：模型附的彎腰撿地上（UAL 的 PickUp_Table 是從桌面高度拿，套在 Q 版短手上像在摸臉）
@@ -1001,8 +1001,14 @@ function clipTime(inst, act, tau, dur, dist, height) {
   if (C.loop) return [name, loopTime(inst, tau, len)];
   // 播完而且已經接回待機：直接用待機（下一個動作從待機交叉淡入，不會先跳回最後一格）
   if (settleK(inst, act, tau, dur) >= 1) return clipTime(inst, 'idle', tau, dur, dist, height);
+  if (C.apex) return [name, Math.min(len - 1e-3, apexTime(C, tau, dur))];
   if (C.fit) return [name, Math.min(len - 1e-3, tau * Math.max(1, len / Math.max(0.3, dur)))];
   return [name, Math.min(len - 1e-3, tau)];
+}
+/** 跳到最高點對準出手：時間夠就先站著準備、晚一點起跳；不夠就加快 */
+function apexTime(C, tau, dur) {
+  const lead = SHOT_REL * dur;
+  return lead >= C.apex ? Math.max(0, tau - (lead - C.apex)) : (tau * C.apex) / lead;
 }
 
 /** 循環片段的時間：每個角色有自己的相位與速度（setPhase） */
@@ -1013,14 +1019,15 @@ function settleK(inst, act, tau, dur) {
   if (!C || act === 'idle' || C.loop || C.still != null || C.stride || !(C.settle || (C.fit && !C.hop))) return 0;
   const len = inst.clips[clipName(inst, C.clip)]?.duration;
   if (!len) return 0;
-  const end = C.fit ? Math.min(len, Math.max(0.3, dur)) : len;
+  const lead = SHOT_REL * dur;
+  const end = C.apex ? Math.min(Math.max(0.3, dur), lead >= C.apex ? lead - C.apex + len : (len * lead) / C.apex) : C.fit ? Math.min(len, Math.max(0.3, dur)) : len;
   return EZ.io(clamp((tau - end) / SETTLE));
 }
 /** 換動作的交叉淡入秒數：前後兩個動作取比較慢的那個 */
 const blendOf = (inst, a, b) => Math.max(inst.table[a]?.blend ?? BLEND, b ? inst.table[b]?.blend ?? BLEND : 0);
 
 /** 動畫遮罩：只保留這些骨頭的軌道（three.js 載入時骨頭名稱的「.」會去掉，UpperArm.R → UpperArmR） */
-const MASKS = { armL: /^(Shoulder|UpperArm|LowerArm|Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)L\./ };
+const MASKS = { armL: /^(Shoulder|UpperArm|LowerArm|Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)L\./, arms: /^(Shoulder|UpperArm|LowerArm|Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)[LR]\./ };
 /** 坐著做的動作要用的片段（有 mask 時第一次用到才做出只含那幾根骨頭的版本） */
 function seatAction(inst, SC) {
   if (!SC.mask) return inst.actions[SC.clip];
@@ -1155,6 +1162,12 @@ export function applyPose(inst, st, t, height) {
         else { ta.setEffectiveWeight(k); cur.setEffectiveWeight(w * (1 - k)); }
       }
     }
+    // 投籃：腿和身體照跳躍片段，雙手從待機姿勢開始由程式擺（跳躍片段的手臂往上甩，疊上去會甩到頭後面）
+    const IC = inst.table[floorAct(st.act)];
+    if (cur && IC?.idleArms) {
+      const ia = seatAction(inst, { clip: clipName(inst, inst.table.idle.clip), mask: 'arms' });
+      if (ia && ia !== cur) { const k = Math.min(0.999, w * (1 - sk)); ia.enabled = true; ia.time = 0; ia.setEffectiveWeight(k / (1 - k)); }
+    }
     undoTurns(inst);
     inst.mixer.update(0);
     if (inst.look) shapeBody(inst, inst.look.gender);
@@ -1191,8 +1204,12 @@ export function applyPose(inst, st, t, height) {
       turnSide(inst, B.UpperArmR, lerp(0.35, 0.95, up));
       if (B.LowerArmR) turnSide(inst, B.LowerArmR, lerp(0.05, 0.45, up));
     }
-    // 投籃：雙手從胸前往上推到頭上（球出手那一刻最高），再放下
-    if (C.shoot && B.UpperArmR && B.UpperArmL) {
+    // 投籃（打排球照舊雙手往上推）
+    if (C.shoot && B.UpperArmR && B.UpperArmL && st.act === 'shoot') {
+      const k = shootArms(clamp(tau / dur));
+      turnSide(inst, B.UpperArmR, k.up); if (B.LowerArmR) turnSide(inst, B.LowerArmR, k.bend);
+      turnSide(inst, B.UpperArmL, k.gUp); if (B.LowerArmL) turnSide(inst, B.LowerArmL, k.gBend);
+    } else if (C.shoot && B.UpperArmR && B.UpperArmL) {
       const u = clamp(tau / dur), lift = EZ.io(clamp(u / 0.3)) * (1 - EZ.io(clamp((u - 0.75) / 0.25))), push = EZ.o(clamp((u - 0.4) / 0.18)) * (1 - EZ.io(clamp((u - 0.75) / 0.25)));
       for (const sd of ['R', 'L']) {
         turnSide(inst, B['UpperArm' + sd], lift * 1.2 + push * 1.6);

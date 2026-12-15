@@ -9,6 +9,7 @@ import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
+import { SHOT_REL, shootArms } from '../js/engine/core.js';
 import { critterOf } from '../js/engine/critters.js';
 import { ballPattern } from '../js/engine/cinema/balls3d.js';
 import { SPECIES } from '../js/engine/species.js';
@@ -1768,4 +1769,16 @@ test('購物車裡放東西：in 填購物車，東西一直看得到，推的�
   assert.equal(at('p1', 8), undefined, '拿出來之後在手上');
   assert.ok(at('p2', 8));
   assert.ok(Math.abs(charState(m, 'a', 7).x - at('k', 8).wx) < 160, '走到車子旁邊拿');
+});
+
+test('投籃：單手舉球到額頭前上方，出手時手肘伸直往前上方送；出手時間和球飛出去的時間一致', () => {
+  const set = shootArms(0.47), rel = shootArms(SHOT_REL + 0.03), end = shootArms(1);
+  assert.ok(set.up > 2.2 && set.bend > 0.8, '出手前：手肘在前上方、前臂彎著');
+  assert.ok(rel.bend < 0.1 && rel.up > 2.2 && rel.up < 2.8, '出手：手臂伸直往前上方，不是往頭後面');
+  assert.ok(rel.gUp < rel.up, '扶球的手比投籃的手低');
+  assert.ok(end.up < 0.3 && end.gUp < 0.3, '最後放下');
+  const { script } = normalizeScript({ duration: 5, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 40 }], actions: [{ t: 0.3, who: 'a', do: 'shoot', dur: 2.4, made: true }] });
+  const m = compile(script);
+  const seg = m.segs.a.find((x) => x.act === 'shoot'), shot = m.projectiles.find((p) => p.shot);
+  assert.ok(Math.abs(shot.t0 - (seg.t0 + (seg.t1 - seg.t0) * SHOT_REL)) < 1e-6);
 });

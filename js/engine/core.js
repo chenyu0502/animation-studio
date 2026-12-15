@@ -5,6 +5,8 @@ export const H = 1080;
 export const FPS = 24;
 /** 地面的世界座標 y */
 export const GROUND = 900;
+/** 投籃：球在動作的這個比例出手（2D 跳到最高點、3D 跳躍片段的最高點都對準這一刻） */
+export const SHOT_REL = 0.55;
 /** 角色整體放大倍數（1 = 骨架原始尺寸） */
 export const CHAR_SCALE = 1.7;
 /** 貓狗在 CHAR_SCALE 之外的倍數。原本 1.25 會讓一般大小的狗比小孩還高；0.9 時狗約大人的 6 成高。 */
@@ -117,3 +119,14 @@ export function supPull(time) {
 
 /** 腳踏船踩一圈的秒數（2D、3D 的腳和船尾的槳輪同一個節奏） */
 export const PEDAL_STROKE = 0.9;
+
+/**
+ * 投籃的手（2D 的 rig.js、3D 的 three3d.js 共用）：角度從手臂自然下垂算起，往前抬為正；bend 是手肘彎曲。
+ * 球先拿在胸前，起跳時投籃的手把球舉到額頭前上方（手肘在前、前臂朝上），另一手扶在球旁邊；
+ * 出手時手肘伸直、手臂往前上方送出去，扶球的手稍微離開；停在出手姿勢一下再放下。
+ */
+export function shootArms(u) {
+  const c = EZ.io(seg(u, 0, 0.12)), set = EZ.io(seg(u, 0.25, 0.47)), rel = EZ.o(seg(u, 0.47, SHOT_REL + 0.03)), down = EZ.io(seg(u, 0.8, 1));
+  const f = (a, b, c2, d) => lerp(lerp(lerp(lerp(0.15, a, c), b, set), c2, rel), d, down);
+  return { up: f(1.1, 2.45, 2.45, 0.15), bend: f(1.5, 0.95, 0.05, 0.2), gUp: f(1.0, 2.0, 1.85, 0.12), gBend: f(1.5, 1.3, 0.9, 0.2) };
+}
