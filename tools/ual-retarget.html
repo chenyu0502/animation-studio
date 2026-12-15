@@ -86,7 +86,7 @@ for (const srcFile of (q.get('src') ?? 'ual1,ual2').split(',')) {
   const sGround = Math.min(S[M.FootL].getWorldPosition(new THREE.Vector3()).y, S[M.FootR].getWorldPosition(new THREE.Vector3()).y);
   const k = (tBodyRef.y - tGround) / (sHipRef.y - sGround);
   for (const entry of want) {
-    const [name, rename] = entry.split(':');
+    const ground = entry.endsWith('!g'), [name, rename] = entry.replace(/!g$/, '').split(':');
     if (out.some((c) => c.name === (rename || name))) continue; // 前面的來源已經轉過同名的片段
     // 「A+B+C」：幾段接成一段（例如起跳＋空中＋落地）
     // 「名稱@起-迄」只取一段（秒）
@@ -128,6 +128,17 @@ for (const srcFile of (q.get('src') ?? 'ual1,ual2').split(',')) {
         b.updateWorldMatrix(false, false);
         b.quaternion.toArray(qv.get(b), i * 4);
       }
+      // 腳（獨立的 IK 骨頭）排在腿前面，迴圈裡算到的是上一格的小腿：腿都擺好之後再用這一格的小腿末端重算一次
+      const placeFeet = () => { T.Root.updateMatrixWorld(true); for (const s of SIDES) { const f = T['Foot' + s]; const w = T['LowerLeg' + s].localToWorld(footInShin[s].clone()); f.parent.updateWorldMatrix(true, false); f.position.copy(f.parent.worldToLocal(w)); } T.Root.updateMatrixWorld(true); };
+      placeFeet();
+      // 「名稱!g」：每一格把整個身體上下移到比較低的那隻腳踩在地上（KayKit 的坐下、躺下是根骨頭在動，骨盆高度換算不準）
+      if (ground) {
+        const dy = tGround - Math.min(T.FootL.getWorldPosition(new THREE.Vector3()).y, T.FootR.getWorldPosition(new THREE.Vector3()).y);
+        const wp = T.Body.getWorldPosition(new THREE.Vector3()); wp.y += dy;
+        T.Body.parent.updateWorldMatrix(true, false); T.Body.position.copy(T.Body.parent.worldToLocal(wp));
+        placeFeet();
+      }
+      for (const b of [T.FootL, T.FootR]) b.quaternion.toArray(qv.get(b), i * 4);
       for (const key of Object.keys(pv)) T[key].position.clone().multiplyScalar(sPos).toArray(pv[key], i * 3);
     }
     const tracks = [];

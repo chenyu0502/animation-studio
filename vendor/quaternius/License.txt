@@ -37,10 +37,11 @@ https://creativecommons.org/publicdomain/zero/1.0/
    Crouch_Fwd_Loop、Roll、Interact、PickUp_Table、Sitting_Enter、Sitting_Idle_Loop、Sitting_Talking_Loop、
    Jump（Jump_Start 前 0.6 秒＋Jump_Loop 前 0.25 秒＋Jump_Land 前 0.8 秒接成一段）（以上 1 代），
    Consume、Idle_FoldArms_Loop、Idle_No_Loop、Yes、LayToIdle、OverhandThrow、Walk_Carry_Loop、Hit_Knockback（以上 2 代）。
-   Q 版人物（people/，3D 動畫風、3D 電影風）也用同一個工具轉（網址加 set=people），存成 people/anims_ual2.glb，29 段：
+   Q 版人物（people/，3D 動畫風、3D 電影風）也用同一個工具轉（網址加 set=people），存成 people/anims_ual3.glb，32 段：
    上面 1 代的片段（Jump 改名 Jump_UAL，另加 Swim_Fwd_Loop、Spell_Simple_Shoot），2 代的片段再加 Chest_Open。
    另外兩段不是 UAL：揮手 Wave 取自本資料夾 modular/anims_men.glb（Ultimate Modular Men，CC0），
-   歡呼 Cheer 取自 KayKit「Adventurers Character Pack」1.0（Kay Lousberg，www.kaylousberg.com，CC0 1.0），用同一個工具的 src=kaykit,modular 轉。
+   歡呼 Cheer，以及坐下 Sit_Chair（Sit_Chair_Down＋Sit_Chair_Idle 兩輪）、Sit_Floor（Sit_Floor_Down＋Sit_Floor_Idle 兩輪）、
+   躺下 Lie（Lie_Down＋Lie_Idle 兩輪）取自 KayKit「Adventurers Character Pack」1.0（Kay Lousberg，www.kaylousberg.com，CC0 1.0），用同一個工具的 src=kaykit,modular 轉。
 
 6. 已下載、尚未用在畫面裡的素材包（都是 CC0 1.0；來源是 quaternius.com 各包頁面連到的 Google Drive 資料夾）
    處理方式：有動畫的包取 FBX，用 FBX2glTF 轉成 glb；Ultimate Food Pack 取 OBJ＋MTL，用 obj2gltf 轉；

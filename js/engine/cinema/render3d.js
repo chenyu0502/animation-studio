@@ -745,7 +745,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
       const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
       // 騎水上摩托車：坐下動畫的骨盆位置（量的時候會動到骨架，要在擺姿勢之前）
-      const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a)) : null;
+      const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.act) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, st, t, heightPx(ch, a));
       inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }

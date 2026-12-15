@@ -159,8 +159,10 @@ const PEOPLE_CLIPS = {
   shrug: { clip: 'Idle', loop: true, shrug: true },
   photo: { clip: 'Idle', loop: true, camera: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
-  sit: { clip: 'SitDown', hold: true },
-  sleep: { clip: 'Death', hold: true },
+  // 坐下、躺下：KayKit 的坐下＋坐著（Sit_Chair，坐在椅子上；沒有座位時坐在地上 Sit_Floor）、躺下＋躺著（Lie）
+  sit: { clip: 'Sit_Chair', hold: true },
+  'sit:floor': { clip: 'Sit_Floor', hold: true },
+  sleep: { clip: 'Lie', hold: true },
   fall: { clip: 'Death01', hold: true },
   spin: { clip: 'Idle', loop: true, spin: true },
   throw: { clip: 'OverhandThrow', fit: true },
@@ -232,8 +234,8 @@ export function load3d() {
     const { GLTFLoader } = await import('../../vendor/three/GLTFLoader.js');
     const { clone } = await import('../../vendor/three/SkeletonUtils.js');
     const loader = new GLTFLoader();
-    // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段與揮手、歡呼（people/anims_ual2.glb，tools/ual-retarget.html?set=people）
-    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual2.glb')]);
+    // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段與揮手、歡呼、坐下、躺下（people/anims_ual3.glb，tools/ual-retarget.html?set=people）
+    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual3.glb')]);
     for (const a of [...anims.animations, ...ual.animations]) lib.clips[a.name] ??= a;
     T = { THREE, clone, loader };
     return true;
@@ -1056,13 +1058,15 @@ export function applyPose(inst, st, t, height) {
     // 動畫：目前動作與前一個動作交叉淡入
     let tau = st.tau ?? 0;
     const dist = st.dist ?? 0;
-    const [name, time] = clipTime(inst, st.act, tau, st.dur ?? 1, dist, height);
+    // 坐下但沒有座位（坐在地上）：動畫表有 sit:floor 時改用那段
+    const floorAct = (act) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor' : act);
+    const [name, time] = clipTime(inst, floorAct(st.act), tau, st.dur ?? 1, dist, height);
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
     const cur = inst.actions[name];
     let w = 1;
     if (st.prevAct && tau < BLEND) {
       w = EZ.io(tau / BLEND);
-      const [pn, pt] = clipTime(inst, st.prevAct, st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
+      const [pn, pt] = clipTime(inst, floorAct(st.prevAct), st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
       const pa = inst.actions[pn];
       if (pa && pa !== cur) { pa.enabled = true; pa.setEffectiveWeight(1 - w); pa.time = pt; }
       else w = 1;
@@ -1256,14 +1260,16 @@ function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
  * 坐下動畫最後一格的骨盆位置（模型自己的座標，還沒縮放、旋轉；每個角色只算一次）：坐上椅子時把骨盆對準椅面。
  * 量的時候會動到骨架與根節點，要在這一格擺姿勢、定位置之前呼叫。
  */
-export function seatPelvis(inst, height) {
-  if (inst.seat !== undefined) return inst.seat;
+export function seatPelvis(inst, height, act = 'sit') {
+  // 坐椅子（sit）和騎乘（水上摩托車等，用自己的坐姿片段）的骨盆位置分開量
+  inst.seats ??= {};
+  if (inst.seats[act] !== undefined) return inst.seats[act];
   const pelvis = inst.bones.Body ?? inst.bones.Hips;
-  if (!pelvis || !inst.table?.sit) return (inst.seat = null);
-  applyPose(inst, { act: 'sit', tau: 30, dur: 30, facing: 1, pose: {} }, 0, height);
+  if (!pelvis || !inst.table?.[act]) return (inst.seats[act] = null);
+  applyPose(inst, { act, seat: true, tau: 30, dur: 30, facing: 1, pose: {} }, 0, height);
   inst.root.position.set(0, 0, 0); inst.root.rotation.set(0, 0, 0); inst.root.scale.setScalar(1);
   inst.root.updateMatrixWorld(true);
-  return (inst.seat = inst.root.worldToLocal(pelvis.getWorldPosition(new T.THREE.Vector3())));
+  return (inst.seats[act] = inst.root.worldToLocal(pelvis.getWorldPosition(new T.THREE.Vector3())));
 }
 
 /** 角色的朝向（繞 y 軸）：side 是側面偏離正面的角度；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面；轉圈、跳舞另外加 */
@@ -1321,7 +1327,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     const k = height * inst.unit;
     // 坐在椅子、沙發、長椅上：骨盆對準 2D 椅面（SEAT_H），坐下、站起來的過程跟著 sitK 移過去
     const sk = (st.seat || st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !inst.animal ? clamp(st.pose?.sitK ?? 0) : 0;
-    const pel = sk > 0 ? seatPelvis(inst, height) : null;
+    const pel = sk > 0 ? seatPelvis(inst, height, st.seat ? 'sit' : st.act) : null;
     if (inst.pose) { const hm = height / PX_M / CHAR_SCALE; inst.pose(st, t, hm, height / hm); } // 程式組的動物、貓：動作由程式產生（hm 公尺，U 每公尺幾像素）
     else applyPose(inst, st, t, height);
     const B = inst.bones;
