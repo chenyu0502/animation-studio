@@ -6,7 +6,7 @@
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
 export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
   strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
-  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 export function makeToy3d(THREE, kind, color) {
@@ -255,6 +255,15 @@ export function makeToy3d(THREE, kind, color) {
       add(new THREE.CylinderGeometry(0.225, 0.225, 0.02, 16), M('#f7f5ee'), 0, 0.66, 0);
       const cs = ['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a', '#f08bb0'];
       for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.05 + (i % 4) * 0.05; add(new THREE.BoxGeometry(0.05, 0.02, 0.03), M(cs[i % 5]), Math.cos(a) * r, 0.72 + (i % 5) * 0.06, Math.sin(a) * r * 0.6, i, i * 0.7, i * 1.3); }
+    },
+    wateringcan() {
+      // 澆水壺：圓筒壺身、斜斜往前上方伸的細長壺嘴、壺嘴末端黃色蓮蓬頭、壺身上方的提把；壺嘴朝 +x
+      add(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 14), M(col), 0, 0.15, 0);
+      add(new THREE.CylinderGeometry(0.175, 0.175, 0.03, 14), M('#2a8a57'), 0, 0.3, 0);
+      const sp = add(new THREE.CylinderGeometry(0.022, 0.03, 0.42, 8), M(col), 0.3, 0.24, 0, 0, 0, -0.95);
+      sp.position.set(0.17 + Math.sin(0.95) * 0.21, 0.08 + Math.cos(0.95) * 0.21, 0);
+      add(new THREE.CylinderGeometry(0.06, 0.03, 0.06, 10), M('#f2c230', { metalness: 0.3 }), 0.17 + Math.sin(0.95) * 0.44, 0.08 + Math.cos(0.95) * 0.44, 0, 0, 0, -0.95);
+      add(new THREE.TorusGeometry(0.13, 0.022, 6, 14, Math.PI), M('#2a8a57'), -0.02, 0.3, 0);
     },
     lantern() {
       // 紅燈籠：一節節的鼓形燈身（有骨架的稜線）、金色上下蓋、頂端提環、底下的流蘇；燈身微微發光

@@ -204,6 +204,8 @@ export function compile(script) {
   const chars = script.characters;
   const byId = Object.fromEntries(chars.map((c) => [c.id, c]));
   const segs = Object.fromEntries(chars.map((c) => [c.id, []]));
+  /** 這個人在 t 時是不是正在講電話（劇本的 phone 動作期間；中間插的說話算在講電話裡） */
+  const onPhoneAt = (who, t) => script.actions.some((b) => b.who === who && b.do === 'phone' && b.t < t && b.t + b.dur > t);
   // 一開始在畫面外的角色不參與拉開（它們等一下才會走進來）
   const onIdx = chars.map((c, i) => i).filter((i) => !isOff(stageX(chars[i].x)));
   const spread = spreadStart(onIdx.map((i) => chars[i]), onIdx.map((i) => stageX(chars[i].x)));
@@ -592,7 +594,9 @@ export function compile(script) {
       }
     }
     const move = Math.abs(x1 - here.x) > 4;
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : a.do, x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
+    // 講電話中間說的話：姿勢維持講電話（手機貼在耳邊），對話框照常出現
+    const onPhone = a.do === 'talk' && onPhoneAt(a.who, a.t);
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -897,15 +901,18 @@ export function compile(script) {
     // 禮物拆開：包裝不見，只剩裡面的東西
     if (c?.kind === 'gift') propEvents[cid].push({ t, type: 'gone' });
   }
-  // 相機：只在拍照時拿在手上（拿出來、拍完收起來）；劇本另外有用到這台相機就照劇本
+  // 相機、手機、澆水壺：只在拍照、講電話、澆水時拿在手上（拿出來、做完收起來）；劇本另外有用到這個道具就照劇本
+  const TOOL_ACT = { camera: 'photo', phone: 'phone', wateringcan: 'water' };
   for (const p of script.props) {
-    if (p.kind !== 'camera') continue;
+    if (!TOOL_ACT[p.kind]) continue;
     const uses = script.actions.filter((a) => a.prop === p.id || a.targetProp === p.id);
-    if (!uses.length || uses.some((a) => a.do !== 'photo' || a.who !== uses[0].who) || (p.holder && p.holder !== uses[0].who)) continue;
+    if (!uses.length || uses.some((a) => a.do !== TOOL_ACT[p.kind] || a.who !== uses[0].who) || (p.holder && p.holder !== uses[0].who)) continue;
     propEvents[p.id].push({ t: -1, type: 'gone' });
     uses.forEach((a, i) => {
       propEvents[p.id].push({ t: a.t, type: 'hold', who: a.who });
-      if (!uses[i + 1] || uses[i + 1].t > a.t + a.dur + 0.6) propEvents[p.id].push({ t: a.t + a.dur + 0.15, type: 'gone' });
+      // 動作被同一個人的下一個動作提早結束時，跟著提早收起來
+      const next = script.actions.find((b) => b.who === a.who && b !== a && b.t > a.t && !(b.do === 'talk' && a.do === 'phone' && b.t < a.t + a.dur)), end = Math.min(a.t + a.dur, next?.t ?? Infinity);
+      if (!uses[i + 1] || uses[i + 1].t > end + 0.6) propEvents[p.id].push({ t: end + 0.15, type: 'gone' });
     });
   }
   for (const [cid, t] of Object.entries(opened)) sfx.push({ t, kind: propById[cid].kind === 'chest' ? 'creak' : 'pickup' });
@@ -1128,7 +1135,7 @@ export function charState(model, id, t) {
       : { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, arm, r), lerp(pose.armF?.[1] ?? 0.2, 0.2, r)], head: (pose.head ?? 0) - 0.3 * up, expr: 'happy' };
     hold = null;
   }
-  const talking = cur && cur.act === 'talk' && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0, t1: cur.t1, target: cur.target ?? null } : null;
+  const talking = cur && (cur.act === 'talk' || cur.phoneTalk) && cur.text ? { text: cur.text, u: seg(t, cur.t0, cur.t1), t0: cur.t0, t1: cur.t1, target: cur.target ?? null } : null;
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
   if (seat) {

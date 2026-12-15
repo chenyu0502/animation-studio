@@ -121,10 +121,10 @@ export const ACTIONS = {
   open: ['打開（prop 填寶箱或禮物；會先走過去，裡面的道具這時才跳出來）', 1.4, false],
   board: ['上車（prop 填交通工具，例如校車、公車；會先走到車門，上車後就在車裡、跟著車開走。車子要先 arrive 到站；好幾個人上車時依序排隊上）', 1.2, false],
   photo: ['幫人拍照（target 填被拍的人，可以是陣列；不填就是其他所有人。拍照的人走到另一端、雙手舉相機，被拍的人聚在一起）', 2.6, false],
-  water: ['澆水（澆花、澆菜：手往前伸，對著地上的植物灑水）', 3, false],
+  water: ['澆水（澆花、澆菜：拿著澆水壺往前伸，對著地上的植物灑水；沒寫 prop 會自動拿一個澆水壺，只在澆水時拿出來）', 3, false],
   plant: ['播種、種東西（蹲下把種子、幼苗放進土裡）', 2.8, false],
   harvest: ['採收（摘菜、拔蘿蔔、摘水果：彎腰從地上拔起來）', 2.5, false],
-  phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機；要說的話另外寫 talk）', 3, false],
+  phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機，只在講電話時拿出來；要說的話另外寫 talk）', 3, false],
   push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）', 2.6, false],
 };
 
@@ -223,6 +223,8 @@ export function colorOf(v, fallback) {
   return zh ? NAMED_COLORS[zh] : fallback;
 }
 
+/** 做這個動作時手上拿的工具（沒寫 prop 就自動給一個，只在做動作時拿出來） */
+export const TOOL_OF = { phone: 'phone', water: 'wateringcan' };
 /** 動作的近義詞（AI 常寫的別名） */
 const ACTION_ALIASES = {
   // 日常動作（澆水、播種、採收、講電話、推）
@@ -878,11 +880,13 @@ export function normalizeScript(raw) {
         if (h) { out.hoop = h.id; delete out.target; est[who] = h.x + h.facing * 15; } else out.do = 'throw';
       }
     }
-    // 講電話：手上拿手機（prop 寫的那支；沒寫就用他已經拿著的，都沒有就給他一支）
-    if (act === 'phone') {
+    // 講電話拿手機、澆水拿澆水壺（prop 寫的那個；沒寫就用他已經拿著的，都沒有就給他一個）。
+    // 只用在這個動作的道具，compile.js 只在做動作時拿出來、做完收起來（和拍照的相機一樣）
+    const tool = TOOL_OF[act];
+    if (tool) {
       let p = propRef(a?.prop, who);
-      if (!p || props.find((x) => x.id === p)?.kind !== 'phone') p = props.find((x) => x.kind === 'phone' && x.holder === who)?.id ?? null;
-      if (!p && props.length < LIMITS.maxProps) { p = `phone${props.length + 1}`; props.push({ id: p, kind: 'phone', x: 50, holder: who, color: null }); propIds.add(p); }
+      if (!p || props.find((x) => x.id === p)?.kind !== tool) p = props.find((x) => x.kind === tool && x.holder === who)?.id ?? null;
+      if (!p && props.length < LIMITS.maxProps) { p = `${tool}${props.length + 1}`; props.push({ id: p, kind: tool, x: 50, holder: who, color: null }); propIds.add(p); }
       if (p) out.prop = p;
     }
     if (['throw', 'kick', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {

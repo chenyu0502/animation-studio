@@ -675,7 +675,7 @@ test('食物道具：新食物的中文、英文都認得，3D 模型檔都在�
   assert.deepEqual(props3dFiles(script.props), ['food/hotdog', 'food/fries', 'food/chickenleg', 'food/cookingpot_soup', 'food/orange']);
   for (const [k, P] of Object.entries(PROPS3D)) {
     if (!P.gen) assert.ok(fs.existsSync(new URL(`../vendor/quaternius/${P.m}.glb`, import.meta.url)), P.m);
-    if (EXTRA_PROPS[k]) assert.ok(fs.existsSync(new URL(`../vendor/fluent/${EXTRA_PROPS[k][0]}.svg`, import.meta.url)), k);
+    if (EXTRA_PROPS[k]) assert.ok(fs.existsSync(new URL(`../vendor/${(await import('../js/engine/fluent.js')).artFile(EXTRA_PROPS[k][0])}`, import.meta.url)), k);
   }
 });
 
@@ -1676,6 +1676,22 @@ test('日常動作：澆水、播種、採收、講電話、推的中文說法�
   assert.equal(script.actions.find((a) => a.who === 'b').do, 'roll');
   assert.deepEqual(normalizeScript(script).script, script, '再正規化一次結果一樣');
   sweep(compile(script));
+  // 手機、澆水壺只在講電話、澆水時拿在手上
+  const m = compile(script), w = mine.find((x) => x.do === 'water');
+  assert.ok(script.props.some((p) => p.id === w.prop && p.kind === 'wateringcan'), '澆水拿澆水壺');
+  for (const x of [call, w]) {
+    const end = Math.min(x.t + x.dur, mine.find((b) => b.t > x.t)?.t ?? Infinity);
+    assert.equal(charState(m, 'a', (x.t + end) / 2).hold?.id, x.prop, x.do + ' 時拿著');
+    assert.notEqual(charState(m, 'a', end + 0.5).hold?.id, x.prop, x.do + ' 完收起來');
+  }
+  const hv = mine.find((x) => x.do === 'harvest');
+  assert.ok(!charState(m, 'a', hv.t + 0.05).hold, '採收時手上沒有手機、澆水壺');
+  // 講電話中間說話：姿勢維持講電話、手機不收起來，對話框照常出現
+  const m2 = compile(normalizeScript({ duration: 6, scene: 'park', characters: [{ id: 'a', name: '小美' }],
+    actions: [{ t: 1, who: 'a', do: 'phone', dur: 3 }, { t: 1.5, who: 'a', do: 'talk', text: '喂？', dur: 1 }] }).script);
+  const mid = charState(m2, 'a', 2);
+  assert.ok(mid.act === 'phone' && mid.hold?.kind === 'phone' && mid.talking?.text === '喂？');
+  assert.ok(charState(m2, 'a', 3).hold?.kind === 'phone' && !charState(m2, 'a', 0.5).hold && !charState(m2, 'a', 5).hold);
   const { PEOPLE_CLIPS } = await import('../js/engine/three3d.js');
   const names = new Set(['anims', 'anims_ual3', 'anims_daily'].flatMap((f) => {
     const buf = fs.readFileSync(new URL(`../vendor/quaternius/people/${f}.glb`, import.meta.url));

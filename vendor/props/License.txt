@@ -1,0 +1,2 @@
+本資料夾的道具圖是本專案自己畫的（沒有授權可用的現成圖時才做），以 CC0 1.0 釋出。
+- watering-can.svg：澆水壺（Fluent Emoji 沒有澆水壺；風格比照 Fluent 的平面版，32×32 viewBox）
