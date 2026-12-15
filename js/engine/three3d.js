@@ -136,31 +136,32 @@ export function assign(cast, standIn = false) {
  * nod、tilt、wave、spin、dance：程式補上的頭部、手臂與轉身動作。
  */
 const PEOPLE_CLIPS = {
-  idle: { clip: 'Idle', loop: true },
-  walk: { clip: 'Walk', loop: true, stride: 0.75 },
-  sneak: { clip: 'Walk', loop: true, stride: 0.55 },
-  run: { clip: 'Run', loop: true, stride: 1.4 },
-  chase: { clip: 'Run', loop: true, stride: 1.4 },
-  flee: { clip: 'Run', loop: true, stride: 1.4 },
+  // 有 _Loop、Consume 這類名稱的是 Universal Animation Library 轉過來的（步距照腳的前後距離和原本的 Walk、Run 換算）
+  idle: { clip: 'Idle_Loop', loop: true },
+  walk: { clip: 'Walk_Loop', loop: true, stride: 0.58 },
+  sneak: { clip: 'Crouch_Fwd_Loop', loop: true, stride: 0.58 },
+  run: { clip: 'Jog_Fwd_Loop', loop: true, stride: 1.47 },
+  chase: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
+  flee: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
   jump: { clip: 'Jump', fit: true },
   wave: { clip: 'Idle', loop: true, wave: true },
   board: { clip: 'Idle', loop: true }, // 上車：在車門前站好
   cheer: { clip: 'Victory', loop: true },
-  dance: { clip: 'Victory', loop: true, dance: true },
-  talk: { clip: 'Idle', loop: true, nod: true },
-  laugh: { clip: 'Victory', loop: true },
+  dance: { clip: 'Dance_Loop', loop: true },
+  talk: { clip: 'Idle_Talking_Loop', loop: true },
+  laugh: { clip: 'Idle_Talking_Loop', loop: true, nod: true },
   cry: { clip: 'Defeat', loop: true },
-  angry: { clip: 'Punch', loop: true },
-  surprised: { clip: 'RecieveHit', hold: true },
-  think: { clip: 'Idle', loop: true, tilt: true },
+  angry: { clip: 'Idle_No_Loop', loop: true },
+  surprised: { clip: 'Hit_Chest', hold: true },
+  think: { clip: 'Idle_FoldArms_Loop', loop: true, tilt: true },
   shrug: { clip: 'Idle', loop: true, shrug: true },
   photo: { clip: 'Idle', loop: true, camera: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   sit: { clip: 'SitDown', hold: true },
   sleep: { clip: 'Death', hold: true },
-  fall: { clip: 'Death', hold: true },
+  fall: { clip: 'Death01', hold: true },
   spin: { clip: 'Idle', loop: true, spin: true },
-  throw: { clip: 'Punch', fit: true },
+  throw: { clip: 'OverhandThrow', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
   jetski: { clip: 'SitDown', hold: true, ride: true },
@@ -175,12 +176,12 @@ const PEOPLE_CLIPS = {
   shoot: { clip: 'Jump', fit: true, shoot: true }, // 投籃：跳起來，雙手用程式往上推
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
   trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
-  pickup: { clip: 'PickUp', fit: true },
-  open: { clip: 'PickUp', fit: true }, // 打開箱子、禮物：彎腰伸手
-  give: { clip: 'Walk_Carry', still: 0.3 },
-  eat: { clip: 'Walk_Carry', still: 0.3, nod: true },
-  hug: { clip: 'Walk_Carry', still: 0.3 },
-  look: { clip: 'Idle', loop: true },
+  pickup: { clip: 'PickUp_Table', fit: true },
+  open: { clip: 'Chest_Open', fit: true }, // 打開箱子、禮物：彎腰掀開
+  give: { clip: 'Interact', still: 0.4 },
+  eat: { clip: 'Consume', loop: true }, // 左手送到嘴邊（拿著的食物跟著舉起來的手，render3d.js、render.js 的 hand）
+  hug: { clip: 'Interact', still: 0.4 },
+  look: { clip: 'Idle_Loop', loop: true },
   duck: { clip: 'PickUp', still: 0.42 },
   build: { clip: 'PickUp', still: 0.42, build: 0 }, // 堆沙堡：蹲著，兩手輪流拍沙子（applyPose）
   roll: { clip: 'Walk_Carry', loop: true },
@@ -229,8 +230,9 @@ export function load3d() {
     const { GLTFLoader } = await import('../../vendor/three/GLTFLoader.js');
     const { clone } = await import('../../vendor/three/SkeletonUtils.js');
     const loader = new GLTFLoader();
-    const anims = await loader.loadAsync(BASE + 'people/anims.glb');
-    for (const a of anims.animations) lib.clips[a.name] = a;
+    // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段（people/anims_ual.glb，tools/ual-retarget.html?set=people）
+    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual.glb')]);
+    for (const a of [...anims.animations, ...ual.animations]) lib.clips[a.name] ??= a;
     T = { THREE, clone, loader };
     return true;
   })().catch((e) => { console.warn('3D 角色載入失敗', e); return false; });
@@ -1345,7 +1347,9 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);
     const head = B.Head ? world(B.Head) : [st.x, GROUND - height * 0.8];
-    const hand = B.FistR ? world(B.FistR) : inst.animal ? [head[0] + height * 0.15 * st.facing, head[1] + height * 0.1] : [st.x + 40 * st.facing, GROUND - height * 0.4];
+    // 吃東西：左手送到嘴邊（Consume），拿著的食物跟著比較高的那隻手
+    const eatL = st.act === 'eat' && B.FistL && B.FistR && world(B.FistL)[1] < world(B.FistR)[1] - height * 0.1;
+    const hand = eatL ? world(B.FistL) : B.FistR ? world(B.FistR) : inst.animal ? [head[0] + height * 0.15 * st.facing, head[1] + height * 0.1] : [st.x + 40 * st.facing, GROUND - height * 0.4];
     const headR = height * (inst.animal ? 0.16 : 0.27);
     anchors[ch.id] = { head: [head[0], head[1] - headR * 0.6], hand, hands: B.FistR && B.FistL ? [world(B.FistR), world(B.FistL)] : null, top: head[1] - headR * 1.5, scale: S, mouth: [head[0] + headR * 0.4 * st.facing, head[1]] };
   }

@@ -913,9 +913,10 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       const B = inst.bones;
       const head = B.Head ? B.Head.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(X, Y + hm * 0.85, Z);
       if (a.animal && !B.Head) head.x += st.facing * hm * 0.4;
-      // 寫實人物有些動作用左手（吃東西送到嘴邊）：明顯比較高的那隻手才是拿東西的手
+      // 有些動作用左手（吃東西送到嘴邊）：明顯比較高的那隻手才是拿東西的手（寫實人物的每個動作；Q 版人物只看吃東西，揮手這類程式舉的手不算）
       let fist = B.FistR ?? B.WristR;
-      if (a.real && B.WristL && B.WristL.getWorldPosition(v).y > B.WristR.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = B.WristL;
+      const fistL = B.FistL ?? B.WristL;
+      if ((a.real || st.act === 'eat') && fistL && fist && fistL.getWorldPosition(v).y > fist.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = fistL;
       const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing, root: inst.root };
       if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });

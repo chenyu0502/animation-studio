@@ -42,9 +42,15 @@ function mapFor(ue) {
 }
 const out = [];
 const tgtFile = q.get('t'), want = q.get('clips').split(',');
-const tgt = await L.loadAsync(`../vendor/quaternius/modular/${tgtFile}.glb`);
+// set=people：目標改成 Q 版人物（Ultimate Animated Character Pack，people/）。骨架少了 Chest 與手指，手叫 Fist，根骨頭叫 Bone，
+// 胸口的方向由 Torso 負責（對到來源的 spine003），其餘做法相同
+const PEOPLE = q.get('set') === 'people';
+const tgt = await L.loadAsync(`../vendor/quaternius/${PEOPLE ? 'people' : 'modular'}/${tgtFile}.glb`);
 const T = {}; let skel = null, arm = null;
 tgt.scene.traverse((o) => { if (o.isBone) T[o.name] = o; if (o.isSkinnedMesh && !skel) skel = o.skeleton; });
+// 網格也叫 Body，所以身體骨頭載入後叫 Body_1（動畫軌道用骨頭真正的名字）
+if (PEOPLE) { T.Root = T.Bone; T.WristL = T.FistL; T.WristR = T.FistR; T.Body = T.Body_1; }
+const ALIAS = { FistL: 'WristL', FistR: 'WristR', Body_1: 'Body' };
 arm = T.Root.parent;
 // 原本節點上的局部位置（動畫用的單位）與 pose() 之後的單位比例
 const nodeLen = T.Abdomen.position.length();
@@ -61,6 +67,7 @@ for (const s of SIDES) footInShin[s] = T['LowerLeg' + s].worldToLocal(T['Foot' +
 for (const srcFile of ['ual1', 'ual2']) {
   const src = await L.loadAsync(`./ual/${srcFile}.glb`);
   const M = mapFor(srcFile === 'ual2');
+  if (PEOPLE) M.Torso = srcFile === 'ual2' ? 'spine_03' : 'DEF-spine003';
   const S = {}; src.scene.traverse((o) => { if (o.isBone) S[o.name] = o; });
   const mixer = new THREE.AnimationMixer(src.scene);
   const setClip = (name, time) => { mixer.stopAllAction(); const c = src.animations.find((a) => a.name === name); const ac = mixer.clipAction(c); ac.play(); ac.time = time; mixer.update(0); src.scene.updateMatrixWorld(true); return c; };
@@ -89,10 +96,10 @@ for (const srcFile of ['ual1', 'ual2']) {
       setClip(cn, ct);
       for (const b of order) {
         b.position.copy(tRefLocal.get(b).p); b.quaternion.copy(tRefLocal.get(b).q);
-        const sn = M[b.name];
+        const sn = M[ALIAS[b.name] ?? b.name];
         if (sn) {
           // 世界旋轉 = 來源目前的世界旋轉 × 來源基準的反轉 × 目標基準
-          tmpQ.copy(S[sn].getWorldQuaternion(new THREE.Quaternion())).multiply(sRefWorldQ[b.name].clone().invert()).multiply(tRefWorldQ.get(b));
+          tmpQ.copy(S[sn].getWorldQuaternion(new THREE.Quaternion())).multiply(sRefWorldQ[ALIAS[b.name] ?? b.name].clone().invert()).multiply(tRefWorldQ.get(b));
           b.parent.getWorldQuaternion(pq);
           b.quaternion.copy(pq.invert().multiply(tmpQ));
         }
@@ -115,7 +122,7 @@ for (const srcFile of ['ual1', 'ual2']) {
     }
     const tracks = [];
     for (const b of order) tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, qv.get(b)));
-    for (const key of Object.keys(pv)) tracks.push(new THREE.VectorKeyframeTrack(key + '.position', times, pv[key]));
+    for (const key of Object.keys(pv)) tracks.push(new THREE.VectorKeyframeTrack(T[key].name + '.position', times, pv[key]));
     out.push(new THREE.AnimationClip(rename || name, clip.duration, tracks));
   }
 }
