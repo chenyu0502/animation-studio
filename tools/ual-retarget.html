@@ -64,20 +64,30 @@ const tGround = Math.min(T.FootL.getWorldPosition(new THREE.Vector3()).y, T.Foot
 const footInShin = {};
 for (const s of SIDES) footInShin[s] = T['LowerLeg' + s].worldToLocal(T['Foot' + s].getWorldPosition(new THREE.Vector3()));
 
-for (const srcFile of ['ual1', 'ual2']) {
-  const src = await L.loadAsync(`./ual/${srcFile}.glb`);
-  const M = mapFor(srcFile === 'ual2');
-  if (PEOPLE) M.Torso = srcFile === 'ual2' ? 'spine_03' : 'DEF-spine003';
-  const S = {}; src.scene.traverse((o) => { if (o.isBone) S[o.name] = o; });
+// 其他來源（src=kaykit,modular）：
+//   kaykit：KayKit「Adventurers Character Pack」（Kay Lousberg，CC0）任一角色的 glb 改名成 tools/ual/kaykit.glb（不進版控），基準是 T-Pose 片段（歡呼 Cheer）
+//   modular：Quaternius Modular Men 的動畫（vendor/quaternius/modular/anims_men.glb 套在 men_suit 上），基準是綁定姿勢（揮手 Wave）
+const KAY = { Body: 'hips', Abdomen: 'spine', Torso: 'chest', Head: 'head', UpperArmL: 'upperarml', LowerArmL: 'lowerarml', WristL: 'wristl', UpperArmR: 'upperarmr', LowerArmR: 'lowerarmr', WristR: 'wristr',
+  UpperLegL: 'upperlegl', LowerLegL: 'lowerlegl', FootL: 'footl', UpperLegR: 'upperlegr', LowerLegR: 'lowerlegr', FootR: 'footr' };
+const MOD = Object.fromEntries(['Body', 'Abdomen', 'Neck', 'Head', ...['Shoulder', 'UpperArm', 'LowerArm', 'Wrist', 'UpperLeg', 'LowerLeg', 'Foot'].flatMap((b) => [b + 'L', b + 'R'])].map((b) => [b, b]));
+MOD.Torso = PEOPLE ? 'Chest' : 'Torso'; if (!PEOPLE) MOD.Chest = 'Chest';
+for (const srcFile of (q.get('src') ?? 'ual1,ual2').split(',')) {
+  let src, M, refClip = 'A_TPose';
+  if (srcFile === 'kaykit') { src = await L.loadAsync('./ual/kaykit.glb'); M = { ...KAY }; refClip = 'T-Pose'; }
+  else if (srcFile === 'modular') {
+    src = await L.loadAsync('../vendor/quaternius/modular/men_suit.glb'); src.animations = (await L.loadAsync('../vendor/quaternius/modular/anims_men.glb')).animations; M = { ...MOD }; refClip = null;
+  } else { src = await L.loadAsync(`./ual/${srcFile}.glb`); M = mapFor(srcFile === 'ual2'); if (PEOPLE) M.Torso = srcFile === 'ual2' ? 'spine_03' : 'DEF-spine003'; }
+  const S = {}; let sSkel = null; src.scene.traverse((o) => { if (o.isBone) S[o.name] = o; if (o.isSkinnedMesh && !sSkel) sSkel = o.skeleton; });
   const mixer = new THREE.AnimationMixer(src.scene);
   const setClip = (name, time) => { mixer.stopAllAction(); const c = src.animations.find((a) => a.name === name); const ac = mixer.clipAction(c); ac.play(); ac.time = time; mixer.update(0); src.scene.updateMatrixWorld(true); return c; };
-  setClip('A_TPose', 0);
+  if (refClip) setClip(refClip, 0); else { sSkel.pose(); src.scene.updateMatrixWorld(true); }
   const sRefWorldQ = {}; for (const [t, s] of Object.entries(M)) sRefWorldQ[t] = S[s].getWorldQuaternion(new THREE.Quaternion());
   const sHipRef = S[M.Body].getWorldPosition(new THREE.Vector3());
   const sGround = Math.min(S[M.FootL].getWorldPosition(new THREE.Vector3()).y, S[M.FootR].getWorldPosition(new THREE.Vector3()).y);
   const k = (tBodyRef.y - tGround) / (sHipRef.y - sGround);
   for (const entry of want) {
     const [name, rename] = entry.split(':');
+    if (out.some((c) => c.name === (rename || name))) continue; // 前面的來源已經轉過同名的片段
     // 「A+B+C」：幾段接成一段（例如起跳＋空中＋落地）
     // 「名稱@起-迄」只取一段（秒）
     const segs = name.split('+').map((nm) => { const [n0, r] = nm.split('@'); const c = src.animations.find((a) => a.name === n0); if (!c) return null; const [a0, b0] = r ? r.split('-').map(Number) : [0, c.duration]; return { c, a0, b0: Math.min(b0, c.duration) }; });

@@ -144,9 +144,11 @@ const PEOPLE_CLIPS = {
   chase: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
   flee: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
   jump: { clip: 'Jump', fit: true },
-  wave: { clip: 'Idle', loop: true, wave: true },
+  // 揮手：Modular Men 的 Wave（舉左手），歡呼：KayKit 的 Cheer（雙手舉高、跳），都轉到這副骨架（anims_ual2.glb）
+  wave: { clip: 'Wave', loop: true },
+  'seat:wave': { clip: 'Wave', loop: true, mask: 'armL' }, // 坐著揮手：只取左手臂那幾根骨頭，疊在坐姿上
   board: { clip: 'Idle', loop: true }, // 上車：在車門前站好
-  cheer: { clip: 'Victory', loop: true },
+  cheer: { clip: 'Cheer', loop: true },
   dance: { clip: 'Dance_Loop', loop: true },
   talk: { clip: 'Idle_Talking_Loop', loop: true },
   laugh: { clip: 'Idle_Talking_Loop', loop: true, nod: true },
@@ -230,8 +232,8 @@ export function load3d() {
     const { GLTFLoader } = await import('../../vendor/three/GLTFLoader.js');
     const { clone } = await import('../../vendor/three/SkeletonUtils.js');
     const loader = new GLTFLoader();
-    // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段（people/anims_ual.glb，tools/ual-retarget.html?set=people）
-    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual.glb')]);
+    // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段與揮手、歡呼（people/anims_ual2.glb，tools/ual-retarget.html?set=people）
+    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual2.glb')]);
     for (const a of [...anims.animations, ...ual.animations]) lib.clips[a.name] ??= a;
     T = { THREE, clone, loader };
     return true;
