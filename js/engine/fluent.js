@@ -30,6 +30,7 @@ export const EXTRA_PROPS = {
   letter: ['envelope', '信', ['envelope', '信封', '卡片', 'card'], 44, 1, 4], sunflower: ['sunflower', '向日葵', [], 76, 1, 4],
   rose: ['rose', '玫瑰', ['玫瑰花'], 66, 1, 4], bouquet: ['bouquet', '花束', [], 74, 1, 4], phone: ['mobile-phone', '手機', ['電話', 'cellphone'], 48, 1, 4],
   camera: ['camera', '相機', ['照相機'], 50, 1, 4], gem: ['gem-stone', '寶石', ['diamond', '鑽石'], 46, 1, 4], trophy: ['trophy', '獎盃', ['cup'], 64, 1, 4],
+  cart: ['shopping-cart', '購物車', ['購物推車', '手推車', '推車', '賣場推車', 'shopping cart', 'trolley', 'shopping_cart'], 300, 1, 4, true],
   package: ['package', '紙箱', ['包裹', '紙盒', 'parcel', 'cardboard box', 'cardboard'], 260, 1, 4, true],
   wateringcan: ['watering-can', '澆水壺', ['灑水壺', '花灑', 'watering can', 'watering_can'], 56, 1, 4],
   popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],

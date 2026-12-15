@@ -143,6 +143,9 @@ const offX = (ch, x) => { const w = stageX(x); return !isOff(w) ? w : w + Math.s
 const PUSH_SPEED = 95;
 // 2D 人彎腰推時手伸得比 3D 遠：2D 畫面裡道具再往前放這麼多，才會在手前面
 const PUSH_2D = 45;
+// 推車這類高的道具：用一般推的姿勢（雙手平伸握把手），車頭跟著推的方向；2D 往前挪多少另外調
+const TALL_PUSH = { cart: 0 };
+const push2d = (kind) => TALL_PUSH[kind] ?? PUSH_2D;
 const pushHalf = (kind) => clamp((propPx2d(kind, CHAR_SCALE) || 60) / 2, 14, 110);
 export const reach = (ch) => (ch.kind === 'person' ? 40 : halfWidth(ch) * 0.95);
 
@@ -621,7 +624,7 @@ export function compile(script) {
     const move = Math.abs(x1 - here.x) > 4;
     // 講電話中間說的話：姿勢維持講電話（手機貼在耳邊），對話框照常出現
     const onPhone = a.do === 'talk' && onPhoneAt(a.who, a.t);
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null && !(propById[a.prop].kind in TALL_PUSH) ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -670,8 +673,8 @@ export function compile(script) {
         sfx.push({ t: t0 + 0.2, kind: 'munch', pan: panOf(here.x) });
       }
       if (pushGap !== null) {
-        propEvents[pid].push({ t: t0, type: 'push', who: a.who, gap: pushGap });
-        propEvents[pid].push({ t: t1, type: 'drop', x: x1 + facing * pushGap, x2d: x1 + facing * (pushGap + PUSH_2D), lane: a.who });
+        propEvents[pid].push({ t: t0, type: 'push', who: a.who, gap: pushGap, d2: push2d(propById[pid].kind) });
+        propEvents[pid].push({ t: t1, type: 'drop', x: x1 + facing * pushGap, x2d: x1 + facing * (pushGap + push2d(propById[pid].kind)), lane: a.who, ...(propById[pid].kind in TALL_PUSH ? { facing } : {}) });
         for (let t = t0 + 0.3; t < t1 - 0.1; t += 0.55) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0))) });
       }
       if (a.do === 'roll') {
@@ -1307,20 +1310,20 @@ function bounceOf(t0, x0, dir, h0, prop, k = 1) {
 export function groundProps(model, t) {
   const out = [];
   for (const p of model.script.props) {
-    let holder = p.holder, x = stageX(p.x), state = holder ? 'held' : 'ground', gap = null, pushT = 0, lane = null, x2d = null;
+    let holder = p.holder, x = stageX(p.x), state = holder ? 'held' : 'ground', gap = null, pushT = 0, lane = null, x2d = null, d2 = PUSH_2D, face = null;
     for (const e of model.propEvents[p.id]) {
       if (t < e.t) break;
       if (e.type === 'hold') { holder = e.who; state = 'held'; lane = null; }
-      if (e.type === 'push') { holder = e.who; state = 'push'; gap = e.gap ?? null; pushT = e.t; x2d = null; }
+      if (e.type === 'push') { holder = e.who; state = 'push'; gap = e.gap ?? null; pushT = e.t; x2d = null; d2 = e.d2 ?? PUSH_2D; }
       if (e.type === 'fly') state = 'fly';
-      if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; lane = e.lane ?? null; x2d = e.x2d ?? null; }
+      if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; lane = e.lane ?? null; x2d = e.x2d ?? null; face = e.facing ?? face; }
       if (e.type === 'gone') state = 'gone';
     }
     const scale = propScale(model, p.id, t);
     if (state === 'push') {
       // 滾雪球：在推的人腳前面，跟著滾動轉。推箱子、推車：貼在推的人手前面一起往前移（3D 裡慢慢移到推的人那一排）
       const st = charState(model, holder, t);
-      if (gap !== null) { out.push({ ...p, wx: st.x + st.facing * gap, wx2d: st.x + st.facing * (gap + PUSH_2D * clamp((t - pushT) / 0.4)), ground: true, scale, pusher: holder, laneK: clamp((t - pushT) / 0.4) }); continue; }
+      if (gap !== null) { out.push({ ...p, wx: st.x + st.facing * gap, wx2d: st.x + st.facing * (gap + d2 * clamp((t - pushT) / 0.4)), ground: true, scale, pusher: holder, ...(p.kind in TALL_PUSH ? { facing: st.facing } : {}), laneK: clamp((t - pushT) / 0.4) }); continue; }
       const r = 20 * CHAR_SCALE * scale;
       out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing, pusher: holder });
     } else if (state === 'ground') {
@@ -1331,7 +1334,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   // 被打飛、落在地上的雪人帽子

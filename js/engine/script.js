@@ -170,7 +170,7 @@ export const EFFECTS = {
 export const DRIVES = new Set(['car', 'bus', 'taxi', 'ambulance', 'schoolbus', 'tram', 'policecar', 'racecar', 'suv']);
 export const DRIVE_SEC = 2.2;
 /** 交通工具圖片原本車頭朝向（-1 朝左）：開動時依行進方向翻轉 */
-export const NOSE = { car: -1, bus: -1, taxi: -1, ambulance: -1, schoolbus: -1, tram: -1, policecar: -1, racecar: -1, suv: -1 };
+export const NOSE = { car: -1, bus: -1, taxi: -1, ambulance: -1, schoolbus: -1, tram: -1, policecar: -1, racecar: -1, suv: -1, cart: -1 };
 export const SHOTS = { wide: '全景', medium: '中景', close: '特寫' };
 
 export const NAMED_COLORS = {
@@ -230,7 +230,7 @@ const ACTION_ALIASES = {
   // 日常動作（澆水、播種、採收、講電話、推）
   澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
   採收: 'harvest', 收成: 'harvest', 摘菜: 'harvest', 摘水果: 'harvest', 拔蘿蔔: 'harvest', 拔菜: 'harvest', 摘: 'harvest', pick: 'harvest', reap: 'harvest',
-  講電話: 'phone', 打電話: 'phone', 接電話: 'phone', 講手機: 'phone', 打手機: 'phone', 通電話: 'phone', call: 'phone', telephone: 'phone', 推: 'push', 推車: 'push', 推箱子: 'push', 推門: 'push', 推動: 'push', shove: 'push', pushing: 'push',
+  講電話: 'phone', 打電話: 'phone', 接電話: 'phone', 講手機: 'phone', 打手機: 'phone', 通電話: 'phone', call: 'phone', telephone: 'phone', 推: 'push', 推車: 'push', 推購物車: 'push', 推手推車: 'push', 推推車: 'push', 推箱子: 'push', 推門: 'push', 推動: 'push', shove: 'push', pushing: 'push',
   stand: 'idle', wait: 'idle', move: 'walk', go: 'walk', approach: 'walk', dash: 'run', rush: 'run', hop: 'jump',
   say: 'talk', speak: 'talk', shout: 'talk', yell: 'talk', celebrate: 'cheer', clap: 'cheer', smile: 'laugh', giggle: 'laugh',
   weep: 'cry', sad: 'cry', mad: 'angry', stomp: 'angry', growl: 'roar', 吼: 'roar', 吼叫: 'roar', 咆哮: 'roar', 怒吼: 'roar', 嘶吼: 'roar', 大吼: 'roar', shock: 'surprised', scared: 'surprised', gasp: 'surprised',
@@ -651,6 +651,8 @@ export function normalizeScript(raw) {
     if (p?.appear !== undefined && p?.appear !== null && p?.appear !== '' && Number.isFinite(Number(p.appear)) && Number(p.appear) > 0) prop.appear = Math.min(duration - 0.3, Number(p.appear));
     // 籃球架：籃框朝畫面中間（或劇本指定的方向）
     if (kind === 'hoop') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
+    // 購物推車：車頭朝哪邊（有寫才記，推的時候跟著推的人）
+    if (kind === 'cart' && /left|左|-1|right|右|^1$/i.test(str(p?.facing))) prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : 1;
     if (kind === 'chair') prop.facing = /left|左|-1/i.test(str(p?.facing)) ? -1 : /right|右|^1$/i.test(str(p?.facing)) ? 1 : prop.x > 50 ? -1 : 1;
     props.push(prop);
   });
@@ -889,11 +891,16 @@ export function normalizeScript(raw) {
       const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball'].includes(k);
       let p = propIds.has(raw) ? raw : boxy.test(raw) ? null : propRef(raw, null);
       if (p && !pushable(props.find((x) => x.id === p)?.kind)) p = null;
-      if (!p && (boxy.test(raw) || (!raw && /箱|盒|box|crate|parcel|package/i.test(str(a?.do, 20))))) {
-        p = props.find((x) => x.kind === 'package')?.id ?? null;
+      const cartish = !raw && /推車|購物|cart|trolley/i.test(str(a?.do, 20)), kindNew = cartish ? 'cart' : 'package';
+      if (!p && (boxy.test(raw) || cartish || (!raw && /箱|盒|box|crate|parcel|package/i.test(str(a?.do, 20))))) {
+        // 別人在劇本裡指定要推的那一台不拿
+        const taken = (id) => rawActions.some((r) => r !== a && str(r?.prop, 20) === id && charRef(r?.who) !== who);
+        p = props.find((x) => x.kind === kindNew && !taken(x.id))?.id ?? null;
         if (!p && props.length < LIMITS.maxProps) {
-          p = `package${props.length + 1}`;
-          props.push({ id: p, kind: 'package', x: Math.min(90, Math.max(10, est[who] + (est[who] > 50 ? -8 : 8))), holder: null, color: null });
+          p = `${kindNew}${props.length + 1}`;
+          const nx = Math.min(90, Math.max(10, est[who] + (est[who] > 50 ? -8 : 8)));
+          // 推車放好時車頭就朝外、把手朝著要推的人
+          props.push({ id: p, kind: kindNew, x: nx, holder: null, color: null, ...(kindNew === 'cart' ? { facing: nx > est[who] ? 1 : -1 } : {}) });
           propIds.add(p);
         }
       }

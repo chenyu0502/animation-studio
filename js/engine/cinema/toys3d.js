@@ -6,7 +6,7 @@
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
 export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
   strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
-  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', package: '#c98f4e',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', package: '#c98f4e', cart: '#d63a3a',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 export function makeToy3d(THREE, kind, color) {
@@ -264,6 +264,25 @@ export function makeToy3d(THREE, kind, color) {
       sp.position.set(0.17 + Math.sin(0.95) * 0.21, 0.08 + Math.cos(0.95) * 0.21, 0);
       add(new THREE.CylinderGeometry(0.06, 0.03, 0.06, 10), M('#f2c230', { metalness: 0.3 }), 0.17 + Math.sin(0.95) * 0.44, 0.08 + Math.cos(0.95) * 0.44, 0, 0, 0, -0.95);
       add(new THREE.TorusGeometry(0.13, 0.022, 6, 14, Math.PI), M('#2a8a57'), -0.02, 0.3, 0);
+    },
+    cart() {
+      // 購物推車：銀色金屬籃子（底板、四面細格子）、底盤、四個小輪子；把手在後面（-x）上方，握把是紅色；車頭朝 +x
+      const metal = M('#c9ced6', { metalness: 0.7, roughness: 0.35 }), dark = M('#3a3f47', { roughness: 0.7 });
+      const L = 0.82, Wd = 0.52, y0 = 0.42, y1 = 0.92;
+      add(new THREE.BoxGeometry(L, 0.02, Wd), metal, 0, y0, 0);
+      for (let i = 0; i <= 8; i++) { const x = -L / 2 + (L * i) / 8; for (const z of [-Wd / 2, Wd / 2]) add(new THREE.BoxGeometry(0.012, y1 - y0, 0.012), metal, x, (y0 + y1) / 2, z); }
+      for (let i = 0; i <= 5; i++) { const z = -Wd / 2 + (Wd * i) / 5; for (const x of [-L / 2, L / 2]) add(new THREE.BoxGeometry(0.012, y1 - y0, 0.012), metal, x, (y0 + y1) / 2, z); }
+      for (const y of [y0 + 0.17, y0 + 0.34, y1]) {
+        for (const z of [-Wd / 2, Wd / 2]) add(new THREE.BoxGeometry(L, 0.014, 0.014), metal, 0, y, z);
+        for (const x of [-L / 2, L / 2]) add(new THREE.BoxGeometry(0.014, 0.014, Wd), metal, x, y, 0);
+      }
+      add(new THREE.BoxGeometry(L * 0.95, 0.03, 0.04), metal, 0, 0.12, -Wd * 0.4); add(new THREE.BoxGeometry(L * 0.95, 0.03, 0.04), metal, 0, 0.12, Wd * 0.4);
+      for (const x of [-L * 0.4, L * 0.4]) for (const z of [-Wd * 0.4, Wd * 0.4]) {
+        add(new THREE.BoxGeometry(0.02, y0 - 0.1, 0.02), metal, x, (y0 + 0.1) / 2 + 0.03, z);
+        add(new THREE.CylinderGeometry(0.06, 0.06, 0.035, 12), dark, x, 0.06, z, Math.PI / 2);
+      }
+      for (const z of [-Wd / 2, Wd / 2]) add(new THREE.BoxGeometry(0.16, 0.02, 0.02), metal, -L / 2 - 0.07, y1 + 0.03, z, 0, 0, -0.35);
+      add(new THREE.CylinderGeometry(0.025, 0.025, Wd + 0.06, 10), M(col, { roughness: 0.6 }), -L / 2 - 0.15, y1 + 0.06, 0, Math.PI / 2);
     },
     package() {
       // 紙箱：牛皮色的箱子、上面一條膠帶封箱、前面一條深色接縫、側面的把手洞

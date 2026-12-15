@@ -1731,3 +1731,22 @@ test('推東西：人和道具一起往前移，推完道具留在新位置；�
   }
   assert.ok(Math.abs(at('t', 6).wx - stageX(90)) < 5, '推到 to 的位置');
 });
+
+test('購物推車：推車、推購物車沒寫道具會放一台，把手朝著推的人；推的時候車頭跟著推的方向，推完維持', () => {
+  const { script, notes } = normalizeScript({ duration: 8, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 20 }, { id: 'b', kind: 'person', x: 90 }],
+    props: [{ id: 'k', kind: '購物車', x: 80 }], actions: [{ t: 0.5, who: 'a', do: '推購物車', dur: 4 }, { t: 0.5, who: 'b', do: '推', prop: 'k', to: 50, dur: 4 }] });
+  assert.deepEqual(notes, []);
+  const mine = script.props.find((p) => p.kind === 'cart' && p.id !== 'k');
+  assert.ok(mine && mine.facing === 1 && mine.holder === null);
+  assert.equal(script.actions.find((x) => x.who === 'a').prop, mine.id);
+  assert.equal(script.actions.find((x) => x.who === 'b').prop, 'k');
+  assert.deepEqual(normalizeScript(script).script, script);
+  const m = compile(script);
+  const at = (id, t) => groundProps(m, t).find((p) => p.id === id);
+  assert.equal(at('k', 3).facing, -1);
+  assert.equal(at('k', 6).facing, -1);
+  assert.equal(at(mine.id, 3).facing, 1);
+  assert.ok(at(mine.id, 6).wx - at(mine.id, 0.2).wx > 150);
+  assert.ok(at('k', 0.2).wx - at('k', 6).wx > 150);
+  assert.equal(charState(m, 'a', 3).act, 'push');
+});
