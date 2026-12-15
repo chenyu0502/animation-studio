@@ -237,6 +237,9 @@ export function load3d() {
     // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段與揮手、歡呼、坐下、躺下（people/anims_ual3.glb，tools/ual-retarget.html?set=people）
     const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual3.glb')]);
     for (const a of [...anims.animations, ...ual.animations]) lib.clips[a.name] ??= a;
+    // 坐下（KayKit）的兩隻手臂是往外張開的：換成站著（Idle_Loop）的手臂，上臂自然下垂
+    const ARM = /^(Shoulder|UpperArm|LowerArm|Fist)[LR]\./, idleArms = lib.clips.Idle_Loop?.tracks.filter((tr) => ARM.test(tr.name)) ?? [];
+    for (const n of ['Sit_Chair', 'Sit_Floor']) { const c = lib.clips[n]; if (c && idleArms.length) c.tracks = c.tracks.filter((tr) => !ARM.test(tr.name)).concat(idleArms.map((tr) => tr.clone())); }
     T = { THREE, clone, loader };
     return true;
   })().catch((e) => { console.warn('3D 角色載入失敗', e); return false; });
