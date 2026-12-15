@@ -144,7 +144,7 @@ const PEOPLE_CLIPS = {
   chase: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
   flee: { clip: 'Sprint_Loop', loop: true, stride: 1.4 },
   jump: { clip: 'Jump', fit: true },
-  // 揮手：Modular Men 的 Wave（舉左手），歡呼：KayKit 的 Cheer（雙手舉高、跳），都轉到這副骨架（anims_ual2.glb）
+  // 揮手：Modular Men 的 Wave（舉左手），歡呼：KayKit 的 Cheer（雙手舉高、跳），都轉到這副骨架（anims_ual3.glb）
   wave: { clip: 'Wave', loop: true },
   'seat:wave': { clip: 'Wave', loop: true, mask: 'armL' }, // 坐著揮手：只取左手臂那幾根骨頭，疊在坐姿上
   board: { clip: 'Idle', loop: true }, // 上車：在車門前站好
