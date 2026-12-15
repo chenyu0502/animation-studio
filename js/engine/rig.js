@@ -276,6 +276,8 @@ export function personPose(act, tau, u, ctx) {
       // 推東西：身體前傾，雙手往前推，腳原地出力小步
       const ph = tau * 4;
       p.lean = 0.38; p.armF = [1.45 + 0.06 * s(ph), 0.15]; p.armB = [1.35 + 0.06 * s(ph), 0.2];
+      // 推地上矮的東西（箱子、垃圾桶）：彎腰更低，雙手往前下方壓在道具上
+      if (ctx?.pushLow) { p.lean = 0.42; p.armF = [0.55 + 0.04 * s(ph), 0.1]; p.armB = [0.48 + 0.04 * s(ph), 0.14]; }
       p.legF = [0.35 + 0.15 * s(ph), Math.max(0, -s(ph)) * 0.35]; p.legB = [-0.35 - 0.15 * s(ph), Math.max(0, s(ph)) * 0.35];
       p.bodyY = -6; p.expr = 'focus'; p.mouth = 0.2; break;
     }

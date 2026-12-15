@@ -5,6 +5,7 @@ import { CRITTERS } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
+import { propPx2d } from './propsize.js';
 
 /** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
@@ -138,6 +139,11 @@ const stageLo = (ch) => Math.max(MIN_X, bodyHalf(ch) + 30), stageHi = (ch) => Ma
 /** 角色的畫面外位置：一般大小的照 stageX；比一般大的（恐龍、大怪獸）依身寬再往外推，頭、尾巴才不會伸進畫面 */
 const offX = (ch, x) => { const w = stageX(x); return !isOff(w) ? w : w + Math.sign(w - 960) * Math.max(0, halfWidth(ch) * 2.2 - 160); };
 /** 撿東西時，手（人）或嘴（貓狗，頭在身體最前面）離身體中心多遠 */
+// 推東西：每秒往前推多遠（比走路慢）；道具離手多遠看道具一半寬
+const PUSH_SPEED = 95;
+// 2D 人彎腰推時手伸得比 3D 遠：2D 畫面裡道具再往前放這麼多，才會在手前面
+const PUSH_2D = 45;
+const pushHalf = (kind) => clamp((propPx2d(kind, CHAR_SCALE) || 60) / 2, 14, 110);
 export const reach = (ch) => (ch.kind === 'person' ? 40 : halfWidth(ch) * 0.95);
 
 /** 兩個角色站著時至少要隔多遠（各自半寬相加再留一點空隙） */
@@ -500,6 +506,25 @@ export function compile(script) {
       }
       if (!g.holder && Math.abs(g.x - here.x) > 4) facing = g.x > here.x ? 1 : -1;
     }
+    // 推東西：道具在地上，先走到它後面（推的方向的反方向那一側），再和道具一起慢慢往前推（to 寫位置就推到那裡）
+    let pushGap = null;
+    if (a.do === 'push' && a.prop && propById[a.prop] && !propPlaceAt(a.prop, t0).holder) {
+      const g = propPlaceAt(a.prop, t0), gap = reach(ch) + pushHalf(propById[a.prop].kind);
+      const goal = typeof a.to === 'number' ? stageX(a.to) : null;
+      const dir = goal !== null && Math.abs(goal - g.x) > 20 ? Math.sign(goal - g.x) : g.x >= here.x ? 1 : -1;
+      const ox = g.x - dir * gap, d = Math.abs(ox - here.x);
+      if (d > 6) {
+        const w = clamp(d / 280, 0.35, Math.max(0.35, a.dur - 1)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
+        segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.2; t < t0 + w - 0.05; t += act === 'walk' ? 0.4 : 0.26) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, ox, (t - t0) / w)) });
+        t0 += w;
+      }
+      here.x = ox;
+      let px = goal ?? g.x + dir * PUSH_SPEED * Math.max(0, t1 - t0);
+      px = clamp(px, MIN_X, MAX_X);
+      if ((px - g.x) * dir < 0) px = g.x;
+      x1 = px - dir * gap; facing = dir; pushGap = gap;
+    }
     // 堆沙堡：走到沙堡旁邊（原本靠近的那一邊；那邊已經有人在堆就換另一邊），面向沙堡蹲下來
     if (a.do === 'build' && a.prop && propById[a.prop]) {
       const g = propPlaceAt(a.prop, t0), half = SANDCASTLE_W * CHAR_SCALE * 0.5;
@@ -596,7 +621,7 @@ export function compile(script) {
     const move = Math.abs(x1 - here.x) > 4;
     // 講電話中間說的話：姿勢維持講電話（手機貼在耳邊），對話框照常出現
     const onPhone = a.do === 'talk' && onPhoneAt(a.who, a.t);
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -643,6 +668,11 @@ export function compile(script) {
         propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
         propEvents[pid].push({ t: t1, type: 'gone' });
         sfx.push({ t: t0 + 0.2, kind: 'munch', pan: panOf(here.x) });
+      }
+      if (pushGap !== null) {
+        propEvents[pid].push({ t: t0, type: 'push', who: a.who, gap: pushGap });
+        propEvents[pid].push({ t: t1, type: 'drop', x: x1 + facing * pushGap, x2d: x1 + facing * (pushGap + PUSH_2D), lane: a.who });
+        for (let t = t0 + 0.3; t < t1 - 0.1; t += 0.55) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0))) });
       }
       if (a.do === 'roll') {
         // 滾雪球：雪球在腳前面的地上，越滾越大；滾完留在原地
@@ -1010,7 +1040,7 @@ export function charState(model, id, t) {
   const hk = (k) => holdKind(model, id, k);
   if (cur) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t) });
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow });
     if (seat) {
       // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
@@ -1277,19 +1307,21 @@ function bounceOf(t0, x0, dir, h0, prop, k = 1) {
 export function groundProps(model, t) {
   const out = [];
   for (const p of model.script.props) {
-    let holder = p.holder, x = stageX(p.x), state = holder ? 'held' : 'ground';
+    let holder = p.holder, x = stageX(p.x), state = holder ? 'held' : 'ground', gap = null, pushT = 0, lane = null, x2d = null;
     for (const e of model.propEvents[p.id]) {
       if (t < e.t) break;
-      if (e.type === 'hold') { holder = e.who; state = 'held'; }
-      if (e.type === 'push') { holder = e.who; state = 'push'; }
+      if (e.type === 'hold') { holder = e.who; state = 'held'; lane = null; }
+      if (e.type === 'push') { holder = e.who; state = 'push'; gap = e.gap ?? null; pushT = e.t; x2d = null; }
       if (e.type === 'fly') state = 'fly';
-      if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; }
+      if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; lane = e.lane ?? null; x2d = e.x2d ?? null; }
       if (e.type === 'gone') state = 'gone';
     }
     const scale = propScale(model, p.id, t);
     if (state === 'push') {
-      // 滾雪球：在推的人腳前面，跟著滾動轉
-      const st = charState(model, holder, t), r = 20 * CHAR_SCALE * scale;
+      // 滾雪球：在推的人腳前面，跟著滾動轉。推箱子、推車：貼在推的人手前面一起往前移（3D 裡慢慢移到推的人那一排）
+      const st = charState(model, holder, t);
+      if (gap !== null) { out.push({ ...p, wx: st.x + st.facing * gap, wx2d: st.x + st.facing * (gap + PUSH_2D * clamp((t - pushT) / 0.4)), ground: true, scale, pusher: holder, laneK: clamp((t - pushT) / 0.4) }); continue; }
+      const r = 20 * CHAR_SCALE * scale;
       out.push({ ...p, wx: st.x + st.facing * (reach(model.byId[holder]) + r), ground: true, scale, spin: (t * 3) * st.facing, pusher: holder });
     } else if (state === 'ground') {
       const hat = p.kind === 'snowman' ? !(model.hatOff?.[p.id] <= t) : undefined;
@@ -1299,7 +1331,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat, ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   // 被打飛、落在地上的雪人帽子

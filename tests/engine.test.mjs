@@ -1705,3 +1705,29 @@ test('日常動作：澆水、播種、採收、講電話、推的中文說法�
   }));
   for (const [act, C] of Object.entries(PEOPLE_CLIPS)) for (const c of [C.clip].flat().slice(0, 1)) assert.ok(names.has(c), `${act} ${c}`);
 });
+
+test('推東西：人和道具一起往前移，推完道具留在新位置；推箱子沒寫道具會放一個紙箱', () => {
+  const { script, notes } = normalizeScript({ duration: 8, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 20 }, { id: 'b', kind: 'person', x: 50 }], props: [{ id: 't', kind: 'trashcan', x: 62 }, { id: 'car1', kind: 'car', x: 85 }],
+    actions: [{ t: 0.5, who: 'a', do: '推箱子', dur: 4 }, { t: 0.5, who: 'b', do: 'push', prop: 't', to: 90, dur: 4 }, { t: 5, who: 'b', do: 'push', prop: 'car1', dur: 2 }] });
+  assert.deepEqual(notes, []);
+  const box = script.props.find((p) => p.kind === 'package');
+  assert.ok(box && box.holder === null);
+  assert.equal(script.actions[0].prop, box.id);
+  assert.equal(script.actions.find((x) => x.t === 5).prop, undefined, '車子不能推');
+  assert.deepEqual(normalizeScript(script).script, script);
+  const m = compile(script);
+  const at = (id, t) => groundProps(m, t).find((p) => p.id === id);
+  for (const [who, id] of [['a', box.id], ['b', 't']]) {
+    const x0 = at(id, 0.2).wx, x1 = at(id, 6).wx;
+    assert.ok(x1 - x0 > 150, `${id} 往前推了一段`);
+    let last = -Infinity;
+    for (let t = 1.3; t < 4.5; t += 0.1) {
+      const st = charState(m, who, t), g = at(id, t);
+      assert.equal(st.act, 'push');
+      assert.ok(Math.abs(g.wx - st.x) < 200 && Math.sign(g.wx - st.x) === st.facing, '道具在推的人前面');
+      assert.ok(g.wx >= last - 0.5, '道具只往前不往回'); last = g.wx;
+    }
+    assert.ok(Math.abs(at(id, 4.49).wx - at(id, 4.51).wx) < 2, '推完放下時位置接得上');
+  }
+  assert.ok(Math.abs(at('t', 6).wx - stageX(90)) < 5, '推到 to 的位置');
+});

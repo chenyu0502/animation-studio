@@ -1038,7 +1038,7 @@ export function renderCinema(ctx, model, style, tReal) {
     }
     const o3 = prop3d('ground:' + p.id, p, 1);
     if (o3) {
-      const P = PROPS3D[p.kind], Z = P.z ?? -0.15;
+      const P = PROPS3D[p.kind], Z = lerp(P.z ?? -0.15, p.pusher ? laneOf(p.pusher) : P.z ?? -0.15, p.laneK ?? 0);
       o3.position.set(X, stage.world.heightAt(X, Z) + (p.bob ?? 0) / U, Z);
       // 開進場／離場的車：車頭朝行進方向（模型原本車頭方向記在 nose，預設朝右）
       if (p.facing && p.facing * (P.nose ?? 1) < 0) o3.rotation.y = Math.PI;
@@ -1046,7 +1046,7 @@ export function renderCinema(ctx, model, style, tReal) {
     }
     const sp = propSprite('ground:' + p.id, p, style, env, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1);
     // 寶箱放後面一點：裡面跳出來的東西落在它前面
-    const SZ = p.kind === 'chest' ? -0.55 : -0.15;
+    const SZ0 = p.kind === 'chest' ? -0.55 : -0.15, SZ = lerp(SZ0, p.pusher ? laneOf(p.pusher) : SZ0, p.laneK ?? 0);
     // 球這類圖置中對齊的道具：整顆放在地面上，不要下半顆陷進土裡
     sp.position.set(X, stage.world.heightAt(X, SZ) + (Math.max(6, propFoot(p.kind) * CHAR_SCALE) + (p.bob ?? 0)) / U, SZ);
     sp.center.set(0.5, 0.5);

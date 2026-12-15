@@ -177,7 +177,7 @@ export function renderFrame(ctx, model, style, tReal) {
     boarding.push(o);
   }
   for (const { ch, st } of boarding) anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
-  for (const p of groundProps(model, t)) prop(p, p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
+  for (const p of groundProps(model, t)) prop(p, p.wx2d ?? p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
   // 角色（影子先畫）
   for (const { ch, st } of states.filter((o) => !boarding.includes(o) && !o.st.swim && !o.st.back)) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的

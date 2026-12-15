@@ -882,6 +882,27 @@ export function normalizeScript(raw) {
     }
     // 講電話拿手機、澆水拿澆水壺（prop 寫的那個；沒寫就用他已經拿著的，都沒有就給他一個）。
     // 只用在這個動作的道具，compile.js 只在做動作時拿出來、做完收起來（和拍照的相機一樣）
+    // 推東西：prop 是地上推得動的東西（箱子、紙箱、垃圾桶、椅子…；不推車子、雪人、門），推的時候人和道具一起往前移；
+    // 「推箱子」沒寫 prop 就在旁邊放一個紙箱（箱子、盒子在這裡是紙箱，不是寶箱）。to 寫位置就推到那裡，沒寫就往前推一小段
+    if (act === 'push') {
+      const raw = str(a?.prop, 20), boxy = /^(箱子?|盒子|紙箱|box|crate|carton)$/i;
+      const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball'].includes(k);
+      let p = propIds.has(raw) ? raw : boxy.test(raw) ? null : propRef(raw, null);
+      if (p && !pushable(props.find((x) => x.id === p)?.kind)) p = null;
+      if (!p && (boxy.test(raw) || (!raw && /箱|盒|box|crate|parcel|package/i.test(str(a?.do, 20))))) {
+        p = props.find((x) => x.kind === 'package')?.id ?? null;
+        if (!p && props.length < LIMITS.maxProps) {
+          p = `package${props.length + 1}`;
+          props.push({ id: p, kind: 'package', x: Math.min(90, Math.max(10, est[who] + (est[who] > 50 ? -8 : 8))), holder: null, color: null });
+          propIds.add(p);
+        }
+      }
+      if (p) {
+        out.prop = p;
+        if (Number.isFinite(Number(a?.to)) && a?.to !== null && a?.to !== '') out.to = stagePos(Number(a.to));
+        est[who] = typeof out.to === 'number' ? Math.min(95, Math.max(5, out.to)) : props.find((x) => x.id === p).x;
+      }
+    }
     const tool = TOOL_OF[act];
     if (tool) {
       let p = propRef(a?.prop, who);
