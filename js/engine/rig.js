@@ -252,6 +252,33 @@ export function personPose(act, tau, u, ctx) {
       p.legF = [0.25 + 0.2 * dip, 0.6 * dip]; p.legB = [-0.25, 0.6 * dip]; p.bodyY = -20 * dip;
       p.lean = -0.05 * k; p.expr = 'focus'; p.mouth = 0.3 * k; break;
     }
+    case 'water': {
+      // 澆水：前手往前下方伸出去（拿著澆水壺），身體微微前傾，手輕輕來回晃
+      const k = EZ.o(seg(u, 0, 0.12)) * (1 - EZ.io(seg(u, 0.9, 1)));
+      p.armF = [lerp(0.14, 1.05 + 0.12 * s(tau * 3), k), lerp(0.2, 0.15, k)]; p.lean = 0.1 * k; p.head = 0.2 * k; p.expr = 'happy'; break;
+    }
+    case 'plant': {
+      // 播種：蹲下，前手往地上放種子、按土，一下一下
+      const k = EZ.o(seg(u, 0, 0.15)) * (1 - EZ.io(seg(u, 0.88, 1))), ph = Math.max(0, s(tau * 4));
+      p.legF = [lerp(0.06, 1.2, k), lerp(0, 2.1, k)]; p.legB = [lerp(-0.06, 0.5, k), lerp(0, 2.1, k)];
+      p.bodyY = -58 * k; p.lean = 0.2 * k; p.armF = [lerp(0.2, 0.9 + 0.3 * ph, k), lerp(0.2, 0.2 + 0.3 * ph, k)]; p.head = 0.3 * k; p.expr = 'happy'; break;
+    }
+    case 'harvest': {
+      // 採收：彎腰抓住，用力往上拔起來，再彎下去拔下一個
+      const ph = (tau % 1.25) / 1.25, down = s(seg(ph, 0, 0.45) * Math.PI / 2) * (1 - EZ.io(seg(ph, 0.55, 0.85)));
+      p.lean = 0.9 * down; p.bodyY = -18 * down; p.legF = [0.3 * down, 0.5 * down]; p.legB = [-0.1, 0.5 * down];
+      p.armF = [lerp(0.6, 0.2, down), 0.2]; p.armB = [lerp(0.5, 0.15, down), 0.2]; p.expr = down < 0.3 ? 'happy' : 'focus'; break;
+    }
+    case 'phone':
+      // 講電話：前手拿手機貼在耳邊，嘴巴一張一合
+      p.armF = [lerp(0.14, 0.3, EZ.o(seg(u, 0, 0.1))), lerp(0.2, 3.1, EZ.o(seg(u, 0, 0.1)))]; p.head = 0.06; p.mouth = Math.max(0, s(tau * 11)) * 0.6; p.expr = 'happy'; break;
+    case 'push': {
+      // 推東西：身體前傾，雙手往前推，腳原地出力小步
+      const ph = tau * 4;
+      p.lean = 0.38; p.armF = [1.45 + 0.06 * s(ph), 0.15]; p.armB = [1.35 + 0.06 * s(ph), 0.2];
+      p.legF = [0.35 + 0.15 * s(ph), Math.max(0, -s(ph)) * 0.35]; p.legB = [-0.35 - 0.15 * s(ph), Math.max(0, s(ph)) * 0.35];
+      p.bodyY = -6; p.expr = 'focus'; p.mouth = 0.2; break;
+    }
     default: break;
   }
   return p;

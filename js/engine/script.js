@@ -121,6 +121,11 @@ export const ACTIONS = {
   open: ['打開（prop 填寶箱或禮物；會先走過去，裡面的道具這時才跳出來）', 1.4, false],
   board: ['上車（prop 填交通工具，例如校車、公車；會先走到車門，上車後就在車裡、跟著車開走。車子要先 arrive 到站；好幾個人上車時依序排隊上）', 1.2, false],
   photo: ['幫人拍照（target 填被拍的人，可以是陣列；不填就是其他所有人。拍照的人走到另一端、雙手舉相機，被拍的人聚在一起）', 2.6, false],
+  water: ['澆水（澆花、澆菜：手往前伸，對著地上的植物灑水）', 3, false],
+  plant: ['播種、種東西（蹲下把種子、幼苗放進土裡）', 2.8, false],
+  harvest: ['採收（摘菜、拔蘿蔔、摘水果：彎腰從地上拔起來）', 2.5, false],
+  phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機；要說的話另外寫 talk）', 3, false],
+  push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）', 2.6, false],
 };
 
 export const PROPS = {
@@ -220,6 +225,10 @@ export function colorOf(v, fallback) {
 
 /** 動作的近義詞（AI 常寫的別名） */
 const ACTION_ALIASES = {
+  // 日常動作（澆水、播種、採收、講電話、推）
+  澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
+  採收: 'harvest', 收成: 'harvest', 摘菜: 'harvest', 摘水果: 'harvest', 拔蘿蔔: 'harvest', 拔菜: 'harvest', 摘: 'harvest', pick: 'harvest', reap: 'harvest',
+  講電話: 'phone', 打電話: 'phone', 接電話: 'phone', 講手機: 'phone', 打手機: 'phone', 通電話: 'phone', call: 'phone', telephone: 'phone', 推: 'push', 推車: 'push', 推箱子: 'push', 推門: 'push', 推動: 'push', shove: 'push', pushing: 'push',
   stand: 'idle', wait: 'idle', move: 'walk', go: 'walk', approach: 'walk', dash: 'run', rush: 'run', hop: 'jump',
   say: 'talk', speak: 'talk', shout: 'talk', yell: 'talk', celebrate: 'cheer', clap: 'cheer', smile: 'laugh', giggle: 'laugh',
   weep: 'cry', sad: 'cry', mad: 'angry', stomp: 'angry', growl: 'roar', 吼: 'roar', 吼叫: 'roar', 咆哮: 'roar', 怒吼: 'roar', 嘶吼: 'roar', 大吼: 'roar', shock: 'surprised', scared: 'surprised', gasp: 'surprised',
@@ -227,7 +236,7 @@ const ACTION_ALIASES = {
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
   steal: 'pickup', catch: 'pickup', 腳踏船: 'pedalboat', 騎腳踏船: 'pedalboat', 踩腳踏船: 'pedalboat', 坐腳踏船: 'pedalboat', 划腳踏船: 'pedalboat', 玩腳踏船: 'pedalboat', 天鵝船: 'pedalboat', 騎天鵝船: 'pedalboat', 踩天鵝船: 'pedalboat', 坐天鵝船: 'pedalboat', 天鵝腳踏船: 'pedalboat', 踩船: 'pedalboat', pedalboat: 'pedalboat', 'pedal boat': 'pedalboat', 'paddle boat': 'pedalboat', paddleboat: 'pedalboat', 'swan boat': 'pedalboat', 香蕉船: 'bananaboat', 坐香蕉船: 'bananaboat', 玩香蕉船: 'bananaboat', 騎香蕉船: 'bananaboat', 乘香蕉船: 'bananaboat', 搭香蕉船: 'bananaboat', 拖香蕉船: 'bananaboat', bananaboat: 'bananaboat', 'banana boat': 'bananaboat', 'banana-boat': 'bananaboat', 'ride banana boat': 'bananaboat', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 立槳: 'sup', 玩立槳: 'sup', 划立槳: 'sup', 站立槳: 'sup', 立式划槳: 'sup', 站立划槳: 'sup', 站著划槳: 'sup', 槳板: 'sup', 立槳板: 'sup', 划槳板: 'sup', 立槳衝浪: 'sup', sup: 'sup', paddleboard: 'sup', paddleboarding: 'sup', 'paddle board': 'sup', 'stand up paddle': 'sup', 'stand-up paddle': 'sup', 'stand up paddling': 'sup', 獨木舟: 'kayak', 划獨木舟: 'kayak', 划船: 'kayak', 划槳: 'kayak', 划小船: 'kayak', 皮艇: 'kayak', 划皮艇: 'kayak', 輕艇: 'kayak', 划輕艇: 'kayak', kayak: 'kayak', kayaking: 'kayak', canoe: 'kayak', paddle: 'kayak', 水上摩托車: 'jetski', 騎水上摩托車: 'jetski', 開水上摩托車: 'jetski', 水上機車: 'jetski', 騎水上機車: 'jetski', 開水上機車: 'jetski', 水上摩托: 'jetski', 摩托艇: 'jetski', 騎摩托艇: 'jetski', jetski: 'jetski', 'jet ski': 'jetski', 'jet-ski': 'jetski', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
-  dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', push: 'roll', 滾雪球: 'roll',
+  dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
   photograph: 'photo', snap: 'photo', picture: 'photo', 'take photo': 'photo', take_photo: 'photo', 拍照: 'photo', 照相: 'photo', 幫忙拍照: 'photo', 合照: 'photo',
@@ -710,6 +719,8 @@ export function normalizeScript(raw) {
       if (!alias) unknown.add(str(a?.do, 20));
       act = alias ?? 'idle';
     }
+    // 推雪球：照舊是滾雪球（push 以前是 roll 的別名）
+    if (act === 'push' && props.find((p) => p.id === str(a?.prop, 20) || p.kind === propOf(a?.prop))?.kind === 'snowball') act = 'roll';
     cur = act;
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
@@ -866,6 +877,13 @@ export function normalizeScript(raw) {
         }
         if (h) { out.hoop = h.id; delete out.target; est[who] = h.x + h.facing * 15; } else out.do = 'throw';
       }
+    }
+    // 講電話：手上拿手機（prop 寫的那支；沒寫就用他已經拿著的，都沒有就給他一支）
+    if (act === 'phone') {
+      let p = propRef(a?.prop, who);
+      if (!p || props.find((x) => x.id === p)?.kind !== 'phone') p = props.find((x) => x.kind === 'phone' && x.holder === who)?.id ?? null;
+      if (!p && props.length < LIMITS.maxProps) { p = `phone${props.length + 1}`; props.push({ id: p, kind: 'phone', x: 50, holder: who, color: null }); propIds.add(p); }
+      if (p) out.prop = p;
     }
     if (['throw', 'kick', 'pickup', 'give', 'eat', 'roll', 'lift'].includes(act)) {
       // 踢：沒寫踢什麼就踢場上的足球（沒有就找球，都沒有就放一顆足球）

@@ -40,6 +40,8 @@ https://creativecommons.org/publicdomain/zero/1.0/
    Consume、Idle_FoldArms_Loop、Idle_No_Loop、Yes、LayToIdle、OverhandThrow、Walk_Carry_Loop、Hit_Knockback（以上 2 代）。
    Q 版人物（people/，3D 動畫風、3D 電影風）也用同一個工具轉（網址加 set=people），存成 people/anims_ual3.glb，32 段：
    上面 1 代的片段（Jump 改名 Jump_UAL，另加 Swim_Fwd_Loop、Spell_Simple_Shoot），2 代的片段再加 Chest_Open。
+   日常動作另外存成 people/anims_daily.glb（同一個工具，set=people&src=ual1,ual2）：Farm_Watering、Farm_PlantSeed、Farm_Harvest、
+   Idle_TalkingPhone_Loop（以上 2 代）、Push_Loop（1 代）。
    另外兩段不是 UAL：揮手 Wave 取自 Ultimate Modular Men 的動畫（原本的 modular/anims_men.glb，CC0），
    歡呼 Cheer，以及坐下 Sit_Chair（Sit_Chair_Down＋Sit_Chair_Idle 兩輪）、Sit_Floor（Sit_Floor_Down＋Sit_Floor_Idle 兩輪）、
    躺下 Lie（Lie_Down＋Lie_Idle 兩輪）取自 KayKit「Adventurers Character Pack」1.0（Kay Lousberg，www.kaylousberg.com，CC0 1.0），用同一個工具的 src=kaykit,modular 轉。

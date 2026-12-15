@@ -137,7 +137,7 @@ export function assign(cast, standIn = false) {
  * settle：播完後慢慢接回待機（fit 的片段預設會接回，hop 的除外），不會定格在最後一格。
  * blend：換進、換出這個動作的交叉淡入秒數（預設 BLEND），坐下、起身、躺下、倒地比較慢。
  */
-const PEOPLE_CLIPS = {
+export const PEOPLE_CLIPS = {
   // 有 _Loop、Consume 這類名稱的是 Universal Animation Library 轉過來的（步距照腳的前後距離和原本的 Walk、Run 換算）
   idle: { clip: 'Idle_Loop', loop: true },
   walk: { clip: 'Walk_Loop', loop: true, stride: 0.58 },
@@ -160,6 +160,12 @@ const PEOPLE_CLIPS = {
   think: { clip: 'Idle_FoldArms_Loop', loop: true, tilt: true },
   shrug: { clip: 'Idle', loop: true, shrug: true },
   photo: { clip: 'Idle', loop: true, camera: true },
+  // 日常動作：UAL 1、2 代轉到這副骨架（people/anims_daily.glb）
+  water: { clip: 'Farm_Watering', loop: true },
+  plant: { clip: 'Farm_PlantSeed', loop: true },
+  harvest: { clip: 'Farm_Harvest', loop: true },
+  phone: { clip: 'Idle_TalkingPhone_Loop', loop: true },
+  push: { clip: 'Push_Loop', loop: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   // 坐下、躺下：KayKit 的坐下＋坐著（Sit_Chair，坐在椅子上；沒有座位時坐在地上 Sit_Floor）、躺下＋躺著（Lie）
   sit: { clip: 'Sit_Chair', hold: true, blend: 0.45 },
@@ -268,8 +274,9 @@ export function load3d() {
     const { clone } = await import('../../vendor/three/SkeletonUtils.js');
     const loader = new GLTFLoader();
     // 模型附的 17 段，加上 Universal Animation Library 1、2 代轉到這副骨架的 27 段與揮手、歡呼、坐下、躺下（people/anims_ual3.glb，tools/ual-retarget.html?set=people）
-    const [anims, ual] = await Promise.all([loader.loadAsync(BASE + 'people/anims.glb'), loader.loadAsync(BASE + 'people/anims_ual3.glb')]);
-    for (const a of [...anims.animations, ...ual.animations]) lib.clips[a.name] ??= a;
+    // 日常動作（澆水、播種、採收、講電話、推）另外一個檔：people/anims_daily.glb
+    const [anims, ual, daily] = await Promise.all(['anims', 'anims_ual3', 'anims_daily'].map((f) => loader.loadAsync(BASE + 'people/' + f + '.glb')));
+    for (const a of [...anims.animations, ...ual.animations, ...daily.animations]) lib.clips[a.name] ??= a;
     // 坐下（KayKit）的兩隻手臂是往外張開的：換成站著（Idle_Loop）的手臂，上臂自然下垂
     const ARM = /^(Shoulder|UpperArm|LowerArm|Fist)[LR]\./, idleArms = lib.clips.Idle_Loop?.tracks.filter((tr) => ARM.test(tr.name)) ?? [];
     for (const n of ['Sit_Chair', 'Sit_Floor']) { const c = lib.clips[n]; if (c && idleArms.length) c.tracks = c.tracks.filter((tr) => !ARM.test(tr.name)).concat(idleArms.map((tr) => tr.clone())); }

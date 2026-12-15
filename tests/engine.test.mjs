@@ -1660,3 +1660,26 @@ test('球拿在手上、運球、投出去都一樣大（2D 拿在手上不跟�
   const r3 = fs.readFileSync(new URL('../js/engine/cinema/render3d.js', import.meta.url), 'utf8');
   assert.ok(!/ball3d\([^)]*FK/.test(r3) && !/ball3d\([^)]*0\.7/.test(r3), '3D 的球不再依位置換大小');
 });
+
+test('日常動作：澆水、播種、採收、講電話、推的中文說法都認得；講電話自動拿手機；推雪球照舊是滾雪球；Q 版 3D 每個動作的片段都在動畫檔裡', async () => {
+  const fs = await import('node:fs');
+  const said = { 澆花: 'water', 播種: 'plant', 拔蘿蔔: 'harvest', 講電話: 'phone', 推箱子: 'push', water: 'water', harvest: 'harvest' };
+  const { script, notes } = normalizeScript({ duration: 8, scene: 'park', characters: [{ id: 'a', name: '小美' }, { id: 'b', name: '小明' }],
+    props: [{ id: 's', kind: 'snowball', x: 60 }],
+    actions: [...Object.keys(said).map((d, i) => ({ t: i * 0.8, who: 'a', do: d })), { t: 0, who: 'b', do: 'push', prop: 's' }] });
+  assert.deepEqual(notes, []);
+  const mine = script.actions.filter((a) => a.who === 'a');
+  assert.deepEqual(mine.map((a) => a.do), Object.values(said));
+  const call = mine.find((a) => a.do === 'phone');
+  const ph = script.props.find((p) => p.id === call.prop);
+  assert.ok(ph && ph.kind === 'phone' && ph.holder === 'a', '手上有手機');
+  assert.equal(script.actions.find((a) => a.who === 'b').do, 'roll');
+  assert.deepEqual(normalizeScript(script).script, script, '再正規化一次結果一樣');
+  sweep(compile(script));
+  const { PEOPLE_CLIPS } = await import('../js/engine/three3d.js');
+  const names = new Set(['anims', 'anims_ual3', 'anims_daily'].flatMap((f) => {
+    const buf = fs.readFileSync(new URL(`../vendor/quaternius/people/${f}.glb`, import.meta.url));
+    return JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8')).animations.map((a) => a.name);
+  }));
+  for (const [act, C] of Object.entries(PEOPLE_CLIPS)) for (const c of [C.clip].flat().slice(0, 1)) assert.ok(names.has(c), `${act} ${c}`);
+});
