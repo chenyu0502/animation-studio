@@ -134,6 +134,8 @@ export function assign(cast, standIn = false) {
  * clip：片段名稱（陣列表示依序找第一個有的）。loop：循環；hold：播完停在最後一格；still：固定停在某個比例的位置；
  * stride：走路、跑步每一步的距離（身高的倍數），用移動距離決定步伐，腳才不會滑；fit：整段壓進動作時間裡；
  * nod、tilt、wave、spin、dance：程式補上的頭部、手臂與轉身動作。
+ * settle：播完後慢慢接回待機（fit 的片段預設會接回，hop 的除外），不會定格在最後一格。
+ * blend：換進、換出這個動作的交叉淡入秒數（預設 BLEND），坐下、起身、躺下、倒地比較慢。
  */
 const PEOPLE_CLIPS = {
   // 有 _Loop、Consume 這類名稱的是 Universal Animation Library 轉過來的（步距照腳的前後距離和原本的 Walk、Run 換算）
@@ -154,16 +156,16 @@ const PEOPLE_CLIPS = {
   laugh: { clip: 'Idle_Talking_Loop', loop: true, nod: true },
   cry: { clip: 'Defeat', loop: true },
   angry: { clip: 'Idle_No_Loop', loop: true },
-  surprised: { clip: 'Hit_Chest', hold: true },
+  surprised: { clip: 'Hit_Chest', hold: true, settle: true },
   think: { clip: 'Idle_FoldArms_Loop', loop: true, tilt: true },
   shrug: { clip: 'Idle', loop: true, shrug: true },
   photo: { clip: 'Idle', loop: true, camera: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   // 坐下、躺下：KayKit 的坐下＋坐著（Sit_Chair，坐在椅子上；沒有座位時坐在地上 Sit_Floor）、躺下＋躺著（Lie）
-  sit: { clip: 'Sit_Chair', hold: true },
-  'sit:floor': { clip: 'Sit_Floor', hold: true },
-  sleep: { clip: 'Lie', hold: true },
-  fall: { clip: 'Death01', hold: true },
+  sit: { clip: 'Sit_Chair', hold: true, blend: 0.45 },
+  'sit:floor': { clip: 'Sit_Floor', hold: true, blend: 0.45 },
+  sleep: { clip: 'Lie', hold: true, blend: 0.45 },
+  fall: { clip: 'Death01', hold: true, blend: 0.45 },
   spin: { clip: 'Idle', loop: true, spin: true },
   throw: { clip: 'OverhandThrow', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
@@ -217,6 +219,15 @@ const ANIMAL_CLIPS = {
 };
 const SKINS = ['#f3c6a5', '#e8b48e', '#f7d4b8', '#d9a07a']; // 膚色（sRGB）
 const BLEND = 0.2;
+const SETTLE = 0.4; // 只播一次的動作播完後，接回待機的秒數
+const LIE = new Set(['sleep', 'fall']);
+/** 每個角色固定的循環相位與播放速度差（依角色 id）：同時站著的人呼吸、晃動才不會整齊劃一 */
+const hash01 = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+export function setPhase(inst, id) {
+  if (inst.phase != null) return inst;
+  inst.phase = hash01(id); inst.rate = 0.95 + 0.1 * hash01(id + '#');
+  return inst;
+}
 const YAW = 1.05; // 側面偏 30 度朝向鏡頭（3/4 側面），看得到臉
 
 let T = null, loading = null, onModel = null;
@@ -349,7 +360,7 @@ function setup(w, h) {
 function instance(ch, a, toon) {
   const key = ch.id + '|' + (a.cat ? 'cat' : a.beast ? 'beast:' + a.beast : a.file) + (a.lookKey ?? '') + (toon ? '|toon' : '');
   if (pool.has(key)) return pool.get(key);
-  const inst = a.cat ? { ...makeCat(T.THREE, a.fur, a.seed ?? 1), animal: true } : a.beast ? { ...makeBeast(T.THREE, a.beast, a.seed ?? 1), animal: true } : makeInstance(a);
+  const inst = setPhase(a.cat ? { ...makeCat(T.THREE, a.fur, a.seed ?? 1), animal: true } : a.beast ? { ...makeBeast(T.THREE, a.beast, a.seed ?? 1), animal: true } : makeInstance(a), ch.id);
   if (toon) toonify(inst.root);
   scene.add(inst.root);
   pool.set(key, inst);
@@ -958,10 +969,26 @@ function clipTime(inst, act, tau, dur, dist, height) {
   const len = inst.clips[name]?.duration ?? 1;
   if (C.stride) return [name, ((dist / (height * C.stride * (inst.spec?.stride ?? 1))) * len) % len];
   if (C.still != null) return [name, len * C.still];
-  if (C.loop) return [name, tau % len];
+  if (C.loop) return [name, loopTime(inst, tau, len)];
+  // 播完而且已經接回待機：直接用待機（下一個動作從待機交叉淡入，不會先跳回最後一格）
+  if (settleK(inst, act, tau, dur) >= 1) return clipTime(inst, 'idle', tau, dur, dist, height);
   if (C.fit) return [name, Math.min(len - 1e-3, tau * Math.max(1, len / Math.max(0.3, dur)))];
   return [name, Math.min(len - 1e-3, tau)];
 }
+
+/** 循環片段的時間：每個角色有自己的相位與速度（setPhase） */
+const loopTime = (inst, tau, len) => (tau * (inst.rate ?? 1) + (inst.phase ?? 0) * len) % len;
+/** 只播一次的動作（settle，或 fit 但不是 hop）播完後接回待機的比例：0 還在播，1 已經是待機 */
+function settleK(inst, act, tau, dur) {
+  const C = inst.table[act];
+  if (!C || act === 'idle' || C.loop || C.still != null || C.stride || !(C.settle || (C.fit && !C.hop))) return 0;
+  const len = inst.clips[clipName(inst, C.clip)]?.duration;
+  if (!len) return 0;
+  const end = C.fit ? Math.min(len, Math.max(0.3, dur)) : len;
+  return EZ.io(clamp((tau - end) / SETTLE));
+}
+/** 換動作的交叉淡入秒數：前後兩個動作取比較慢的那個 */
+const blendOf = (inst, a, b) => Math.max(inst.table[a]?.blend ?? BLEND, b ? inst.table[b]?.blend ?? BLEND : 0);
 
 /** 動畫遮罩：只保留這些骨頭的軌道（three.js 載入時骨頭名稱的「.」會去掉，UpperArm.R → UpperArmR） */
 const MASKS = { armL: /^(Shoulder|UpperArm|LowerArm|Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)L\./ };
@@ -1067,14 +1094,24 @@ export function applyPose(inst, st, t, height) {
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
     const cur = inst.actions[name];
     let w = 1;
-    if (st.prevAct && tau < BLEND) {
-      w = EZ.io(tau / BLEND);
+    const bl = blendOf(inst, st.act, st.prevAct);
+    if (st.prevAct && tau < bl) {
+      w = EZ.io(tau / bl);
       const [pn, pt] = clipTime(inst, floorAct(st.prevAct), st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
       const pa = inst.actions[pn];
       if (pa && pa !== cur) { pa.enabled = true; pa.setEffectiveWeight(1 - w); pa.time = pt; }
       else w = 1;
     }
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
+    // 只播一次的動作播完：慢慢接回待機，不定格
+    const sk = cur && tau >= bl ? settleK(inst, floorAct(st.act), tau, st.dur ?? 1) : 0;
+    if (sk > 0 && sk < 1) {
+      const idle = inst.actions[clipName(inst, inst.table.idle.clip)];
+      if (idle && idle !== cur) {
+        idle.enabled = true; idle.time = loopTime(inst, tau, idle.getClip().duration); idle.setEffectiveWeight(w * sk);
+        cur.setEffectiveWeight(w * (1 - sk));
+      }
+    }
     // 坐著做的動作：動畫表有 seat:動作（寫實人物）時，在這個動作期間交叉淡入那段，做完淡回坐姿。
     // 整段（坐著說話）取代坐姿；有 mask 的（揮手）只動那幾根骨頭，腿維持坐姿
     const sa = st.seatedAct, SC = sa && inst.table['seat:' + sa];
@@ -1275,6 +1312,18 @@ export function seatPelvis(inst, height, act = 'sit') {
   return (inst.seats[act] = inst.root.worldToLocal(pelvis.getWorldPosition(new T.THREE.Vector3())));
 }
 
+/**
+ * 躺下、倒地時身體不陷進地面：量蒙皮網格（已套骨架）最低點，低於地面就整個抬上來。
+ * groundY：地面在根節點父座標的 y；height：身高（同一個座標單位）。站著時腳底本來就略低於地面約 1%，扣掉這段
+ */
+export function liftLying(inst, st, groundY, height) {
+  if (inst.animal || !T || !(LIE.has(st.act) || (LIE.has(st.prevAct) && (st.tau ?? 0) < 1))) return;
+  inst.root.updateMatrixWorld(true);
+  const box = new T.THREE.Box3().setFromObject(inst.root, true);
+  const sink = groundY - box.min.y - height * 0.012;
+  if (sink > 0) { inst.root.position.y += sink; inst.root.updateMatrixWorld(true); }
+}
+
 /** 角色的朝向（繞 y 軸）：side 是側面偏離正面的角度；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面；轉圈、跳舞另外加 */
 export function poseYaw(inst, st, side) {
   const sx = st.pose?.sx ?? 1, tau = st.tau ?? 0, C = inst.table[st.act] ?? inst.table.idle;
@@ -1347,6 +1396,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 衝浪：和板子一起被浪抬高、繞腳底前後傾斜（和 render.js 的 onBoard 一樣）
     if (st.surf) { inst.root.position.y += (st.surfUp ?? 0) * S * kk; inst.root.rotateOnWorldAxis(new T.THREE.Vector3(0, 0, 1), -(st.surfTilt ?? 0) * st.facing); }
     swimBody(inst, st, height * kk, (st.swimUp ?? 0) * S * kk);
+    liftLying(inst, st, inst.root.position.y, height * kk);
     if (pel) {
       inst.root.updateMatrixWorld(true);
       const now = inst.root.localToWorld(pel.clone());

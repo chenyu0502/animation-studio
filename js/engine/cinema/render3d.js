@@ -9,7 +9,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, load3d, seatPelvis, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
 import { makeToy3d } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -188,7 +188,7 @@ function actor3d(ch, a) {
   const k = ch.id + '|' + a.file + (a.lookKey ?? '');
   let inst = stage.actors.get(k);
   if (!inst) {
-    inst = a.real ? realInstance(a) : makeInstance(a);
+    inst = setPhase(a.real ? realInstance(a) : makeInstance(a), ch.id);
     inst.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     stage.scene.add(inst.root);
     stage.actors.set(k, inst);
@@ -751,6 +751,7 @@ export function renderCinema(ctx, model, style, tReal, real = false) {
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y + (a.real ? realExtra(inst, st) * hm : 0), Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U, a.real);
+      if (!a.cat && !a.beast) liftLying(inst, st, inst.root.position.y, hm);
       // 衝浪：站在衝浪板上，和板子一起被浪抬高、前後傾斜；板子四周一圈白色水花
       if (st.surf > 0 && st.ride === 'kayak') {
         // 獨木舟：細長的船浮在海面上，人坐在船艙裡（骨盆對準座位、腿伸直藏在船裡），雙手握著雙頭槳左右輪流划
