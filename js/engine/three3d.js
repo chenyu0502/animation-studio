@@ -188,6 +188,7 @@ export const PEOPLE_CLIPS = {
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
+  rebound: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.8, idleArms: true }, // 搶籃板：起跳後 0.8 秒（compile.js 的 REB.lead）在最高點抓到球，手照 2D 算好的角度（catchArms）
   shoot: { clip: 'Jump', fit: true, shoot: true, apex: 0.42, idleArms: true }, // 投籃：跳起來（片段 0.42 秒是最高點，對準出手的 SHOT_REL），手用程式擺成單手投籃
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
   trick: { clip: 'Idle', loop: true }, // 足球花式：腳和上身用程式擺（st.legKick） // 踢：這套動畫沒有踢腿，右腳用程式往後抬再往前踢
@@ -1010,7 +1011,7 @@ function clipTime(inst, act, tau, dur, dist, height) {
 }
 /** 跳到最高點對準出手：時間夠就先站著準備、晚一點起跳；不夠就加快 */
 function apexTime(C, tau, dur) {
-  const lead = SHOT_REL * dur;
+  const lead = C.apexAt ?? SHOT_REL * dur;
   return lead >= C.apex ? Math.max(0, tau - (lead - C.apex)) : (tau * C.apex) / lead;
 }
 
@@ -1022,7 +1023,7 @@ function settleK(inst, act, tau, dur) {
   if (!C || act === 'idle' || C.loop || C.still != null || C.stride || !(C.settle || (C.fit && !C.hop))) return 0;
   const len = inst.clips[clipName(inst, C.clip)]?.duration;
   if (!len) return 0;
-  const lead = SHOT_REL * dur;
+  const lead = C.apexAt ?? SHOT_REL * dur;
   const end = C.apex ? Math.min(Math.max(0.3, dur), lead >= C.apex ? lead - C.apex + len : (len * lead) / C.apex) : C.fit ? Math.min(len, Math.max(0.3, dur)) : len;
   return EZ.io(clamp((tau - end) / SETTLE));
 }
@@ -1311,9 +1312,10 @@ export function applyPose(inst, st, t, height) {
     // 接飛盤：右手往前上方伸出去
     // 接球：手臂照 2D 算好的角度（準備、伸手對準球、往身體收、放下；雙手接胸前傳球，單手接飛盤），頭跟著球抬起、低下
     if (st.catchArms && B.UpperArmR) {
-      const { two, F, B: Bk } = st.catchArms, base = 0.15;
-      turnSide(inst, B.UpperArmR, F[0] - base); if (B.LowerArmR) turnSide(inst, B.LowerArmR, F[1] * 0.85);
-      if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85); }
+      // straight：待機姿勢的手肘本來就彎，手舉高（搶籃板）時再往回扳直
+      const { two, F, B: Bk, straight = 0 } = st.catchArms, base = 0.15;
+      turnSide(inst, B.UpperArmR, F[0] - base); if (B.LowerArmR) turnSide(inst, B.LowerArmR, F[1] * 0.85 - straight);
+      if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85 - straight); }
     } else if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;
@@ -1484,6 +1486,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     if (kk !== 1) inst.root.scale.multiplyScalar(kk);
     inst.root.position.set(st.x, -(y0 - up * S * kk), 0);
     // 衝浪：和板子一起被浪抬高、繞腳底前後傾斜（和 render.js 的 onBoard 一樣）
+    if (st.rebLift) inst.root.position.y += st.rebLift * S * kk;
     if (st.surf) { inst.root.position.y += (st.surfUp ?? 0) * S * kk; inst.root.rotateOnWorldAxis(new T.THREE.Vector3(0, 0, 1), -(st.surfTilt ?? 0) * st.facing); }
     swimBody(inst, st, height * kk, (st.swimUp ?? 0) * S * kk);
     liftLying(inst, st, inst.root.position.y, height * kk);

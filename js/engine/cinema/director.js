@@ -40,7 +40,7 @@ export function planShots(model) {
       other = main.target ?? (typeof main.to === 'string' && chars.includes(main.to) ? main.to : null);
       // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
       // 投籃：全景，投籃的人和籃框都要在畫面裡
-      if (main.do === 'photo' || main.do === 'shoot') { type = 'wide'; on = null; other = null; }
+      if (main.do === 'photo' || main.do === 'shoot' || main.do === 'rebound') { type = 'wide'; on = null; other = null; }
       // 放風箏：拉遠、稍微往上拍，放風箏的人和天上的風箏都在畫面裡
       else if (main.do === 'flykite') { type = 'kite'; other = null; }
       else if (main.do === 'talk') {
@@ -66,7 +66,7 @@ export function planShots(model) {
       // 有人在放風箏（風箏已經飛起來）時，說話、互動這類拍近的鏡頭改成風箏鏡頭：放風箏的人、風箏和說話的人一起拍
       const kiteAct = acts.find((b) => b.do === 'flykite' && b.t + 1 < t + 0.5 && b.t + b.dur > t + 1);
       if (kiteAct && type !== 'kite' && ['ots', 'close', 'medium', 'two', 'low', 'wide'].includes(type)) { other = main.who !== kiteAct.who ? main.who : other !== kiteAct.who ? other : null; on = kiteAct.who; type = 'kite'; }
-      if (type === last && on === lastOn && type !== 'track' && type !== 'kite' && main.do !== 'photo') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
+      if (type === last && on === lastOn && on !== null && type !== 'track' && type !== 'kite' && main.do !== 'photo') type = type === 'close' ? 'medium' : type === 'medium' ? 'wide' : 'medium';
     }
     // 鏡頭長度：跟著主要動作，1.5～4 秒
     let len = main ? Math.max(main.t + main.dur - t, 1.5) : 2.5;

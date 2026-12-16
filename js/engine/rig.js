@@ -177,6 +177,24 @@ export function personPose(act, tau, u, ctx) {
       // 側面看：前手往前下方擋球、後手舉高（一手高一手低）
       p.armF = [1.05 + 0.05 * b, 0.25]; p.armB = [2.3, 0.25]; p.expr = 'focus'; break;
     }
+    case 'rebound': {
+      // 搶籃板（d：離抓到球還有幾秒，compile.js 給）：卡位的半蹲 → 再往下蹲、雙手往後下方擺蓄力 → 雙手往上甩、跳起來，
+      // 最高點雙手伸直抓球（compile.js 用反向運動把手對準球）→ 球往下拉到下巴前、手肘撐開護球 → 落地屈膝緩衝 → 站起來護在胸前
+      const d = ctx.reb ?? tau - 0.8, lose = !!ctx.rebLose;
+      const load = EZ.io(seg(d, -0.8, -0.36)) * (1 - EZ.o(seg(d, -0.36, -0.24)));
+      const air = s(seg(d, -0.3, 0.36) * Math.PI), land = s(seg(d, 0.3, 0.8) * Math.PI), up = EZ.o(seg(d, -0.34, -0.06));
+      const pull = EZ.io(seg(d, 0.04, 0.3)), rise = EZ.io(seg(d, 0.6, 0.9));
+      p.bodyY = air * 58 - load * 24 - land * 20 - 14 * (1 - seg(d, -0.8, -0.5)) * (1 - up);
+      p.legF = [0.42 * load + 0.22 * air + 0.42 * land, 0.85 * load + 0.5 * air + 0.85 * land]; p.legB = [-0.3 * load - 0.05 * air - 0.25 * land, 0.7 * load + 0.6 * air + 0.7 * land];
+      p.lean = 0.28 * load + 0.04 * air + 0.22 * land;
+      // 手：卡位時一手高一手低張開 → 往後下方擺 → 往上伸直 → 拉到下巴前（撲空的人放下來）
+      const box = [[1.75, 1.15], [1.95, 1.0]], back = [-0.45, 0.2], top = [2.85, 0.12], chin = lose ? [0.35, 0.3] : [1.2, 1.9], chest = lose ? [0.15, 0.2] : [1.0, 1.55];
+      const arm = (b0, off) => { let a = [lerp(b0[0], back[0], load), lerp(b0[1], back[1], load)]; a = [lerp(a[0], top[0] + off, up), lerp(a[1], top[1], up)];
+        a = [lerp(a[0], chin[0] + off, pull), lerp(a[1], chin[1], pull)]; return [lerp(a[0], chest[0] + off, rise), lerp(a[1], chest[1], rise)]; };
+      p.armF = arm(box[0], 0); p.armB = arm(box[1], -0.08);
+      p.head = d < 0.05 ? -0.45 * (1 - load * 0.5) : lerp(-0.2, 0.05, pull);
+      p.expr = d < 0 ? 'focus' : lose ? 'wow' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.3; break;
+    }
     case 'shoot': {
       // 投籃：先蹲（球拿在胸前），跳起來雙手往上推，球在最高點出手，落地
       const crouch = EZ.io(seg(u, 0, 0.3)) * (1 - EZ.io(seg(u, 0.3, 0.42))), air = s(seg(u, 0.38, 0.78) * Math.PI), push = EZ.o(seg(u, 0.4, 0.58));

@@ -1863,3 +1863,49 @@ test('傳球：籃球胸前傳球、擊地傳球對方雙手接住；足球貼�
     props: [{ id: 'bb', kind: 'ball', holder: 'a' }], actions: [{ t: 0.5, who: 'a', do: '砸', prop: 'bb', target: 'b', hit: true }] });
   assert.ok(compile(h.script).projectiles.some((p) => p.bounce), '砸中會彈開');
 });
+
+test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙手抓到彈出來的球，球不落地；第二個人撲空', () => {
+  const r = normalizeScript({ title: '籃板', scene: 'park', duration: 8,
+    characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 55 }, { id: 'c', name: '小美', x: 45 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb', miss: false }, { t: 2.2, who: 'b', do: '搶籃板' }, { t: 2.2, who: 'c', do: 'rebound' }, { t: 5, who: 'b', do: '投籃', prop: 'bb' }] });
+  const acts = r.script.actions, shot = acts.find((a) => a.who === 'a');
+  // 寫明投進就不硬改：沒有可以搶的籃，改成撿球、跳
+  assert.equal(shot.miss, false);
+  assert.deepEqual(acts.filter((a) => a.who !== 'a' && a.t < 5).map((a) => a.do), ['pickup', 'jump']);
+  const r2 = normalizeScript({ title: '籃板', scene: 'park', duration: 8,
+    characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 55 }, { id: 'c', name: '小美', x: 45 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb' }, { t: 2.2, who: 'b', do: '搶籃板' }, { t: 2.2, who: 'c', do: '搶籃板' }, { t: 5, who: 'b', do: '投籃', prop: 'bb' }] });
+  const A = r2.script.actions;
+  assert.equal(A.find((a) => a.who === 'a').miss, true, '有人搶籃板，那一球一定不進');
+  assert.ok(A.find((a) => a.who === 'c' && a.do === 'rebound').rebLose, '第二個人撲空');
+  const m = compile(r2.script), sb = m.segs.b.find((s) => s.act === 'rebound'), sc = m.segs.c.find((s) => s.act === 'rebound');
+  assert.ok(sb && sc && sb.tc > 0);
+  assert.ok(m.segs.b.some((s) => s.act === 'guard' && s.t1 <= sb.t0 + 0.01), '先卡位');
+  // 球被 b 抓到，之前沒落地
+  const ev = m.propEvents.bb;
+  const hold = ev.find((e) => e.type === 'hold' && e.who === 'b');
+  assert.ok(hold && Math.abs(hold.t - sb.tc) < 0.02);
+  assert.ok(!ev.some((e) => e.type === 'land' && e.t < hold.t), '球沒有掉到地上');
+  assert.ok(!ev.some((e) => e.type === 'hold' && e.who === 'c'), '撲空的人沒拿到球');
+  // 最高點抓球：身體在空中、手舉高，手和球在 45 像素內
+  const st = charState(m, 'b', sb.tc - 0.01), f = flying(m, sb.tc - 0.01).find((q) => q.prop === 'bb');
+  assert.ok(st.pose.bodyY > 45, '跳起來');
+  assert.ok(st.pose.armF[0] > 2.6 && st.pose.armF[1] < 0.5, '雙手往上伸直');
+  assert.ok(f && Math.abs(f.wy - sb.by) < 45 && Math.abs(f.wx - sb.bx) < 45, '球到手上');
+  assert.ok(st.catchArms?.two, '3D 也照同樣的手臂角度');
+  // 起跳前蹲下、落地屈膝、之後護球在胸前（手肘彎）
+  assert.ok(charState(m, 'b', sb.tc - 0.45).pose.bodyY < -15, '起跳前往下蹲');
+  assert.ok(charState(m, 'b', sb.tc + 0.55).pose.bodyY < -8, '落地屈膝');
+  const after = charState(m, 'b', sb.tc + 0.8);
+  assert.equal(after.hold?.id, 'bb'); assert.ok(after.pose.armF[1] > 1.3, '球護在胸前');
+  // 撲空的人也跳，但手放下來、沒拿球
+  assert.ok(charState(m, 'c', sc.tc).pose.bodyY > 40);
+  assert.equal(charState(m, 'c', sc.tc + 0.8).hold, null);
+  // 兩個人沒疊在一起，也沒和投籃的人疊在一起
+  const xb = m.placeAt('b', sb.tc).x, xc = m.placeAt('c', sc.tc).x, xa = m.placeAt('a', sb.tc).x;
+  assert.ok(Math.abs(xb - xc) > 100 && Math.abs(xb - xa) > 100);
+  // 之後 b 拿著球投籃（不用再撿）
+  assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
+});
