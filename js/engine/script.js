@@ -94,7 +94,8 @@ export const ACTIONS = {
   sleep: ['睡覺', 2.5, false],
   fall: ['跌倒', 1.2, false],
   spin: ['轉圈', 1, false],
-  dribble: ['運球、盤球（籃球用手一下一下拍；足球用腳一路帶著走；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球）', 2.4, true],
+  dribble: ['運球、盤球（籃球用手一下一下拍；足球用腳一路帶著走；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球；籃球 target 填人、或寫「運球過人」就是過人：接近、晃一下、壓低換手、加速切過對方）', 2.4, true],
+  guard: ['防守（壓低重心、張開雙手擋在 target 前面；運球過人時被過的人會自動防守）', 2.4, false],
   shoot: ['投籃（prop 填籃球；先運球，走到籃框前跳起來雙手投籃；有時候會投不進（miss 填 true 一定不進、false 一定進）；場上沒有籃框會自動放一個）', 2.4, false],
   swim: ['游泳（to 填位置就游過去；會自動換上泳裝；海底場景在水中游，其他場景在水面上游，身邊有一片水）', 2.4, true],
   trick: ['足球花式（把球挑起來、胸口停球、腳顛一下，再一腳踢出去）', 3.2, false],
@@ -237,7 +238,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  steal: 'pickup', catch: 'pickup', 腳踏船: 'pedalboat', 騎腳踏船: 'pedalboat', 踩腳踏船: 'pedalboat', 坐腳踏船: 'pedalboat', 划腳踏船: 'pedalboat', 玩腳踏船: 'pedalboat', 天鵝船: 'pedalboat', 騎天鵝船: 'pedalboat', 踩天鵝船: 'pedalboat', 坐天鵝船: 'pedalboat', 天鵝腳踏船: 'pedalboat', 踩船: 'pedalboat', pedalboat: 'pedalboat', 'pedal boat': 'pedalboat', 'paddle boat': 'pedalboat', paddleboat: 'pedalboat', 'swan boat': 'pedalboat', 香蕉船: 'bananaboat', 坐香蕉船: 'bananaboat', 玩香蕉船: 'bananaboat', 騎香蕉船: 'bananaboat', 乘香蕉船: 'bananaboat', 搭香蕉船: 'bananaboat', 拖香蕉船: 'bananaboat', bananaboat: 'bananaboat', 'banana boat': 'bananaboat', 'banana-boat': 'bananaboat', 'ride banana boat': 'bananaboat', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 立槳: 'sup', 玩立槳: 'sup', 划立槳: 'sup', 站立槳: 'sup', 立式划槳: 'sup', 站立划槳: 'sup', 站著划槳: 'sup', 槳板: 'sup', 立槳板: 'sup', 划槳板: 'sup', 立槳衝浪: 'sup', sup: 'sup', paddleboard: 'sup', paddleboarding: 'sup', 'paddle board': 'sup', 'stand up paddle': 'sup', 'stand-up paddle': 'sup', 'stand up paddling': 'sup', 獨木舟: 'kayak', 划獨木舟: 'kayak', 划船: 'kayak', 划槳: 'kayak', 划小船: 'kayak', 皮艇: 'kayak', 划皮艇: 'kayak', 輕艇: 'kayak', 划輕艇: 'kayak', kayak: 'kayak', kayaking: 'kayak', canoe: 'kayak', paddle: 'kayak', 水上摩托車: 'jetski', 騎水上摩托車: 'jetski', 開水上摩托車: 'jetski', 水上機車: 'jetski', 騎水上機車: 'jetski', 開水上機車: 'jetski', 水上摩托: 'jetski', 摩托艇: 'jetski', 騎摩托艇: 'jetski', jetski: 'jetski', 'jet ski': 'jetski', 'jet-ski': 'jetski', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  steal: 'pickup', catch: 'pickup', 腳踏船: 'pedalboat', 騎腳踏船: 'pedalboat', 踩腳踏船: 'pedalboat', 坐腳踏船: 'pedalboat', 划腳踏船: 'pedalboat', 玩腳踏船: 'pedalboat', 天鵝船: 'pedalboat', 騎天鵝船: 'pedalboat', 踩天鵝船: 'pedalboat', 坐天鵝船: 'pedalboat', 天鵝腳踏船: 'pedalboat', 踩船: 'pedalboat', pedalboat: 'pedalboat', 'pedal boat': 'pedalboat', 'paddle boat': 'pedalboat', paddleboat: 'pedalboat', 'swan boat': 'pedalboat', 香蕉船: 'bananaboat', 坐香蕉船: 'bananaboat', 玩香蕉船: 'bananaboat', 騎香蕉船: 'bananaboat', 乘香蕉船: 'bananaboat', 搭香蕉船: 'bananaboat', 拖香蕉船: 'bananaboat', bananaboat: 'bananaboat', 'banana boat': 'bananaboat', 'banana-boat': 'bananaboat', 'ride banana boat': 'bananaboat', 踢: 'kick', 踢球: 'kick', 運球: 'dribble', 運球過人: 'dribble', 過人: 'dribble', 晃過: 'dribble', 晃人: 'dribble', 切入: 'dribble', 突破: 'dribble', 運球突破: 'dribble', 運球切入: 'dribble', 換手運球: 'dribble', 胯下運球: 'dribble', crossover: 'dribble', 'cross over': 'dribble', 'dribble past': 'dribble', 防守: 'guard', 防: 'guard', 擋人: 'guard', 盯人: 'guard', 卡位: 'guard', guard: 'guard', defend: 'guard', defense: 'guard', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 立槳: 'sup', 玩立槳: 'sup', 划立槳: 'sup', 站立槳: 'sup', 立式划槳: 'sup', 站立划槳: 'sup', 站著划槳: 'sup', 槳板: 'sup', 立槳板: 'sup', 划槳板: 'sup', 立槳衝浪: 'sup', sup: 'sup', paddleboard: 'sup', paddleboarding: 'sup', 'paddle board': 'sup', 'stand up paddle': 'sup', 'stand-up paddle': 'sup', 'stand up paddling': 'sup', 獨木舟: 'kayak', 划獨木舟: 'kayak', 划船: 'kayak', 划槳: 'kayak', 划小船: 'kayak', 皮艇: 'kayak', 划皮艇: 'kayak', 輕艇: 'kayak', 划輕艇: 'kayak', kayak: 'kayak', kayaking: 'kayak', canoe: 'kayak', paddle: 'kayak', 水上摩托車: 'jetski', 騎水上摩托車: 'jetski', 開水上摩托車: 'jetski', 水上機車: 'jetski', 騎水上機車: 'jetski', 開水上機車: 'jetski', 水上摩托: 'jetski', 摩托艇: 'jetski', 騎摩托艇: 'jetski', jetski: 'jetski', 'jet ski': 'jetski', 'jet-ski': 'jetski', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 投籃: 'shoot', 灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -418,7 +419,7 @@ function dressUp(chars, props, actions, scene, weather) {
       const balls = new Set([...mine.map((a) => kindOf(a.prop)), ...props.filter((p) => p.holder === c.id).map((p) => p.kind)]);
       const plays = (k, acts) => balls.has(k) && mine.some((a) => acts.includes(a.do) && kindOf(a.prop) === k);
       if (scene === 'sea' || scene === 'beach') outfit = 'swimsuit';
-      else if (plays('basketball', ['dribble', 'shoot']) || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
+      else if (plays('basketball', ['dribble', 'shoot']) || mine.some((a) => a.do === 'guard') || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
       else if (plays('soccer', ['kick', 'trick', 'dribble'])) outfit = 'soccer';
       else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
       else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
@@ -498,6 +499,27 @@ export function ballGames(chars, props, actions, duration) {
       if (Math.abs(d) > 2) c.facing = d > 0 ? 1 : -1;
     }
   }
+  // 籃球運球過人：被過的人（target、to 填的人，沒寫就是前面最近的人）；終點放在對方身後，對方沒事做就自動防守
+  for (const a of actions) {
+    if (a.do !== 'dribble') continue;
+    if (kindOf(a.prop) !== 'basketball') { delete a.beat; continue; }
+    const named = [a.target, a.to].find((v) => typeof v === 'string' && people.some((c) => c.id === v && v !== a.who));
+    if (!named && !a.beat) continue;
+    delete a.beat;
+    const me = posOf(a.who, a.t);
+    const others = people.filter((c) => c.id !== a.who).map((c) => ({ id: c.id, x: posOf(c.id, a.t) }));
+    const ahead = typeof a.to === 'number' ? Math.sign(a.to - me) : 0;
+    const def = named ? others.find((o) => o.id === named) : others.filter((o) => !ahead || Math.sign(o.x - me) === ahead).sort((p, q) => Math.abs(p.x - me) - Math.abs(q.x - me))[0];
+    if (!def) continue;
+    const dir = Math.sign(def.x - me) || ahead || (me < 50 ? 1 : -1);
+    const end = Math.min(94, Math.max(6, def.x + dir * 22));
+    if ((end - def.x) * dir < 10 || Math.abs(def.x - me) < 4) continue;
+    a.dur = Math.max(a.dur, Math.min(3, room(a)));
+    if (a.dur < 1.6) continue;
+    a.beat = def.id; a.to = end; delete a.target;
+    const busy = actions.some((b) => b.who === def.id && b.t < a.t + a.dur && b.t + b.dur > a.t && b.do !== 'idle');
+    if (!busy) actions.push({ t: a.t, who: def.id, do: 'guard', dur: a.dur + 0.6 > duration - a.t ? duration - a.t : a.dur + 0.6, target: a.who, auto: true });
+  }
   // 籃球：有運球就要投籃
   for (const c of people) {
     const mine = actions.filter((a) => a.who === c.id);
@@ -508,7 +530,9 @@ export function ballGames(chars, props, actions, duration) {
     const hoop = props.find((p) => p.kind === 'hoop');
     if (!hoop && props.length >= LIMITS.maxProps) continue;
     let h = hoop;
-    if (!h) { const x = posOf(c.id, t) > 50 ? 12 : 88; h = { id: `hoop${props.length + 1}`, kind: 'hoop', x, holder: null, color: null, facing: x > 50 ? -1 : 1 }; props.push(h); }
+    // 自動放的籃框：一般放在離他遠的那一邊；運球過人之後放在他衝過去的前方（不用再掉頭跑回去）
+    const fwd = last.beat ? Math.sign(last.to - posOf(c.id, last.t)) : 0;
+    if (!h) { const x = fwd ? (fwd > 0 ? 94 : 6) : posOf(c.id, t) > 50 ? 12 : 88; h = { id: `hoop${props.length + 1}`, kind: 'hoop', x, holder: null, color: null, facing: x > 50 ? -1 : 1 }; props.push(h); }
     actions.push({ t, who: c.id, do: 'shoot', dur: Math.min(2.4, duration - t), prop: last.prop, hoop: h.id });
   }
   // 投籃進不進
@@ -730,6 +754,8 @@ export function normalizeScript(raw) {
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
     const out = { t, who, do: act, dur };
+    // 運球過人：寫明過人（或 target 填人，ballGames 再確認是籃球）
+    if (act === 'dribble' && (a?.beat === true || /過|晃|切入|突破|cross|past/i.test(str(a?.do, 20)))) out.beat = true;
     // 潛水、浮潛：照游泳，另外戴上蛙鏡和呼吸管（dressUp）
     if (act === 'swim' && (a?.dive === true || /潛|dive|diving|snorkel/i.test(str(a?.do, 20)))) out.dive = true;
     // 上車排隊自動加的走路、站好（再整理一次時先拿掉，重新排）；q0 是上車原本寫的時間

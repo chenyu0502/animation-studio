@@ -193,7 +193,8 @@ export function renderFrame(ctx, model, style, tReal) {
   // 香蕉船：整條船、拖繩和前面的快艇先畫（坐在上面的人之後再畫）；跟著坐第一個位子的人一起移到背景的海裡
   for (const { ch, st } of states) if (st.banana?.seat === 0 && st.surf > 0) inSea(c, st, () => drawBananaTow(c, st, sizeK(ch) * CHAR_SCALE, t));
   // 海邊游泳的人在背景的海裡（比較遠）：先畫，其他人蓋在前面
-  const far = (o) => (o.st.back ? 0 : 1);
+  // 運球過人繞過對方時畫在前面（從防守的人前面切過去，不被擋住）
+  const far = (o) => (o.st.back ? 0 : o.st.swerve?.k > 0.01 ? 2 : 1);
   for (const o of [...states].sort((p, q) => far(p) - far(q))) {
     const { ch, st } = o;
     if (owns(ch) || boarding.includes(o)) continue;

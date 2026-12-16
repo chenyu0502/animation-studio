@@ -149,8 +149,26 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'dribble':
       // 運球：腳步和走路一樣（站著就微蹲），身體稍微前傾；拍球的手在 compile.js 依球的高度擺
-      if (ctx.moving) walkCycle(0.42, 6, 150); else { p.legF = [0.25, 0.4]; p.legB = [-0.15, 0.4]; p.bodyY = -8; }
-      p.armB = [0.5, 0.5]; p.lean = 0.14; p.expr = 'focus'; break;
+      if (ctx.beat === 'hesi') {
+        // 過人前晃一下：腳步收住、身體站高、頭抬起來看對方，另一手微微張開護球
+        p.legF = [0.22, 0.3]; p.legB = [-0.2, 0.3]; p.bodyY = -2; p.lean = 0.06; p.head = -0.12; p.armB = [0.75, 0.6];
+      } else if (ctx.beat === 'cross') {
+        // 換手：前腳大步往斜前方踩、重心壓很低、上身前傾
+        const k = s(u * Math.PI);
+        p.legF = [0.55 + 0.1 * k, 0.75]; p.legB = [-0.45, 0.55]; p.bodyY = -16 - 6 * k; p.lean = 0.3 + 0.08 * k; p.armB = [0.6, 0.5];
+      } else if (ctx.beat === 'burst') {
+        // 切過去：跑步的步伐，身體壓低往前衝，護球的手在前面
+        if (ctx.moving) walkCycle(0.75, 10, 185);
+        p.lean = 0.34; p.bodyY -= 6; p.armB = [1.1, 0.8];
+      } else { if (ctx.moving) walkCycle(0.42, 6, 150); else { p.legF = [0.25, 0.4]; p.legB = [-0.15, 0.4]; p.bodyY = -8; } p.armB = [0.5, 0.5]; }
+      p.lean = Math.max(p.lean, 0.14 * (ctx.beat === 'hesi' ? 0.4 : 1)); p.expr = 'focus'; break;
+    case 'guard': {
+      // 防守：兩腳張開、膝蓋彎、重心壓低，雙手往兩邊張開，腳步小小地墊
+      const b = s(ctx.time * 7);
+      p.legF = [0.42, 0.7]; p.legB = [-0.42, 0.7]; p.bodyY = -16 + 2 * b; p.lean = 0.2;
+      // 側面看：前手往前下方擋球、後手舉高（一手高一手低）
+      p.armF = [1.05 + 0.05 * b, 0.25]; p.armB = [2.3, 0.25]; p.expr = 'focus'; break;
+    }
     case 'shoot': {
       // 投籃：先蹲（球拿在胸前），跳起來雙手往上推，球在最高點出手，落地
       const crouch = EZ.io(seg(u, 0, 0.3)) * (1 - EZ.io(seg(u, 0.3, 0.42))), air = s(seg(u, 0.38, 0.78) * Math.PI), push = EZ.o(seg(u, 0.4, 0.58));

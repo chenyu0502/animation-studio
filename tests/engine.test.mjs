@@ -1787,3 +1787,34 @@ test('投籃：單手舉球到額頭前上方，出手時手肘伸直往前上�
   const seg = m.segs.a.find((x) => x.act === 'shoot'), shot = m.projectiles.find((p) => p.shot);
   assert.ok(Math.abs(shot.t0 - (seg.t0 + (seg.t1 - seg.t0) * SHOT_REL)) < 1e-6);
 });
+
+test('運球過人：接近、晃一下、壓低換手、加速切過對方；被過的人自動防守、被晃開、轉身', () => {
+  const r = normalizeScript({ title: '過人', scene: 'park', duration: 6,
+    characters: [{ id: 'a', name: '小明', x: 15 }, { id: 'b', name: '小華', x: 55 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.3, who: 'a', do: '運球過人', prop: 'bb', target: 'b', dur: 3 }] });
+  const dr = r.script.actions.find((a) => a.do === 'dribble');
+  assert.equal(dr.beat, 'b', '被過的人是 target');
+  assert.ok(dr.to > 55, '終點在對方身後');
+  assert.ok(r.script.actions.some((a) => a.who === 'b' && a.do === 'guard' && a.target === 'a'), '被過的人自動防守');
+  const hoop = r.script.props.find((p) => p.kind === 'hoop');
+  assert.ok(hoop && hoop.x > 55, '自動放的籃框在衝過去的前方');
+  const m = compile(r.script), segs = m.segs.a, ph = segs.map((s) => s.beatPh ?? null);
+  for (const k of ['hesi', 'cross', 'burst']) assert.ok(ph.includes(k), `要有 ${k}`);
+  const cross = segs.find((s) => s.beatPh === 'cross'), burst = segs.find((s) => s.beatPh === 'burst');
+  // 換手從球在最高點開始，球被壓得比平常低，過了之後換左手
+  const c0 = charState(m, 'a', cross.t0 + 0.01).dribble, low = charState(m, 'a', cross.t0 + 0.15).dribble;
+  assert.ok(Math.abs(c0.phase - 0.55) < 0.05, '換手從最高點開始');
+  assert.ok(low.amp < 0.7, '換手時運低球');
+  assert.ok(charState(m, 'a', burst.t0 + 0.2).dribble.side < 0, '切過去時換左手運球');
+  assert.ok(charState(m, 'a', cross.t1 - 0.02).swerve?.k > 0.8, '3D 往旁邊跨開');
+  // 球的拍子連續：每一小段之間不會跳
+  let last = null;
+  for (let t = 0.4; t < burst.t1; t += 0.01) { const y = charState(m, 'a', t).dribble.y; if (last !== null) assert.ok(Math.abs(y - last) < 40, `${t.toFixed(2)} 秒球跳了一下`); last = y; }
+  // 防守的人：對方換手時撲過去，被過之後轉身面向對方
+  const bx = m.segs.b[0].x1;
+  assert.ok(charState(m, 'b', cross.t0 + 0.2).guard.bite > 0.8, '被晃的時候撲過去');
+  const after = charState(m, 'b', burst.t1 - 0.05);
+  assert.ok(after.guard.passed && after.facing === 1, '被過之後轉身看對方');
+  assert.ok(charState(m, 'a', burst.t1).x > bx + 100, '真的過到對方身後');
+});

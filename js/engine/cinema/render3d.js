@@ -40,6 +40,16 @@ const charX = (x) => toX(x < 0 ? x * OFF_K : x > W ? W + (x - W) * OFF_K : x);
 const LANE = [0, -0.28, 0.22, -0.5, 0.4, -0.14, 0.32, -0.4];
 /** 角色的前後位置：雷龍這種特別高大的動物站最後面，才不會擋住其他角色 */
 const laneZ = (ch, i) => ((CRITTERS[ch?.critter]?.h ?? 0) >= 280 ? -0.8 : LANE[i % LANE.length]);
+/** 運球過人：換手時往旁邊（離對方那一排遠的那邊）跨開，和對方至少隔 SWERVE 公尺再切過去，過了之後回到原本那一排 */
+const SWERVE = 0.65, DRIB_Z = 0.26;
+let swerveChars = [];
+function swerveZ(ch, i, st) {
+  if (!st?.swerve?.k) return 0;
+  const j = swerveChars.findIndex((c) => c.id === st.swerve.from);
+  if (j < 0) return 0;
+  const me = laneZ(ch, i), other = laneZ(swerveChars[j], j), d = me - other;
+  return (d >= 0 ? 1 : -1) * Math.max(0, SWERVE - Math.abs(d)) * st.swerve.k;
+}
 
 let P = null, loading = null;
 /** 載入 three.js、後製模組與角色共用動畫 */
@@ -715,6 +725,7 @@ export function renderCinema(ctx, model, style, tReal) {
   const roles = rolesOf(s.characters);
   // 上了車的人不畫（在車裡）
   const states = s.characters.map((ch, i) => ({ ch, i, st: charState(model, ch.id, t), a: roles.get(ch.id) })).filter(({ st }) => !st.gone);
+  swerveChars = s.characters;
   for (const inst of stage.actors.values()) inst.root.visible = false;
   for (const b of stage.boards.values()) b.sp.visible = false;
   for (const p of stage.props.values()) p.sp.visible = false;
@@ -729,7 +740,8 @@ export function renderCinema(ctx, model, style, tReal) {
   for (const { ch, i, st, a } of states) {
     const X = charX(st.x);
     // 海邊游泳：往後走進海裡（沙灘往海裡越來越低，腳自然泡進水裡），游的時候浮在海面
-    const Z = st.back ? lerp(laneZ(ch, i), BEACH_SWIM_Z, st.back) : laneZ(ch, i);
+    let Z = st.back ? lerp(laneZ(ch, i), BEACH_SWIM_Z, st.back) : laneZ(ch, i);
+    Z += swerveZ(ch, i, st);
     const S = sizeOf(ch) * CHAR_SCALE;
     let Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
     if (st.back && st.swim) Y = lerp(Y, SEA_LEVEL, st.swim);
@@ -1075,7 +1087,13 @@ export function renderCinema(ctx, model, style, tReal) {
     // 從容器裡跳出來的東西：在容器前面往上彈，落點和地上的道具同一排
     // 彈跳的球：一路滾回地上道具那一排、大小也變回地上的大小，停下來時不會突然跳位置
     const bk = f.bounce ? seg(t, f.t0, f.t1) : 0;
-    const FZ = f.pop ? -0.15 : lerp(0.3, -0.15, bk), FK = f.pop ? 1 : lerp(0.85, 1, bk);
+    let FZ = f.pop ? -0.15 : lerp(0.3, -0.15, bk);
+    const FK = f.pop ? 1 : lerp(0.85, 1, bk);
+    // 籃球運球：球在運球那隻手的那一側（右手在面向的右邊），跟著人那一排，過人跨開時一起移過去
+    if (f.dribble && f.side !== undefined && f.who) {
+      const j = s.characters.findIndex((c) => c.id === f.who);
+      if (j >= 0) FZ = laneZ(s.characters[j], j) + swerveZ(s.characters[j], j, { swerve: f.swerve }) + DRIB_Z * f.side * (f.facing ?? 1);
+    }
     if (BALLS3D.has(f.kind)) {
       // 飛行中、彈跳、運球的球：跟著 spin 轉；落到地面高度時整顆在地面上
       const o = ball3d('fly:' + f.prop, f, f.spin ?? 0);

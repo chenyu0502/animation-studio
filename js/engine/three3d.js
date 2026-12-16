@@ -176,6 +176,8 @@ export const PEOPLE_CLIPS = {
   throw: { clip: 'OverhandThrow', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
+  'dribble:cross': { clip: 'Crouch_Fwd_Loop', loop: true, stride: 0.58, mixIdle: 0.4 }, // 運球過人換手：壓低身體往前跨（蹲著走和站姿混合，不會整個蹲到底）
+  guard: { clip: 'Crouch_Idle_Loop', loop: true, guard: true, mixIdle: 0.5 }, // 防守：蹲姿和待機各半（半蹲、重心壓低），雙手用程式往兩邊張開（applyPose 的 st.guard）
   jetski: { clip: 'SitDown', hold: true, ride: true },
   kayak: { clip: 'SitDown', hold: true, ride: true, paddle: true }, // 划獨木舟：坐在船艙裡腿伸直（pose.floor），雙手左右輪流划槳（applyPose） // 騎水上摩托車：坐姿，骨盆對準座位，雙手往前握把手（applyPose）
   pedalboat: { clip: 'SitDown', hold: true, ride: true, pedal: true }, // 騎腳踏船：坐著，兩腳輪流踩踏板（applyPose）
@@ -1126,7 +1128,11 @@ export function applyPose(inst, st, t, height) {
     const dist = st.dist ?? 0;
     // 坐下但沒有座位（坐在地上）：動畫表有 sit:floor 時改用那段
     // 站著運球：腳不踏步，改用待機的站姿（走著運球才照走路）
-    const floorAct = (act, now = true) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor' : now && act === 'dribble' && st.dribble?.still ? 'idle' : act);
+    // 運球過人：換手那一下用壓低身體的步伐、切過去用跑步（前一段的 prevBeat 也照這樣換，交叉淡入才接得上）
+    const BEAT_CLIP = { cross: 'dribble:cross', burst: 'run' };
+    const floorAct = (act, now = true) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor'
+      : act === 'dribble' && now && st.dribble?.still ? 'idle'
+      : act === 'dribble' && BEAT_CLIP[now ? st.beatPh : st.prevBeat] && inst.table[BEAT_CLIP[now ? st.beatPh : st.prevBeat]] ? BEAT_CLIP[now ? st.beatPh : st.prevBeat] : act);
     const [name, time] = clipTime(inst, floorAct(st.act), tau, st.dur ?? 1, dist, height);
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
     const cur = inst.actions[name];
@@ -1140,6 +1146,12 @@ export function applyPose(inst, st, t, height) {
       else w = 1;
     }
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
+    // mixIdle：和待機動畫按比例混合（防守的半蹲＝蹲姿一半、站姿一半）
+    const MC = inst.table[floorAct(st.act)];
+    if (cur && MC?.mixIdle) {
+      const idle = inst.actions[clipName(inst, inst.table.idle.clip)];
+      if (idle && idle !== cur) { idle.enabled = true; idle.time = loopTime(inst, tau, idle.getClip().duration); idle.setEffectiveWeight(w * MC.mixIdle); cur.setEffectiveWeight(w * (1 - MC.mixIdle)); }
+    }
     // 只播一次的動作播完：慢慢接回待機，不定格
     const sk = cur && tau >= bl ? settleK(inst, floorAct(st.act), tau, st.dur ?? 1) : 0;
     if (sk > 0 && sk < 1) {
@@ -1200,10 +1212,22 @@ export function applyPose(inst, st, t, height) {
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
     // 運球：右手往前下方伸，在頂端接球、壓著往下推再放開（core.js 的 dribbleCurve，compile.js 算的 dribble.hand）
-    if (st.dribble && B.UpperArmR) {
-      const up = st.dribble.hand ?? Math.sin(Math.PI * st.dribble.phase);
-      turnSide(inst, B.UpperArmR, lerp(0.35, 0.95, up));
-      if (B.LowerArmR) turnSide(inst, B.LowerArmR, lerp(0.05, 0.45, up));
+    // 運球過人換手之後改用左手（st.dribble.side < 0）
+    const dSide = (st.dribble?.side ?? 1) >= 0 ? 'R' : 'L';
+    if (st.dribble && B['UpperArm' + dSide]) {
+      const up = st.dribble.hand ?? Math.sin(Math.PI * st.dribble.phase), low = 1 - (st.dribble.amp ?? 1);
+      turnSide(inst, B['UpperArm' + dSide], lerp(0.35, 0.95, up) - low * 0.3);
+      if (B['LowerArm' + dSide]) turnSide(inst, B['LowerArm' + dSide], lerp(0.05, 0.45, up));
+    }
+    // 防守：雙手往兩邊張開、往前一點；被晃的時候右手往前下方撲、上身往前傾（compile.js 的 st.guard.bite）
+    if (C.guard && B.UpperArmR && B.UpperArmL) {
+      const bite = st.guard?.bite ?? 0, open = 1 - 0.5 * (st.guard?.passed ? 1 : 0);
+      turnSide(inst, B.UpperArmR, 1.0 * open * (1 - bite), [0, 0, 1]); turnSide(inst, B.UpperArmR, 0.45 + 0.6 * bite);
+      turnSide(inst, B.UpperArmL, -1.0 * open, [0, 0, 1]); turnSide(inst, B.UpperArmL, 0.45);
+      if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.35 * (1 - bite));
+      if (B.LowerArmL) turnSide(inst, B.LowerArmL, 0.35);
+      const torso = B.Torso ?? B.Chest ?? B.Spine;
+      if (bite && torso) turnSide(inst, torso, 0.3 * bite);
     }
     // 投籃（打排球照舊雙手往上推）
     if (C.shoot && B.UpperArmR && B.UpperArmL && st.act === 'shoot') {
