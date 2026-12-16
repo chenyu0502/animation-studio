@@ -1125,7 +1125,8 @@ export function applyPose(inst, st, t, height) {
     let tau = st.tau ?? 0;
     const dist = st.dist ?? 0;
     // 坐下但沒有座位（坐在地上）：動畫表有 sit:floor 時改用那段
-    const floorAct = (act) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor' : act);
+    // 站著運球：腳不踏步，改用待機的站姿（走著運球才照走路）
+    const floorAct = (act, now = true) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor' : now && act === 'dribble' && st.dribble?.still ? 'idle' : act);
     const [name, time] = clipTime(inst, floorAct(st.act), tau, st.dur ?? 1, dist, height);
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
     const cur = inst.actions[name];
@@ -1133,7 +1134,7 @@ export function applyPose(inst, st, t, height) {
     const bl = blendOf(inst, st.act, st.prevAct);
     if (st.prevAct && tau < bl) {
       w = EZ.io(tau / bl);
-      const [pn, pt] = clipTime(inst, floorAct(st.prevAct), st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
+      const [pn, pt] = clipTime(inst, floorAct(st.prevAct, false), st.prevTau ?? 0, st.prevDur ?? 1, dist, height);
       const pa = inst.actions[pn];
       if (pa && pa !== cur) { pa.enabled = true; pa.setEffectiveWeight(1 - w); pa.time = pt; }
       else w = 1;
@@ -1198,9 +1199,9 @@ export function applyPose(inst, st, t, height) {
       turnEuler(inst, B.UpperArmR, 'y', up * 2.5);
       if (B.LowerArmR) turnEuler(inst, B.LowerArmR, 'z', -up * (0.9 + Math.sin(tau * 12) * 0.45));
     }
-    // 運球：右手往前下方伸，跟著球的高度上下拍（compile.js 算的 dribble.phase）
+    // 運球：右手往前下方伸，在頂端接球、壓著往下推再放開（core.js 的 dribbleCurve，compile.js 算的 dribble.hand）
     if (st.dribble && B.UpperArmR) {
-      const up = Math.sin(Math.PI * st.dribble.phase);
+      const up = st.dribble.hand ?? Math.sin(Math.PI * st.dribble.phase);
       turnSide(inst, B.UpperArmR, lerp(0.35, 0.95, up));
       if (B.LowerArmR) turnSide(inst, B.LowerArmR, lerp(0.05, 0.45, up));
     }

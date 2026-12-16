@@ -125,6 +125,19 @@ export const PEDAL_STROKE = 0.9;
  * 球先拿在胸前，起跳時投籃的手把球舉到額頭前上方（手肘在前、前臂朝上），另一手扶在球旁邊；
  * 出手時手肘伸直、手臂往前上方送出去，扶球的手稍微離開；停在出手姿勢一下再放下。
  */
+/** 運球一拍（v：0 = 球碰地，往上 1）：球被往下推所以落地快、彈上來越來越慢；
+ *  手在球快到頂時接住、跟著球往上緩衝，再壓著球往下推一段才放開，放開後手腕回到原處等球。
+ *  回傳 ball、hand 都是 0（地面）到 1（手最高點）的高度比例。 */
+export const DRIB_TOP = 0.55, DRIB_LET = 0.8;
+export function dribbleCurve(v) {
+  v = ((v % 1) + 1) % 1;
+  const ball = v < DRIB_TOP ? 1 - (1 - v / DRIB_TOP) ** 2 : 1 - ((v - DRIB_TOP) / (1 - DRIB_TOP)) ** 2;
+  const let0 = 1 - ((DRIB_LET - DRIB_TOP) / (1 - DRIB_TOP)) ** 2;
+  if (v >= DRIB_TOP && v <= DRIB_LET) return { ball, hand: ball };
+  const g = ((v - DRIB_LET + 1) % 1) / (1 - DRIB_LET + DRIB_TOP);
+  return { ball, hand: Math.max(ball, lerp(let0, let0 + 0.1, EZ.io(clamp(g)))) };
+}
+
 export function shootArms(u) {
   const c = EZ.io(seg(u, 0, 0.12)), set = EZ.io(seg(u, 0.25, 0.47)), rel = EZ.o(seg(u, 0.47, SHOT_REL + 0.03)), down = EZ.io(seg(u, 0.8, 1));
   const f = (a, b, c2, d) => lerp(lerp(lerp(lerp(0.15, a, c), b, set), c2, rel), d, down);

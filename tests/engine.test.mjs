@@ -9,7 +9,7 @@ import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
-import { SHOT_REL, shootArms } from '../js/engine/core.js';
+import { SHOT_REL, shootArms, dribbleCurve } from '../js/engine/core.js';
 import { critterOf } from '../js/engine/critters.js';
 import { ballPattern } from '../js/engine/cinema/balls3d.js';
 import { SPECIES } from '../js/engine/species.js';
@@ -1237,6 +1237,11 @@ test('籃球：拿著籃球走路會用手運球（球在身邊上下彈）；�
   for (let t = 0.6; t < 2.2; t += 0.05) { const st = charState(m, 'a', t); assert.equal(st.hold, null); assert.ok(st.dribble, `${t.toFixed(2)} 秒沒有運球`); ys.push(st.dribble.y); }
   assert.ok(Math.max(...ys) - Math.min(...ys) > 60, '球應該上下彈');
   assert.ok(m.sfx.filter((e) => e.kind === 'bounce' && e.t < 2.5).length >= 3, '運球要有咚咚聲');
+  // 運球的球路：往下比往上快，手只在上半段碰球（接住、推下去、放開），不跟著球到地面
+  const dc = [...Array(100)].map((_, i) => dribbleCurve(i / 100));
+  assert.ok(dc.every((d) => d.hand >= d.ball - 1e-9 && d.hand >= 0.65), '手要在球上面、不能甩到地上');
+  assert.ok(dribbleCurve(0.95).ball > dribbleCurve(0.05).ball, '球被壓下去比彈上來快（落地前一刻離地比較高）');
+  assert.ok(dc.filter((d) => Math.abs(d.hand - d.ball) < 1e-9).length >= 30, '手要跟球接觸一段時間');
   // 投籃：球的拋物線終點在籃框，之後從籃網掉下來彈幾下
   const shot = m.projectiles.find((p) => p.shot), fall = m.projectiles.find((p) => p.bounce && p.t0 === shot.t1);
   assert.ok(shot && Math.abs(shot.x1 - (stageX(hoop.x) + hoop.facing * 75 * 1.7)) < 1, '球應該投向籃框');

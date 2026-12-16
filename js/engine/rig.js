@@ -17,6 +17,17 @@ const KITS = { soccer: { sleeveless: false }, basketball: { sleeveless: true }, 
 //  姿勢
 // ======================================================================
 /** 人物的站立姿勢 */
+/** 前手的反向運動：要把手放到（離腳底中心）前方 fx、地面上 fy 的地方（都以 S 為單位），算出 armF 的 [上臂角, 手肘彎]。
+ *  肩膀位置照 drawPerson 的算法（腿長、bodyY、lean），搆不到時手臂伸直指向目標。 */
+export function reachArmF(p, fx, fy) {
+  const legEnd = (l) => { const k = dir(l[0]), kn = dir(l[0] - l[1]); return k[1] * 54 + kn[1] * 52; };
+  const hip = Math.max(legEnd(p.legF ?? [0, 0]), legEnd(p.legB ?? [0, 0])) + (p.bodyY ?? 0), lean = p.lean ?? 0;
+  const dx = fx - (Math.sin(lean) * 92 * 0.86 + 4), dy = hip + Math.cos(lean) * 92 * 0.86 - fy;
+  const L = Math.min(89.5, Math.hypot(dx, dy)), th = Math.atan2(dx, dy);
+  const b = Math.acos(Math.max(-1, Math.min(1, (L * L - 46 * 46 - 44 * 44) / (2 * 46 * 44))));
+  return [th - Math.atan2(44 * Math.sin(b), 46 + 44 * Math.cos(b)), b];
+}
+
 export function idlePose(time = 0) {
   return {
     bodyY: Math.sin(time * 2.2) * 2, lean: 0, rot: 0, head: Math.sin(time * 1.3) * 0.03,

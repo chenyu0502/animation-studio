@@ -11,6 +11,7 @@ import { propPx2d } from './propsize.js';
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
 /** 球在地上時球心的高度（2D 地上道具畫在 GROUND - 6，球的圖往上再 2） */
 const BALL_FLOOR = GROUND - 8;
+const BALL_FLOOR_UP = 8 / CHAR_SCALE, BALL_R2D = 25; // 運球：球心離地（以 S 為單位）、2D 籃球半徑
 const GRAVITY = 2450;
 /** 踢球時球在腳前面多遠（2D 世界座標） */
 const KICK_FOOT = 34 * CHAR_SCALE;
@@ -80,8 +81,8 @@ export const TOW = { nose: 78, rope: 170, seat: 70, seatH: 46 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
-import { animalPose, blendPose, idlePose, personPose } from './rig.js';
-import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, SHOT_REL, W, clamp, lerp, seg } from './core.js';
+import { animalPose, blendPose, idlePose, personPose, reachArmF } from './rig.js';
+import { ANIMAL_SCALE, CHAR_SCALE, EZ, GROUND, SHOT_REL, W, clamp, dribbleCurve, lerp, seg } from './core.js';
 
 /** 劇本的 0..100 → 世界座標 x */
 export const stageX = (x) => (x < 0 ? OFF_LEFT_X : x > 100 ? OFF_RIGHT_X : 170 + x * 15.8);
@@ -1134,11 +1135,14 @@ export function charState(model, id, t) {
   let dribble = null;
   if (hold?.kind === 'basketball' && isPerson && cur && (cur.act === 'dribble' || (cur.move && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(cur.act)))) {
     const P = cur.move && ['run', 'chase', 'flee'].includes(cur.act) ? DRIBBLE.run : DRIBBLE.walk;
-    const v = (t / P) % 1, up = Math.sin(Math.PI * v), k = sizeK(ch);
+    const v = (t / P) % 1, k = sizeK(ch), { ball: up, hand: h } = dribbleCurve(v);
     const hand = 92 * CHAR_SCALE * k;
-    dribble = { x: x + facing * 34 * CHAR_SCALE * k, y: BALL_FLOOR - (hand - 30 * CHAR_SCALE * k) * up, spin: -facing * v * 3, facing, phase: v };
-    // 球彈上來時手迎上去、球往下時手往下拍
-    pose = { ...pose, armF: [lerp(0.45, 1.05, up), lerp(0.1, 0.55, up)], lean: Math.max(pose.lean ?? 0, 0.12) };
+    dribble = { x: x + facing * 34 * CHAR_SCALE * k, y: BALL_FLOOR - (hand - 30 * CHAR_SCALE * k) * up, spin: -facing * v * 3, facing, phase: v, hand: h, still: !cur.move };
+    // 手在頂端接球、壓著球往下推再放開（不是整隻手跟著球甩到地上）；推球時膝蓋跟著微微下沉
+    // 手掌貼在球頂（2D 用反向運動算手臂角度，手肘在身體旁邊、前臂往前下方）
+    const push = clamp((1 - h) / 0.3);
+    pose = { ...pose, lean: Math.max(pose.lean ?? 0, 0.12), bodyY: (pose.bodyY ?? 0) - 3 * push };
+    pose.armF = reachArmF(pose, 32, (BALL_FLOOR_UP + 62 * h + BALL_R2D + 9) * 1);
     hold = null;
   }
   // 盤球、花式：球在腳邊（由他控制，不畫在手上），腳點球、挑球、胸口停球
