@@ -1910,6 +1910,37 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
 });
 
+test('上籃：運球切入、收球跨兩步、單腳起跳抬膝，最高點單手把球擦板放進去，落地在籃框前', () => {
+  const mk = (miss) => normalizeScript({ title: '上籃', scene: 'park', duration: 5,
+    characters: [{ id: 'a', name: '阿明', x: 20 }], props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.5, who: 'a', do: '切入上籃', prop: 'bb', miss }] });
+  const r = mk(false), a = r.script.actions[0];
+  assert.equal(a.do, 'shoot'); assert.equal(a.layup, true);
+  const m = compile(r.script), segs = m.segs.a;
+  const run = segs.find((s) => s.act === 'layupRun'), air = segs.find((s) => s.act === 'layup');
+  assert.ok(segs[0].move && charState(m, 'a', segs[0].t0 + 0.2).dribble, '先運球切入');
+  assert.ok(run && air && Math.abs(run.t1 - air.t0) < 1e-9 && run.tr === air.tr);
+  const hoop = m.script.props.find((p) => p.kind === 'hoop'), side = hoop.facing ?? 1, rx = stageX(hoop.x) + side * 75 * 1;
+  const tr = air.tr, S = Math.abs(run.x1 - run.x0) / 155;
+  assert.ok(!charState(m, 'a', run.t0 + 0.2).dribble && charState(m, 'a', run.t0 + 0.2).hold?.id === 'bb', '收球：球拿在手上，不再運球');
+  const up = charState(m, 'a', tr);
+  assert.ok(up.pose.bodyY > 60 && up.pose.legF[0] > 1.1 && up.pose.armF[0] > 2.3, '最高點：跳起來、前腳膝蓋抬高、投籃的手往上伸');
+  assert.ok(charState(m, 'a', tr - 0.4).pose.bodyY < -8, '第二步壓低');
+  // 身體往籃框飛，落地後不再移動，停在籃框前（不會跑到籃板後面）
+  const x0 = m.placeAt('a', air.t0).x, xa = m.placeAt('a', tr).x, xl = m.placeAt('a', air.mv).x;
+  assert.ok((xa - x0) * -side > 20 && (xl - xa) * -side > 20 && Math.abs(m.placeAt('a', air.t1 - 0.01).x - xl) < 1);
+  assert.ok((xl - stageX(hoop.x)) * side > 0, '落地在籃框前');
+  // 擦板進：球先往籃板上去（比籃框高），再落進籃框
+  const fl = m.projectiles.filter((p) => p.prop === 'bb' && !p.bounce && p.t0 >= tr - 1e-6 && p.t0 < tr + 0.5);
+  assert.equal(fl.length, 2);
+  assert.ok(fl[0].y1 < fl[1].y1 && Math.abs(fl[0].t0 - tr) < 1e-6, '先打板');
+  assert.ok(m.sfx.some((e) => e.kind === 'swish') && m.sfx.some((e) => e.kind === 'thud' && Math.abs(e.t - fl[0].t1) < 1e-9));
+  assert.equal(charState(m, 'a', air.t1 - 0.05).pose.expr, 'happy');
+  // 沒進：打框彈出來
+  const m2 = compile(mk(true).script);
+  assert.ok(m2.sfx.some((e) => e.kind === 'clank') && !m2.sfx.some((e) => e.kind === 'swish'));
+});
+
 test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {
   const r = normalizeScript({ title: '擋拆', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 15 }, { id: 'b', name: '小華', x: 28 }, { id: 'c', name: '小強', x: 42 }],

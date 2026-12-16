@@ -263,6 +263,27 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [k.up, k.bend]; p.armB = [k.gUp, k.gBend];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'layupRun': case 'layup': {
+      // 上籃（d：離出手還有幾秒，compile.js 給）。收球：最後一下運球收到雙手、護在腰側往胸前抬，跨兩大步（前腳、後腳），第二步壓低準備起跳；
+      // 起跳：後腳蹬地、前腳膝蓋往上抬，身體往籃框飛，投籃的手托著球往上伸直、另一手護球再離開，最高點出手（手腕輕輕往上送）；
+      // 落地：雙腳著地屈膝緩衝，手放下，抬頭看球進沒進（進了開心、沒進張嘴）
+      const d = ctx.lay ?? tau - 0.75, sp = (a, b) => s(seg(d, a, b) * Math.PI);
+      const s1 = sp(-0.75, -0.53), s2 = sp(-0.53, -0.33), load = sp(-0.46, -0.3);
+      const air = sp(-0.33, 0.3), knee = EZ.o(seg(d, -0.36, -0.12)) * (1 - EZ.io(seg(d, 0.1, 0.3))), land = sp(0.26, 0.85);
+      const lift = EZ.io(seg(d, -0.7, -0.33)), reach = EZ.o(seg(d, -0.3, 0)), drop = EZ.io(seg(d, 0.2, 0.55));
+      const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+      p.bodyY = -6 * (s1 + s2) - 12 * load + 72 * air - 18 * land;
+      p.lean = 0.2 * (1 - EZ.io(seg(d, -0.33, -0.05))) + 0.05 + 0.12 * land;
+      // 腿：第一步前腳往前跨、第二步後腳往前跨；起跳後前腳膝蓋抬高、後腳往下伸直；落地雙腳彎
+      const run = 1 - EZ.io(seg(d, -0.36, -0.2));
+      p.legF = [lerp((0.65 * s1 - 0.35 * s2) * run, 1.35, knee) * (1 - land) + 0.35 * land, lerp(0.25 + 0.35 * s2, 1.7, knee) * (1 - land) + 0.7 * land];
+      p.legB = [lerp((-0.45 * s1 + 0.6 * s2 + 0.1 * load) * run, -0.12, EZ.io(seg(d, -0.33, -0.15))) * (1 - land) - 0.3 * land, lerp(0.25 + 0.4 * s1 + 0.5 * load, 0.15, EZ.io(seg(d, -0.33, -0.15))) * (1 - land) + 0.7 * land];
+      let f = mix([0.5, 1.2], [1.05, 1.45], lift); f = mix(f, [2.5, 0.12], reach); f = mix(f, [0.3, 0.3], drop);
+      let b = mix([0.45, 1.3], [1.0, 1.5], lift); b = mix(b, [1.9, 0.7], reach * (1 - EZ.io(seg(d, -0.08, 0.08)))); b = mix(b, [0.3, 0.3], Math.max(drop, EZ.io(seg(d, 0, 0.25))));
+      p.armF = f; p.armB = b;
+      p.head = -0.25 - 0.2 * EZ.io(seg(d, -0.4, 0)) + 0.1 * land;
+      p.expr = d < 0.35 ? 'focus' : ctx.layMiss ? 'wow' : 'happy'; p.mouth = d < 0.35 ? 0.2 : 0.4; break;
+    }
     case 'pedalboat': {
       // 騎腳踏船：坐在座位上，兩腳輪流往前踩踏板（大腿上下、膝蓋一彎一伸，左右差半圈），雙手放在身前的把手上
       const w = ctx.time * TAU / PEDAL_STROKE;
