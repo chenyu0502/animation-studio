@@ -199,6 +199,15 @@ export function personPose(act, tau, u, ctx) {
       p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
       p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
     }
+    case 'winded': {
+      // 快攻追不到：煞車停下（身體往後仰一下），彎腰雙手撐在膝蓋上，胸口一起一伏大口喘氣，抬頭看籃框
+      const stop = s(seg(tau, 0, 0.3) * Math.PI), bend = EZ.io(seg(tau, 0.15, 0.6)), br = Math.sin(ctx.time * 7);
+      p.legF = [0.35 * bend + 0.25 * stop, 0.55 * bend + 0.2 * stop]; p.legB = [-0.3 * bend - 0.3 * stop, 0.5 * bend + 0.15 * stop];
+      p.bodyY = -12 * bend - 4 * stop + 1.5 * br * bend;
+      p.lean = 0.6 * bend - 0.15 * stop + 0.03 * br * bend;
+      p.armF = [lerp(1.2, 0.2, bend), lerp(1.3, 0.25, bend)]; p.armB = [lerp(-0.4, 0.05, bend), lerp(1.3, 0.3, bend)];
+      p.head = -0.55 * bend; p.expr = 'wow'; p.mouth = 0.35 + 0.15 * br; break;
+    }
     case 'screen': {
       // 擋拆：兩腳打開站穩、膝蓋微彎，雙手交叉護在胸前（不伸手推人），看著防守的人；切完站著時雙手放鬆（舉手要球在 compile.js）
       if (ctx.rolled) { p.legF = [0.12, 0.1]; p.legB = [-0.12, 0.1]; p.armF = [0.3, 0.3]; p.armB = [0.25, 0.3]; break; }

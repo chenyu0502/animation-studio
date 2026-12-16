@@ -1966,6 +1966,34 @@ test('灌籃：切入收球跨兩步、雙手把球舉到頭後面，飛到籃�
   assert.equal(charState(m, 'a', air.t1 - 0.05).pose.expr, 'happy');
 });
 
+test('快攻：抄到球後全速推進運球（球推在身體前面），接上籃；被抄的人從後面追，晚一步到、彎腰喘氣', () => {
+  const r = normalizeScript({ title: '快攻', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '阿明', x: 22 }, { id: 'b', name: '小華', x: 12 }], props: [{ id: 'bb', kind: 'basketball', holder: 'b' }, { id: 'h', kind: 'hoop', x: 93 }],
+    actions: [{ t: 0.3, who: 'b', do: '運球', prop: 'bb', dur: 2 }, { t: 0.5, who: 'a', do: '抄截', target: 'b' }, { t: 2.4, who: 'a', do: '快攻', prop: 'bb' }] });
+  const shot = r.script.actions.find((a) => a.who === 'a' && a.do === 'shoot');
+  assert.ok(shot.fastbreak && shot.layup && !shot.dunk && shot.dur >= 3);
+  const ch = r.script.actions.find((a) => a.who === 'b' && a.do === 'chase');
+  assert.ok(ch && ch.fbChase === 'a' && ch.t > shot.t);
+  assert.equal(normalizeScript({ ...r.script, actions: [{ t: 0.5, who: 'a', do: '快攻灌籃', prop: 'bb' }] }).script.actions[0].dunk, true);
+  const m = compile(r.script), sa = m.segs.a, sb = m.segs.b;
+  const run = sa.find((s) => s.act === 'run' && s.fb), air = sa.find((s) => s.act === 'layup');
+  assert.ok(run && run.lin && Math.abs(run.x1 - run.x0) / (run.t1 - run.t0) > 600, '全速衝刺');
+  const d = charState(m, 'a', (run.t0 + run.t1) / 2);
+  assert.ok(d.dribble && Math.abs(d.dribble.x - d.x) > 50 * 0.9 && d.pose.lean >= 0.3, '推進運球：球在身體前面、身體前傾');
+  // 追的人：等速追、在對方出手之後才到，停在他後面（離籃框比較遠），彎腰喘氣
+  const cs = sb.find((s) => s.act === 'chase'), wd = sb.find((s) => s.act === 'winded');
+  assert.ok(cs && wd && cs.t1 > air.tr && Math.abs(cs.t1 - wd.t0) < 1e-9);
+  const hoop = m.script.props.find((p) => p.kind === 'hoop'), side = hoop.facing ?? 1;
+  assert.ok((m.placeAt('b', wd.t0 + 0.5).x - m.placeAt('a', wd.t0 + 0.5).x) * side > 150, '停在後面');
+  const w = charState(m, 'b', wd.t0 + 0.8);
+  assert.ok(w.pose.lean > 0.45 && w.crouch3d.lean < -0.3);
+  // 沒有可以追的人：只有快攻
+  const m2 = normalizeScript({ title: '快攻', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 20 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }], actions: [{ t: 0.5, who: 'a', do: 'fast break', prop: 'bb' }] });
+  assert.ok(m2.script.actions[0].fastbreak && !m2.script.actions.some((a) => a.do === 'chase'));
+  assert.ok(compile(m2.script).segs.a.some((s) => s.fb));
+});
+
 test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {
   const r = normalizeScript({ title: '擋拆', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 15 }, { id: 'b', name: '小華', x: 28 }, { id: 'c', name: '小強', x: 42 }],

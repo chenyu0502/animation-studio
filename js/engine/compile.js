@@ -41,6 +41,8 @@ const BOX = { gap: 112 };
 // steps 收球跨兩步的秒數、up 起跳到出手（最高點）的秒數、down 出手到落地、after 落地後
 const LAY = { gather: 330, take: 175, land: 55, steps: 0.42, up: 0.33, down: 0.3, after: 0.65 };
 /** 灌籃：收球的地方、起跳的地方、扣籃時人在籃框前多遠（×CHAR_SCALE）；跨兩步、起跳到扣進、掛在籃框上、落下、落地後幾秒 */
+/** 快攻：全速推進的速度（像素／秒）、推進運球一拍幾秒、球推在身體前面多遠；追的人停在落地的人後面多遠、晚幾秒到（×CHAR_SCALE） */
+const FB = { speed: 700, P: 0.46, fx: 60, trail: 240, late: 0.3 };
 const DUNK = { gather: 420, take: 250, at: 80, steps: 0.42, up: 0.4, hang: 0.32, down: 0.28, after: 0.8, slam: 0.13 };
 /** 片段裡的移動比例：運球過人的晃、換手與上籃收球是等速；上籃在空中到 mv 秒落地就停 */
 const moveU = (s, t) => (s.beatPh === 'hesi' || s.beatPh === 'cross' || s.lin ? seg(t, s.t0, s.t1) : s.mv ? seg(t, s.t0, s.mv) : EZ.io(seg(t, s.t0, s.t1)));
@@ -409,6 +411,7 @@ export function compile(script) {
   const rebPlan = {};
   /** 蓋火鍋：在哪裡、什麼時候把球拍掉（blockKey → 位置與時間） */
   const blkPlan = {};
+  const fbPlan = {};
   /** 抄截：什麼時候、在哪裡把球撥掉或截下來（stealKey → 位置與時間） */
   const stlPlan = {};
   for (const a of script.actions) {
@@ -597,9 +600,10 @@ export function compile(script) {
       let g = din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, MIN_X, MAX_X);
       const d = Math.abs(g - here.x);
       if (d > 6) {
-        const w = clamp(d / 520, 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
-        segs[a.who].push({ t0, t1: t0 + w, act: d / w > 380 ? 'run' : 'dribble', x0: here.x, x1: g, move: true, facing: f, text: null, target: null, dist0: 0 });
-        for (let t = t0 + 0.13; t < t0 + w - 0.05; t += d / w > 380 ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, g, (t - t0) / w)) });
+        const w = clamp(d / (a.fastbreak ? FB.speed : 520), 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
+        // 快攻：等速全速衝刺（不先慢後快），推進運球：球推在身體前面、一拍比較長
+        segs[a.who].push({ t0, t1: t0 + w, act: a.fastbreak || d / w > 380 ? 'run' : 'dribble', x0: here.x, x1: g, move: true, facing: f, text: null, target: null, dist0: 0, ...(a.fastbreak ? { fb: true, lin: true } : {}) });
+        for (let t = t0 + 0.13; t < t0 + w - 0.05; t += a.fastbreak ? 0.21 : d / w > 380 ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, g, (t - t0) / w)) });
         t0 += w;
       }
       const tr = t0 + K.steps + K.up, dk = a.dunk ? { dunk: true, gx: rim.x + side * HOOP.r * CHAR_SCALE * 0.8, gy: rim.y, sx: rim.x + side * 6 * CHAR_SCALE, sy: rim.y - 28 * CHAR_SCALE } : {};
@@ -609,8 +613,23 @@ export function compile(script) {
       if (a.dunk) rumbles.push({ t: tr + rest, dur: 0.25, k: 0.4 });
       t0 += K.steps; t1 = Math.max(t1, tr + rest + K.after);
       here.x = take; x1 = land; facing = -side;
+      if (a.fastbreak) fbPlan[a.who] = { tr, land, side, end: tr + rest };
       laySeg = { act: a.dunk ? 'dunk' : 'layup', mv: a.dunk ? tr : tr + LAY.down, tr, layMiss: !!a.miss, ...dk };
       layRel = tr;
+    }
+    // 快攻被追：從後面全速追，晚一步才到（對方已經起跳），停在他後面，雙手撐膝蓋喘氣、抬頭看籃框
+    let fbSeg = null;
+    if (a.do === 'chase' && a.fbChase && fbPlan[a.fbChase]) {
+      const P = fbPlan[a.fbChase], S = CHAR_SCALE * sizeK(ch), dest = clamp(P.land + P.side * FB.trail * S, MIN_X, MAX_X);
+      const ta = Math.min(t1 - 0.3, P.end + FB.late), f = dest > here.x ? 1 : -1;
+      if (ta > t0 + 0.3 && Math.abs(dest - here.x) > 6) {
+        segs[a.who].push({ t0, t1: ta, act: 'chase', x0: here.x, x1: dest, move: true, lin: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.12; t < ta - 0.05; t += 0.23) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, dest, (t - t0) / (ta - t0))), vol: 0.8 });
+        t0 = ta; here.x = dest;
+      }
+      x1 = here.x; facing = -P.side;
+      fbSeg = { act: 'winded' };
+      autoFx.push({ t: t0 + 0.2, kind: 'sweat', at: a.who, auto: true });
     }
     if (a.do === 'shoot' && !a.layup && !a.dunk && a.hoop && propById[a.hoop]) {
       const h = propById[a.hoop], rim = rimOf(h);
@@ -848,7 +867,7 @@ export function compile(script) {
     const move = Math.abs(x1 - here.x) > 4;
     // 講電話中間說的話：姿勢維持講電話（手機貼在耳邊），對話框照常出現
     const onPhone = a.do === 'talk' && onPhoneAt(a.who, a.t);
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), ...(rebSeg ?? {}), ...(blkSeg ?? {}), ...(stlSeg ?? {}), ...(laySeg ?? {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null && !(propById[a.prop].kind in TALL_PUSH) ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}), ...(beatSeg ?? {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), ...(rebSeg ?? {}), ...(blkSeg ?? {}), ...(stlSeg ?? {}), ...(laySeg ?? {}), ...(fbSeg ?? {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null && !(propById[a.prop].kind in TALL_PUSH) ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}), ...(beatSeg ?? {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -1549,6 +1568,10 @@ export function charState(model, id, t) {
   // 蓋火鍋前的防守：面向投籃的人，一手舉高擋在他前面、另一手放低，抬頭看球
   if (isPerson && cur?.act === 'guard' && cur.blk !== undefined) pose = { ...pose, head: -0.15, armF: [2.55, 0.3], armB: [1.0, 0.45], lean: 0.1, expr: 'focus' };
   if (isPerson && cur?.act === 'guard' && cur.reb !== undefined) pose = { ...pose, head: -0.4, armF: [1.75, 1.15], armB: [1.95, 1.0], lean: 0.12, expr: 'focus' };
+  if (isPerson && cur?.act === 'winded') {
+    // 3D 的上身前傾是負值（往前彎腰），雙手自然垂到膝蓋前
+    crouch3d = { mix: clamp(1 + (pose.bodyY ?? 0) / 30, 0.4, 1), lean: -(pose.lean ?? 0) * 0.85 };
+  }
   // 卡位：屁股一下一下往後頂（對方往前推時身體被推回來一點）；3D 蹲的深度、上身前傾照 2D
   if (isPerson && cur?.act === 'boxout') {
     const S = sizeK(ch) * CHAR_SCALE, set = EZ.io(seg(t, cur.t0, cur.t0 + 0.35));
@@ -1612,20 +1635,20 @@ export function charState(model, id, t) {
   // 運球：拿著籃球走、跑（或站著運球）時，球不在手上而是在身邊上下彈，前手跟著往下拍
   let dribble = null;
   if (hold?.kind === 'basketball' && isPerson && cur && (cur.act === 'dribble' || (cur.move && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(cur.act)))) {
-    const P = cur.P ?? (cur.move && ['run', 'chase', 'flee'].includes(cur.act) ? DRIBBLE.run : DRIBBLE.walk);
+    const P = cur.P ?? (cur.fb ? FB.P : cur.move && ['run', 'chase', 'flee'].includes(cur.act) ? DRIBBLE.run : DRIBBLE.walk);
     const ph = cur.ph0 !== undefined ? cur.ph0 + (t - cur.t0) / P : t / P, v = ph % 1, k = sizeK(ch), { ball: up, hand: h } = dribbleCurve(v);
     // 運球過人：晃的時候運高一點，換手那一下壓得很低，切過去時球推在身體前面；
     // side：運球的手（1 右手、-1 左手，換手那一下球從右邊斜斜地拍到左邊），3D 用來決定哪隻手、球在身體哪一側
     const bp = cur.beatPh, cu = bp === 'cross' ? clamp(ph - DRIB_TOP) : 0;
     // 換手的高度從晃的時候（1.05）壓到最低（0.55），彈起來接到切過去的高度（0.85），前後接得上不會跳
     const amp = bp === 'hesi' ? 1.05 : bp === 'cross' ? (cu < 0.45 ? lerp(1.05, 0.55, cu / 0.45) : lerp(0.55, 0.85, (cu - 0.45) / 0.55)) : bp === 'burst' ? 0.85 : 1;
-    const side = bp === 'cross' ? 1 - 2 * cu : bp === 'burst' ? -1 : 1, fx = bp === 'cross' ? 40 : bp === 'burst' ? 44 : 34;
+    const side = bp === 'cross' ? 1 - 2 * cu : bp === 'burst' ? -1 : 1, fx = cur.fb ? FB.fx : bp === 'cross' ? 40 : bp === 'burst' ? 44 : 34;
     const hand = 92 * CHAR_SCALE * k;
     dribble = { x: x + facing * fx * CHAR_SCALE * k, y: BALL_FLOOR - (hand - 30 * CHAR_SCALE * k) * up * amp, spin: -facing * v * 3, facing, phase: v, hand: h, still: !cur.move, side, amp, ...(bp ? { beat: bp } : {}) };
     // 手在頂端接球、壓著球往下推再放開（不是整隻手跟著球甩到地上）；推球時膝蓋跟著微微下沉
     // 手掌貼在球頂（2D 用反向運動算手臂角度，手肘在身體旁邊、前臂往前下方）
     const push = clamp((1 - h) / 0.3);
-    pose = { ...pose, lean: Math.max(pose.lean ?? 0, 0.12), bodyY: (pose.bodyY ?? 0) - 3 * push };
+    pose = { ...pose, lean: Math.max(pose.lean ?? 0, cur.fb ? 0.3 : 0.12), bodyY: (pose.bodyY ?? 0) - 3 * push, ...(cur.fb ? { expr: 'focus' } : {}) };
     const reachY = BALL_FLOOR_UP + 62 * h * amp + BALL_R2D + 9;
     // 3D 電影風：換手時往旁邊跨一步，從對方身邊繞過去（不穿過對方），過了之後回到原本那一排
     if (bp === 'cross' || bp === 'burst') swerve = { k: bp === 'cross' ? EZ.io(seg(t, cur.t0, cur.t1)) : 1 - EZ.io(seg(t, lerp(cur.t0, cur.t1, 0.6), cur.t1)), from: cur.beat };
