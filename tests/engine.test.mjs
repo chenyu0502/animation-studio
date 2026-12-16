@@ -1910,6 +1910,58 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
 });
 
+test('抄截：運球時走到對方面前防守，球剛彈起來時伸手撥掉、撿起來搶走；傳球時衝到中間截下來；之後被抄的人不會再拿這顆球', () => {
+  const r = normalizeScript({ title: '抄截', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '阿明', x: 25 }, { id: 'b', name: '小華', x: 70 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.3, who: 'a', do: '運球', prop: 'bb', to: 60, dur: 3 }, { t: 1.0, who: 'b', do: '抄截', target: 'a' }, { t: 4, who: 'a', do: '投籃', prop: 'bb' }] });
+  const acts = r.script.actions, dr = acts.find((a) => a.who === 'a' && a.do === 'dribble'), stl = acts.find((a) => a.who === 'b');
+  assert.equal(stl.do, 'steal'); assert.equal(dr.stealBy, 'b');
+  assert.ok(!acts.some((a) => a.who === 'a' && a.do === 'shoot'), '被抄走之後不會再投這顆球（改成防守）');
+  assert.ok(acts.some((a) => a.who === 'a' && a.do === 'guard' && a.target === 'b'));
+  const m = compile(r.script), sb = m.segs.b.find((s) => s.act === 'steal');
+  assert.ok(sb && m.segs.b.some((s) => s.act === 'guard' && s.t1 <= sb.t0 + 0.01), '先防守');
+  const xa = m.placeAt('a', sb.tc).x, xb = m.placeAt('b', sb.tc).x;
+  assert.ok(Math.abs(xb - xa) > 200, '和運球的人保持距離，沒有疊在一起');
+  assert.equal(charState(m, 'b', sb.tc).facing, Math.sign(xa - xb), '面向運球的人');
+  // 撥球：運球在那一下結束，球剛從地上彈起來（還沒回到手上），抄截的人前手往下伸到球的位置
+  const before = charState(m, 'a', sb.tc - 0.01);
+  assert.ok(before.dribble && before.dribble.phase < 0.4, '球剛從地上彈起來');
+  assert.ok(Math.abs(before.dribble.x - sb.bx) < 20 && Math.abs(before.dribble.y - sb.by) < 20, '撥的是運球中的球');
+  assert.ok(!charState(m, 'a', sb.tc + 0.05).dribble, '球被撥掉後運球的人手上沒有球');
+  const poke = charState(m, 'b', sb.tc);
+  assert.ok(poke.pose.bodyY < -25 && poke.pose.armF[0] < 1.4, '壓低、前手往下伸');
+  assert.ok(Math.abs(poke.x - xb) > 30, '撥球時往前跨一步');
+  // 球打到地上彈到抄截的人手上，他撿起來收到胸前
+  assert.ok(m.sfx.some((e) => e.kind === 'hit' && Math.abs(e.t - sb.tc) < 0.01), '撥到球的聲音');
+  const hold = m.propEvents.bb.find((e) => e.type === 'hold' && e.t > sb.tc);
+  assert.equal(hold?.who, 'b');
+  assert.ok(!m.propEvents.bb.some((e) => e.type === 'hold' && e.who === 'a' && e.t > sb.tc), '球不會再回到被抄的人手上');
+  assert.ok(charState(m, 'b', hold.t - 0.1).pose.bodyY < -25, '蹲低撿球');
+  const end = charState(m, 'b', sb.t1 - 0.05);
+  assert.equal(end.hold?.id, 'bb'); assert.ok(end.pose.armF[1] > 1.3 && Math.abs(end.x - xb) < 2, '站起來護球、退回原位');
+  assert.equal(charState(m, 'a', sb.tc + 0.4).pose.expr, 'wow', '被抄的人嚇一跳');
+  // 截傳球：衝到兩人中間雙手把球抓下來，接球的人接不到
+  const r2 = normalizeScript({ title: '截球', scene: 'park', duration: 5,
+    characters: [{ id: 'a', name: '阿明', x: 20 }, { id: 'b', name: '小華', x: 80 }, { id: 'c', name: '小強', x: 60 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.8, who: 'a', do: '傳球', prop: 'bb', target: 'b' }, { t: 0.8, who: 'c', do: '抄截' }] });
+  assert.equal(r2.script.actions.find((a) => a.who === 'c').do, 'steal');
+  const m2 = compile(r2.script), sc = m2.segs.c.find((s) => s.act === 'steal');
+  const h2 = m2.propEvents.bb.filter((e) => e.type === 'hold' && e.t > 1);
+  assert.deepEqual(h2.map((e) => e.who), ['c'], '球被截走，接球的人沒拿到');
+  assert.ok(Math.abs(h2[0].t - sc.tc) < 1e-9);
+  const pa = m2.placeAt('a', sc.tc).x, pb = m2.placeAt('b', sc.tc).x, pc = m2.placeAt('c', sc.tc).x;
+  assert.ok((pc - pa) * (pb - pc) > 0 && Math.abs(pc - pa) > 150 && Math.abs(pb - pc) > 150, '在兩人中間');
+  assert.equal(charState(m2, 'c', sc.tc).facing, Math.sign(pa - pc), '面向傳球的人');
+  assert.ok(m2.segs.c.some((s) => s.move && s.t1 <= sc.t0 + 0.01 && s.t1 > sc.tc - 0.3), '球出手後才衝進去');
+  assert.ok(charState(m2, 'c', sc.tc).catchArms?.two, '雙手接');
+  assert.equal(charState(m2, 'b', sc.tc + 0.4).pose.expr, 'wow', '接球的人嚇一跳');
+  // 「截傳球」優先找傳球；找不到球可以抄：只是防守
+  const r3 = normalizeScript({ title: '抄', scene: 'park', duration: 5, characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 60 }], actions: [{ t: 0.5, who: 'b', do: '抄截', target: 'a' }] });
+  assert.equal(r3.script.actions[0].do, 'guard');
+});
+
 test('蓋火鍋：擋在投籃的人和籃框之間，對方出手後跳起來在最高點一手拍到球，球往後飛落地，不會進', () => {
   const r = normalizeScript({ title: '火鍋', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 55 }],

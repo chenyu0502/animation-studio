@@ -189,6 +189,7 @@ export const PEOPLE_CLIPS = {
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
   block: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.62, idleArms: true }, // 蓋火鍋：起跳後 0.62 秒（compile.js 的 BLK.lead）在最高點拍到球
+  steal: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5 }, // 抄截：蹲姿，蹲多深照 2D（st.crouch3d），手照 2D 算好的角度（catchArms）
   rebound: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.8, idleArms: true }, // 搶籃板：起跳後 0.8 秒（compile.js 的 REB.lead）在最高點抓到球，手照 2D 算好的角度（catchArms）
   shoot: { clip: 'Jump', fit: true, shoot: true, apex: 0.42, idleArms: true }, // 投籃：跳起來（片段 0.42 秒是最高點，對準出手的 SHOT_REL），手用程式擺成單手投籃
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
@@ -1152,9 +1153,11 @@ export function applyPose(inst, st, t, height) {
     if (cur) { cur.enabled = true; cur.setEffectiveWeight(w); cur.time = time; }
     // mixIdle：和待機動畫按比例混合（防守的半蹲＝蹲姿一半、站姿一半）
     const MC = inst.table[floorAct(st.act)];
-    if (cur && MC?.mixIdle) {
+    // 抄截：蹲的深度跟著 2D 的身體高度變（compile.js 的 st.crouch3d）
+    const mi = MC?.mixIdle ? st.crouch3d?.mix ?? MC.mixIdle : 0;
+    if (cur && mi) {
       const idle = inst.actions[clipName(inst, inst.table.idle.clip)];
-      if (idle && idle !== cur) { idle.enabled = true; idle.time = loopTime(inst, tau, idle.getClip().duration); idle.setEffectiveWeight(w * MC.mixIdle); cur.setEffectiveWeight(w * (1 - MC.mixIdle)); }
+      if (idle && idle !== cur) { idle.enabled = true; idle.time = loopTime(inst, tau, idle.getClip().duration); idle.setEffectiveWeight(w * mi); cur.setEffectiveWeight(w * (1 - mi)); }
     }
     // 只播一次的動作播完：慢慢接回待機，不定格
     const sk = cur && tau >= bl ? settleK(inst, floorAct(st.act), tau, st.dur ?? 1) : 0;
@@ -1238,6 +1241,8 @@ export function applyPose(inst, st, t, height) {
       const torso = B.Torso ?? B.Chest ?? B.Spine;
       if (bite && torso) turnSide(inst, torso, 0.3 * bite);
     }
+    // 抄截：上身照 2D 往前傾（撥球、撿球時彎腰）
+    if (st.crouch3d?.lean && (B.Torso ?? B.Chest ?? B.Spine)) turnSide(inst, B.Torso ?? B.Chest ?? B.Spine, st.crouch3d.lean);
     // 投籃（打排球照舊雙手往上推）
     if (C.shoot && B.UpperArmR && B.UpperArmL && st.act === 'shoot') {
       const k = shootArms(clamp(tau / dur));

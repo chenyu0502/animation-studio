@@ -194,6 +194,31 @@ export function personPose(act, tau, u, ctx) {
       p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
       p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
     }
+    case 'steal': {
+      // 抄截（d：離撥到球／截到球還有幾秒，compile.js 給）
+      const d = ctx.stl ?? tau - 0.34;
+      const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+      if (ctx.stlMode === 'pass') {
+        // 截傳球：衝進來最後一步往前撲、雙手伸出去（手的位置由接球的 overlay 算），抓到後屈膝緩衝、站起來把球收到胸前護球
+        const lunge = EZ.o(seg(d, -0.1, 0.04)) * (1 - EZ.io(seg(d, 0.15, 0.55))), absorb = s(seg(d, 0, 0.5) * Math.PI), rise = EZ.io(seg(d, 0.45, 0.8));
+        p.bodyY = -14 * lunge - 16 * absorb; p.lean = 0.35 * lunge + 0.12 * absorb;
+        p.legF = [0.7 * lunge + 0.35 * absorb, 0.45 * lunge + 0.7 * absorb]; p.legB = [-0.55 * lunge - 0.2 * absorb, 0.35 * lunge + 0.6 * absorb];
+        p.armF = mix([1.4, 0.4], [1.0, 1.55], rise); p.armB = mix([1.3, 0.45], [0.92, 1.6], rise);
+        p.head = 0.05; p.expr = d < 0.05 ? 'focus' : 'happy'; p.mouth = d < 0.05 ? 0.15 : 0.35; break;
+      }
+      // 撥球：防守姿勢再壓低、前手收一點蓄力 → 前腳往前跨、上身往前傾，前手往下把剛彈起來的球撥掉（compile.js 反向運動）→
+      // 蹲得更低，雙手去撿彈過來的球 → 站起來把球收到胸前護球
+      const load = EZ.io(seg(d, -0.34, -0.12)), lunge = EZ.o(seg(d, -0.14, 0.04)), back = EZ.io(seg(d, 0.5, 0.95));
+      const scoop = EZ.io(seg(d, 0.08, 0.42)) * (1 - back);
+      p.bodyY = lerp(-16 - 8 * load * (1 - lunge) - 18 * lunge - 12 * scoop, -2, back);
+      p.lean = lerp(0.2 + 0.05 * load - 0.05 * lunge + 0.1 * scoop, 0.05, back);
+      p.legF = mix([lerp(0.42, 0.85, lunge), lerp(0.7, 0.75, lunge) + 0.3 * scoop], [0.12, 0.15], back); p.legB = mix([lerp(-0.42, -0.6, lunge), 0.7 + 0.2 * scoop], [-0.12, 0.15], back);
+      let f = mix([0.95, 0.3], [0.55, 0.9], load); f = mix(f, [1.05, 0.1], lunge); f = mix(f, [1.0, 1.55], back);
+      let b = mix([1.5, 0.5], [1.2, 0.6], load); b = mix(b, [0.9, 0.3], lunge); b = mix(b, [0.92, 1.6], back);
+      p.armF = f; p.armB = b;
+      p.head = 0.2 * Math.max(load, lunge) * (1 - back) - 0.05 * back;
+      p.expr = d < 0.1 ? 'focus' : 'happy'; p.mouth = d < 0.1 ? 0.15 : 0.35; break;
+    }
     case 'rebound': {
       // 搶籃板（d：離抓到球還有幾秒，compile.js 給）：卡位的半蹲 → 再往下蹲、雙手往後下方擺蓄力 → 雙手往上甩、跳起來，
       // 最高點雙手伸直抓球（compile.js 用反向運動把手對準球）→ 球往下拉到下巴前、手肘撐開護球 → 落地屈膝緩衝 → 站起來護在胸前
