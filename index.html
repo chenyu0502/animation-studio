@@ -98,10 +98,26 @@
           <span class="muted small" id="voiceState"></span>
         </div>
         <ul class="notes" id="notes"></ul>
-        <details>
-          <summary>進階：編輯劇本</summary>
-          <textarea id="json" rows="12" spellcheck="false"></textarea>
-          <div class="row"><button class="btn small" id="applyJson" type="button">套用</button><span class="muted small" id="jsonMsg"></span></div>
+        <details id="edBox" class="ed">
+          <summary>編輯劇本 <span class="muted small" id="edCount"></span></summary>
+          <p class="muted small ed-intro">每一列是一個動作。按 ▶ 跳到那個時間；改完按「套用」更新動畫。正在播放的動作會標亮。</p>
+          <div class="row ed-tools">
+            <button class="btn small" id="edAdd" type="button">＋ 在目前時間加動作</button>
+            <label class="field inline small">片長 <input id="edDur" type="number" min="5" max="20" step="0.5" inputmode="decimal"> 秒</label>
+            <label class="field inline small"><input id="edGen" type="checkbox"> 顯示自動補的動作</label>
+          </div>
+          <div class="ed-list" id="edList"></div>
+          <datalist id="edTargets"></datalist>
+          <div class="row ed-bar">
+            <button class="btn primary small" id="edApply" type="button" disabled>套用</button>
+            <button class="btn ghost small" id="edReset" type="button">還原</button>
+            <span class="muted small" id="edMsg" role="status"></span>
+          </div>
+          <details class="ed-json">
+            <summary>進階：直接改 JSON（角色、道具、鏡頭、字幕也在這裡）</summary>
+            <textarea id="json" rows="12" spellcheck="false"></textarea>
+            <div class="row"><button class="btn small" id="applyJson" type="button">套用</button><span class="muted small" id="jsonMsg" role="status"></span></div>
+          </details>
         </details>
       </div>
 

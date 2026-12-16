@@ -22,6 +22,7 @@ import { onDinoLoaded, prepareDinos } from './engine/dino2d.js';
 import { onEmoteLoaded, prepareEmotes } from './engine/emote.js';
 import { castPrompt, castScript, initCreator } from './creator.js';
 import { createCloud } from './cloud.js';
+import { createEditor, jsonErrorAt } from './editor.js';
 
 const STYLES = [cozy, pixel, sketch, anim3d, cinema3d];
 /** 已刪除的畫風（3D 寫實風 real3d）：舊作品、記住的選擇改用 3D 電影風 */
@@ -64,20 +65,36 @@ function paint(t) {
   if (fxActive()) state.fx.render(state.model, state.style.id, t);
 }
 const totalFrames = () => Math.round((state.model?.duration ?? 12) * FPS);
+/** 劇本編輯器（editor.js）：按 ▶ 停在那個時間 */
+const editor = createEditor({
+  apply: (src) => applyEdit(src),
+  seek: (t) => { state.playing = false; syncPlay(); stopAudio(); seek(Math.round(t * FPS)); },
+  now: () => state.frame / FPS,
+});
 
 // ---------------------------------------------------------------- 載入劇本
-function load(raw, { prompt = '', save = true } = {}) {
-  const { script, notes } = normalizeScript(raw);
+/** 原本寫的劇本（給編輯器改）：拿掉上一次整理時系統自動補的動作 */
+function sourceOf(raw) {
+  const src = structuredClone(raw ?? {});
+  if (Array.isArray(src.actions)) src.actions = src.actions.filter((a) => !(a?.gen === true || a?.amb === true || a?.auto === true));
+  return src;
+}
+/** keep：編輯後套用，停在目前的時間、不從頭播 */
+function load(raw, { prompt = '', save = true, keep = false } = {}) {
+  const src = sourceOf(raw);
+  const { script, notes } = normalizeScript(structuredClone(src));
+  state.src = src;
   state.base = script; // 配音前的劇本：重新配音時從這份開始調整時間軸
   state.prompt = prompt;
+  const f = state.frame, playing = state.playing;
   setScript(script);
   syncVoice('');
-  seek(0);
-  state.playing = true; syncPlay();
+  seek(keep ? f : 0);
+  state.playing = keep ? playing : true; syncPlay();
   showScript(script, notes);
   renderThumbs();
-  if (save) saveWork(script, prompt);
-  if (state.sound) startAudio();
+  if (save) saveWork(script, prompt, src);
+  if (state.sound && state.playing) startAudio();
 }
 
 /** 換上一份劇本（配音後時間軸會變）：重建時間軸、清掉聲音快取 */
@@ -105,8 +122,9 @@ function showScript(s, notes) {
     return el;
   }));
   $('notes').replaceChildren(...notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
-  $('json').value = JSON.stringify(s, null, 1);
+  $('json').value = JSON.stringify(state.src, null, 1);
   $('jsonMsg').textContent = '';
+  editor.load(structuredClone(state.src), s);
 }
 
 // ---------------------------------------------------------------- 播放
@@ -123,6 +141,7 @@ function draw(f, force = false) {
   try { paint(f / FPS); }
   catch (e) { console.error('[動畫] 繪製失敗', e); }
   $('scrub').value = String(f);
+  editor.mark(f / FPS);
   $('time').textContent = `${(f / FPS).toFixed(1)} / ${state.model.duration.toFixed(1)} 秒`;
 }
 function tick() {
@@ -218,12 +237,19 @@ function syncVoice(text) {
  */
 const voiceCache = new Map();
 /** 先找記憶體，再找瀏覽器存的 */
-async function cachedVoice(key) {
+async function cachedVoice(key, legacy) {
   if (voiceCache.has(key)) return voiceCache.get(key);
-  const res = await loadVoice(await voiceKey(state.uid, key));
+  let res = await loadVoice(await voiceKey(state.uid, key));
+  if (!res?.clips?.length && legacy) res = await loadVoice(await voiceKey(state.uid, legacy));
   if (res?.clips?.length) voiceCache.set(key, res);
   return res?.clips?.length ? res : null;
 }
+/**
+ * 配音的鑰匙：只看台詞（誰、用什麼聲音、說什麼），編輯器改時間、加別的動作都沿用同一份配音，不用再花額度。
+ * legacy 是以前的鑰匙（整份劇本），舊作品配過的也找得到。
+ */
+const voiceKeyText = (lines) => JSON.stringify(lines.map((l) => [l.voice, l.speaker, l.text]));
+const legacyKeyText = (base) => JSON.stringify(base, (k, v) => (k === 'gen' ? undefined : v));
 /**
  * 整部動畫的台詞一次請 AI 配音；失敗時保留瀏覽器語音預覽。
  * 只有按「AI 配音」按鈕才會真的呼叫 AI（省額度）；生成動畫、打開作品、套用 JSON 時用 cacheOnly，
@@ -233,7 +259,7 @@ async function cachedVoice(key) {
 function voiceUp({ force = false, cacheOnly = false } = {}) {
   const lines = voiceLines(state.base);
   if (!lines.length) return null;
-  const base = state.base, key = JSON.stringify(base);
+  const base = state.base, key = voiceKeyText(lines), legacy = legacyKeyText(base);
   if (state.voicing && !cacheOnly) { state.voiceNext = state.base; return state.voicing; } // 正在配別部，配完再接著配這部
   const apply = (res) => {
     if (state.base !== base) return; // 配音期間換了別的劇本
@@ -249,7 +275,7 @@ function voiceUp({ force = false, cacheOnly = false } = {}) {
       : `AI 配音完成（${res.clips.filter(Boolean).length} 句，${res.model ?? 'Gemini'}${res.usage ? `，今天已用 ${res.usage.used}／${res.usage.limit} 字` : ''}）；已存在這個瀏覽器，下載的 MP4 也有語音`);
   };
   if (cacheOnly || !force) {
-    const p = cachedVoice(key).then((res) => {
+    const p = cachedVoice(key, legacy).then((res) => {
       if (res) { apply({ ...res, saved: true }); return true; }
       return false;
     });
@@ -391,9 +417,24 @@ $('generate').onclick = async () => {
 };
 function screenMsg(html) { const el = $('screenMsg'); el.hidden = !html; el.innerHTML = html ?? ''; }
 
+/** 編輯後套用：沿用原本的提示詞（作品清單裡是同一部，不另存一份） */
+function applyEdit(src) {
+  load(src, { prompt: state.prompt || '（手動編輯）', keep: true });
+  voiceUp({ cacheOnly: true });
+}
 $('applyJson').onclick = () => {
-  try { load(JSON.parse($('json').value), { prompt: '（手動編輯）' }); $('jsonMsg').textContent = '已套用'; voiceUp({ cacheOnly: true }); }
-  catch (e) { $('jsonMsg').textContent = `格式有誤：${e.message}`; }
+  const box = $('json'), text = box.value;
+  let raw;
+  try { raw = JSON.parse(text); }
+  catch (e) {
+    const { pos, msg } = jsonErrorAt(text, e);
+    $('jsonMsg').textContent = msg;
+    if (pos !== null) { box.focus(); box.setSelectionRange(Math.max(0, pos - 1), Math.min(text.length, pos + 1)); }
+    return;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { $('jsonMsg').textContent = '最外層要是一個 { … } 物件'; return; }
+  applyEdit(raw);
+  $('jsonMsg').textContent = '已套用';
 };
 
 // ---------------------------------------------------------------- 範例與作品
@@ -403,9 +444,9 @@ $('samples').replaceChildren(...SAMPLES.map((s) => {
   return b;
 }));
 const worksKey = () => `animate-works:${state.uid}`;
-function saveWork(script, prompt) {
+function saveWork(script, prompt, src) {
   const list = store.get(worksKey(), []).filter((w) => w.script.title !== script.title || w.prompt !== prompt);
-  list.unshift({ at: Date.now(), prompt, script });
+  list.unshift({ at: Date.now(), prompt, script, ...(src ? { src } : {}) });
   store.set(worksKey(), list.slice(0, 12));
   renderWorks();
 }
@@ -413,7 +454,7 @@ function renderWorks() {
   $('works').replaceChildren(...store.get(worksKey(), []).map((w, i) => {
     const li = document.createElement('li');
     const open = Object.assign(document.createElement('button'), { type: 'button', className: 'open', textContent: `${w.script.title}　${new Date(w.at).toLocaleDateString('zh-TW')}`, title: w.prompt });
-    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.script, { prompt: w.prompt, save: false }); voiceUp({ cacheOnly: true }); };
+    open.onclick = () => { $('prompt').value = w.prompt.startsWith('（') ? '' : w.prompt; load(w.src ?? w.script, { prompt: w.prompt, save: false }); voiceUp({ cacheOnly: true }); };
     const del = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ghost small', textContent: '刪除' });
     del.onclick = () => { const l = store.get(worksKey(), []); l.splice(i, 1); store.set(worksKey(), l); renderWorks(); };
     li.append(open, del);

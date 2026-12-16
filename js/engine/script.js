@@ -233,7 +233,7 @@ export function colorOf(v, fallback) {
 /** 做這個動作時手上拿的工具（沒寫 prop 就自動給一個，只在做動作時拿出來） */
 export const TOOL_OF = { phone: 'phone', water: 'wateringcan' };
 /** 動作的近義詞（AI 常寫的別名） */
-const ACTION_ALIASES = {
+export const ACTION_ALIASES = {
   // 日常動作（澆水、播種、採收、講電話、推）
   澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
   採收: 'harvest', 收成: 'harvest', 摘菜: 'harvest', 摘水果: 'harvest', 拔蘿蔔: 'harvest', 拔菜: 'harvest', 摘: 'harvest', pick: 'harvest', reap: 'harvest',
@@ -828,7 +828,9 @@ export function normalizeScript(raw) {
   // ---- 角色 ----
   const chars = [];
   // 香蕉船：每條船自動加一位開快艇的船長（boatman1、boatman2…，在畫面外，坐船時才出現在快艇的駕駛座上）
-  const { rawChars, rawActions } = withBoatmen(Array.isArray(r.characters) ? r.characters : [], Array.isArray(r.actions) ? r.actions : []);
+  // 上一次整理時自動加的動作（gen；舊作品的籃球跑位 amb、自動防守 auto）先拿掉，照這次的劇本重新加：改過劇本再套用不會重複、也不會留著過時的
+  const given = (Array.isArray(r.actions) ? r.actions : []).filter((a) => !(a?.gen === true || a?.amb === true || a?.auto === true));
+  const { rawChars, rawActions } = withBoatmen(Array.isArray(r.characters) ? r.characters : [], given);
   if (rawChars.length > LIMITS.maxChars) notes.push(`角色最多 ${LIMITS.maxChars} 個，其餘省略`);
   rawChars.slice(0, LIMITS.maxChars).forEach((c, i) => {
     let kind = pickKey(c?.kind, KINDS, null);
@@ -904,9 +906,10 @@ export function normalizeScript(raw) {
     // 交通工具開進場、開走：arrive 幾秒時停到 x（前 DRIVE_SEC 秒從畫面外開進來），leave 幾秒時開走；from 從哪一邊來
     if (DRIVES.has(kind)) {
       const t = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(duration, Math.max(0, Number(v))));
-      let arrive = t(p?.arrive), leave = t(p?.leave);
+      // 整理過的劇本（drive 物件）再套用一次也讀得到
+      let arrive = t(p?.arrive ?? p?.drive?.arrive), leave = t(p?.leave ?? p?.drive?.leave);
       if (arrive !== null && leave !== null && leave < arrive + 0.5) leave = Math.min(duration, arrive + 0.5);
-      if (arrive !== null || leave !== null) prop.drive = { arrive: arrive === null ? null : Math.max(DRIVE_SEC * 0.5, arrive), leave, from: /right|右/i.test(str(p?.from)) ? 'right' : 'left' };
+      if (arrive !== null || leave !== null) prop.drive = { arrive: arrive === null ? null : Math.max(DRIVE_SEC * 0.5, arrive), leave, from: /right|右/i.test(str(p?.from ?? p?.drive?.from)) ? 'right' : 'left' };
     }
     // 椅子是側面：椅背在後面，人坐上去面向 facing（預設朝畫面中間）
     // 放在容器裡（in：容器的 id 或種類，打開時才跳出來）、或到 appear 秒才出現
@@ -979,6 +982,7 @@ export function normalizeScript(raw) {
     const id = [a?.prop, a?.to, a?.target, a?.seat].map((v) => str(v, 20)).find((v) => v && SEATS[props.find((p) => p.id === v)?.kind]);
     if (id) { if (!claims.has(id)) claims.set(id, new Set()); claims.get(id).add(w); }
   }
+  const written = new Set(); // 劇本寫的動作（其他是後面自動加的，標 gen）
   rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
@@ -996,9 +1000,9 @@ export function normalizeScript(raw) {
     const out = { t, who, do: act, dur };
     // 球丟、踢給人：預設是傳球（對方接住）；寫明砸、打中（或 hit: true）才是打到人彈開；擊地、地板傳球是反彈傳球
     if ((act === 'throw' || act === 'kick') && (a?.hit === true || /砸|打中|丟中|踢中|hit|dodge|躲避/i.test(str(a?.do, 20)))) out.hit = true;
-    if (act === 'throw' && (a?.bounce === true || /擊地|地板|彈地|反彈|bounce/i.test(str(a?.do, 20)))) out.bouncePass = true;
+    if (act === 'throw' && (a?.bounce === true || a?.bouncePass === true || /擊地|地板|彈地|反彈|bounce/i.test(str(a?.do, 20)))) out.bouncePass = true;
     // 運球過人：寫明過人（或 target 填人，ballGames 再確認是籃球）
-    if (act === 'dribble' && (a?.beat === true || /過|晃|切入|突破|cross|past/i.test(str(a?.do, 20)))) out.beat = true;
+    if (act === 'dribble' && (a?.beat === true || (typeof a?.beat === 'string' && a.beat) || /過|晃|切入|突破|cross|past/i.test(str(a?.do, 20)))) out.beat = true;
     // 抄截：寫明截、攔、傳球（「抄截」不算）就優先找傳球，不然先找運球
     if (act === 'steal' && (a?.intercept === true || /(?<!抄)截|攔|傳球|intercept/i.test(str(a?.do, 20)))) out.intercept = true;
     // 上籃：投籃的一種（切入、收球跨兩步、單腳起跳、單手擦板放進去）
@@ -1013,7 +1017,7 @@ export function normalizeScript(raw) {
     // 吼叫：動作照生氣（恐龍是張嘴攻擊那段動畫），另外有吼聲與震動（compile.js）
     if (act === 'roar' || a?.roar === true) { out.do = 'angry'; out.roar = true; }
     // 對象可以是陣列（一次砸中好幾個人）或「c1,c2」
-    const tl = (Array.isArray(a?.target) ? a.target : typeof a?.target === 'string' && /[,，、]/.test(a.target) ? a.target.split(/[,，、]/) : [a?.target])
+    const tl = (Array.isArray(a?.target) ? a.target : act === 'throw' && Array.isArray(a?.targets) && a.targets.length > 1 ? a.targets : typeof a?.target === 'string' && /[,，、]/.test(a.target) ? a.target.split(/[,，、]/) : [a?.target])
       .map((v) => charRef(typeof v === 'string' ? v.trim() : v)).filter((v) => v && v !== who);
     const target = tl[0] ?? charRef(a?.to);
     if (target && target !== who) out.target = target;
@@ -1036,7 +1040,7 @@ export function normalizeScript(raw) {
       const to = a?.to;
       if (charRef(to) && charRef(to) !== who) out.to = charRef(to);
       else if (propIds.has(str(to, 20))) out.to = str(to, 20);
-      else if (Number.isFinite(Number(to))) out.to = stagePos(Number(to));
+      else if (to !== null && to !== '' && Number.isFinite(Number(to))) out.to = stagePos(Number(to));
       else if (out.target) out.to = out.target;
       else out.to = null;
     }
@@ -1215,6 +1219,7 @@ export function normalizeScript(raw) {
       if (!p) { if (act !== 'kick') out.do = act === 'eat' ? 'laugh' : act === 'roll' || act === 'lift' ? 'idle' : 'wave'; } else out.prop = p;
     }
     actions.push(out);
+    written.add(out);
     lastAct[who] = out.do;
   });
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
@@ -1281,6 +1286,7 @@ export function normalizeScript(raw) {
     .map((e) => ({ t: Math.min(duration - 0.2, Math.max(0, num(e?.t, 0))), kind: pickKey(e?.kind, EFFECTS, null), at: charRef(e?.at) ?? (e?.at != null && e.at !== '' && Number.isFinite(Number(e.at)) ? Number(e.at) : null) }))
     .filter((e) => e.kind);
 
+  for (const a of actions) if (!written.has(a) || a.do === 'tow') a.gen = true;
   return {
     script: { title: str(r.title, 30) || '我的動畫', duration, mood, ...(str(r.music).toLowerCase() === 'none' ? { music: 'none' } : {}), ...(str(r.ambience).toLowerCase() === 'none' ? { ambience: 'none' } : {}), scene, time, weather, characters: chars, props, actions, camera, captions, effects },
     notes,

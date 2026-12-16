@@ -2168,3 +2168,28 @@ test('蓋火鍋：擋在投籃的人和籃框之間，對方出手後跳起來�
   const r2 = normalizeScript({ title: '火鍋', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 30 }], actions: [{ t: 0.5, who: 'a', do: '蓋火鍋' }] });
   assert.equal(r2.script.actions[0].do, 'jump');
 });
+
+test('編輯劇本：系統自動補的動作標 gen；整理過的劇本再套用一次，結果一樣（不重複補、不丟掉過人、擊地傳球、多個對象、交通工具進出場）', () => {
+  const raw = { title: '再套用', scene: 'park', duration: 12,
+    characters: [{ id: 'a', name: '阿明', x: 20 }, { id: 'b', name: '小華', x: 35 }, { id: 'c', name: '小美', x: 45 }, { id: 'd', name: '大雄', x: 60 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.5, who: 'a', do: '運球', prop: 'bb', dur: 2 }, { t: 2.6, who: 'a', do: '擊地傳球', target: 'c', prop: 'bb' }, { t: 4, who: 'c', do: '運球過人', target: 'd', prop: 'bb' },
+      { t: 7, who: 'c', do: '投籃', prop: 'bb', miss: true }, { t: 7.3, who: 'b', do: '搶籃板' }, { t: 10, who: 'a', do: '歡呼' }] };
+  const one = normalizeScript(raw).script;
+  assert.ok(one.actions.some((a) => a.gen && a.amb) && one.actions.some((a) => a.gen && a.auto));
+  assert.equal(one.actions.filter((a) => !a.gen).length, raw.actions.length);
+  const two = normalizeScript(structuredClone(one)).script;
+  assert.deepEqual(two.actions, one.actions);
+  assert.ok(two.actions.find((a) => a.who === 'c' && a.do === 'dribble').beat === 'd');
+  assert.ok(two.actions.find((a) => a.do === 'throw').bouncePass);
+  // 立槳沒寫 to：不會被當成 0 移到最左邊；丟中好幾個人；公車進出場
+  const r2 = { duration: 12, scene: 'beach', characters: [{ id: 'a', x: 30 }, { id: 'b', x: 50 }, { id: 'c', x: 60 }],
+    props: [{ id: 's', kind: 'snowball', holder: 'c' }, { id: 'bus', kind: 'bus', x: 70, arrive: 2, leave: 9, from: 'right' }],
+    actions: [{ t: 0.5, who: 'a', do: 'sup', dur: 4 }, { t: 1, who: 'c', do: 'throw', prop: 's', target: ['a', 'b'], hit: true }] };
+  const o1 = normalizeScript(r2).script, o2 = normalizeScript(structuredClone(o1)).script;
+  assert.deepEqual(o2.actions, o1.actions);
+  assert.deepEqual(o2.props, o1.props);
+  assert.equal(o1.actions.find((a) => a.do === 'sup').to, null);
+  assert.deepEqual(o1.actions.find((a) => a.do === 'throw').targets, ['a', 'b']);
+  assert.deepEqual(o2.props.find((p) => p.id === 'bus').drive, { arrive: 2, leave: 9, from: 'right' });
+});
