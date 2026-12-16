@@ -191,6 +191,7 @@ export const PEOPLE_CLIPS = {
   block: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.62, idleArms: true }, // 蓋火鍋：起跳後 0.62 秒（compile.js 的 BLK.lead）在最高點拍到球
   screen: { clip: 'Idle', loop: true }, // 擋拆：站穩，手照 2D 的角度交叉護在胸前；切完舉手要球（catchArms）
   layupRun: { clip: 'Jog_Fwd_Loop', loop: true, stride: 1.47 }, // 上籃收球跨兩步：跑步的步伐，手照 2D（catchArms）
+  dunk: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.4, idleArms: true }, // 灌籃起跳：跳躍片段的最高點對準扣籃，掛籃框時整個人再抬高（rebLift），手照 2D（catchArms）
   layup: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.33, idleArms: true }, // 上籃起跳：跳躍片段的最高點對準出手，手照 2D（catchArms）
   boxout: { clip: 'Crouch_Idle_Loop', loop: true, guard: true, mixIdle: 0.5 }, // 卡位：蹲姿，蹲多深、上身前傾照 2D（st.crouch3d），雙手和防守一樣往兩邊撐開佔位置
   steal: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5 }, // 抄截：蹲姿，蹲多深照 2D（st.crouch3d），手照 2D 算好的角度（catchArms）
@@ -1458,7 +1459,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const s of list) {
     const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9, pad = opt.outline ? opt.outline * 2 / m.a : 0;
-    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - pad);
+    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + Math.max(0, s.st.rebLift ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - pad);
   }
   const Q = 64;
   const px0 = clamp(Math.floor((x0 * m.a + m.e) / Q) * Q, 0, cw), px1 = clamp(Math.ceil((x1 * m.a + m.e) / Q) * Q, 0, cw);

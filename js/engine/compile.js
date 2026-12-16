@@ -40,6 +40,8 @@ const BOX = { gap: 112 };
 // 上籃（離籃框的距離是 CHAR_SCALE 前的像素）：gather 收球的地方、take 起跳的地方、land 落地的地方；
 // steps 收球跨兩步的秒數、up 起跳到出手（最高點）的秒數、down 出手到落地、after 落地後
 const LAY = { gather: 330, take: 175, land: 55, steps: 0.42, up: 0.33, down: 0.3, after: 0.65 };
+/** 灌籃：收球的地方、起跳的地方、扣籃時人在籃框前多遠（×CHAR_SCALE）；跨兩步、起跳到扣進、掛在籃框上、落下、落地後幾秒 */
+const DUNK = { gather: 420, take: 250, at: 80, steps: 0.42, up: 0.4, hang: 0.32, down: 0.28, after: 0.8, slam: 0.13 };
 /** 片段裡的移動比例：運球過人的晃、換手與上籃收球是等速；上籃在空中到 mv 秒落地就停 */
 const moveU = (s, t) => (s.beatPh === 'hesi' || s.beatPh === 'cross' || s.lin ? seg(t, s.t0, s.t1) : s.mv ? seg(t, s.t0, s.mv) : EZ.io(seg(t, s.t0, s.t1)));
 // 擋拆：擋拆的人站在防守的人旁邊多遠（面對面），擋完轉身往籃框切入多遠（有籃框就切到籃框底下，不停在投籃的人旁邊）
@@ -103,7 +105,7 @@ export const TOW = { nose: 78, rope: 170, seat: 70, seatH: 46 };
 export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
-import { animalPose, blendPose, idlePose, personPose, reachArmF } from './rig.js';
+import { animalPose, blendPose, idlePose, personPose, reachArmF, shoulderOf } from './rig.js';
 import { ANIMAL_SCALE, CHAR_SCALE, DRIB_TOP, EZ, PASS_REL, GROUND, SHOT_REL, W, clamp, dribbleCurve, lerp, seg } from './core.js';
 
 /** 劇本的 0..100 → 世界座標 x */
@@ -586,29 +588,31 @@ export function compile(script) {
     // 投籃：運球走到籃框前（站在籃框朝向的那一邊），面向籃框
     // 上籃：運球切入到收球的地方 → 雙手收球、跨兩步（第二步壓低）→ 單腳起跳、另一腳膝蓋往上抬，身體往籃框飛，
     // 最高點投籃的手伸直把球輕輕往籃板上放 → 雙腳落地屈膝緩衝（在籃框前面一點，不會跑到籃板後面）
+    // 灌籃：同樣切入、收球跨兩步，起跳更高、雙手把球舉到頭後面，飛到籃框前往下扣進去 → 單手掛在籃框上一下 → 放手落地屈膝 → 大吼慶祝
     let laySeg = null, layRel = null;
-    if (a.do === 'shoot' && a.layup && a.hoop && propById[a.hoop]) {
-      const h = propById[a.hoop], rim = rimOf(h), side = h.facing ?? 1, S = CHAR_SCALE * sizeK(ch);
-      const land = clamp(rim.x + side * LAY.land * S, MIN_X, MAX_X), take = clamp(rim.x + side * LAY.take * S, MIN_X, MAX_X);
-      const din = (here.x - rim.x) * side;
-      let g = din > (LAY.take + 60) * S && din < LAY.gather * S ? here.x : clamp(rim.x + side * LAY.gather * S, MIN_X, MAX_X);
+    if (a.do === 'shoot' && (a.layup || a.dunk) && a.hoop && propById[a.hoop]) {
+      const K = a.dunk ? DUNK : LAY, h = propById[a.hoop], rim = rimOf(h), side = h.facing ?? 1, S = CHAR_SCALE * sizeK(ch);
+      const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, MIN_X, MAX_X), take = clamp(rim.x + side * K.take * S, MIN_X, MAX_X);
+      const din = (here.x - rim.x) * side, rest = a.dunk ? DUNK.hang + DUNK.down : LAY.down;
+      let g = din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, MIN_X, MAX_X);
       const d = Math.abs(g - here.x);
       if (d > 6) {
-        const w = clamp(d / 520, 0.35, Math.max(0.35, t1 - t0 - (LAY.steps + LAY.up + LAY.down + LAY.after))), f = g > here.x ? 1 : -1;
+        const w = clamp(d / 520, 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
         segs[a.who].push({ t0, t1: t0 + w, act: d / w > 380 ? 'run' : 'dribble', x0: here.x, x1: g, move: true, facing: f, text: null, target: null, dist0: 0 });
         for (let t = t0 + 0.13; t < t0 + w - 0.05; t += d / w > 380 ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, g, (t - t0) / w)) });
         t0 += w;
       }
-      const tr = t0 + LAY.steps + LAY.up;
-      segs[a.who].push({ t0, t1: t0 + LAY.steps, act: 'layupRun', x0: g, x1: take, move: true, lin: true, facing: -side, text: null, target: null, dist0: 0, tr, layMiss: !!a.miss });
-      for (const k of [0.15, 0.37]) sfx.push({ t: t0 + k, kind: 'step', soft: false, pan: panOf(lerp(g, take, k / LAY.steps)), vol: 0.9 });
-      sfx.push({ t: tr + LAY.down, kind: 'step', soft: false, pan: panOf(land), vol: 1 });
-      t0 += LAY.steps; t1 = Math.max(t1, tr + LAY.down + LAY.after);
+      const tr = t0 + K.steps + K.up, dk = a.dunk ? { dunk: true, gx: rim.x + side * HOOP.r * CHAR_SCALE * 0.8, gy: rim.y, sx: rim.x + side * 6 * CHAR_SCALE, sy: rim.y - 28 * CHAR_SCALE } : {};
+      segs[a.who].push({ t0, t1: t0 + K.steps, act: 'layupRun', x0: g, x1: take, move: true, lin: true, facing: -side, text: null, target: null, dist0: 0, tr, layMiss: !!a.miss, ...dk });
+      for (const k of [0.15, 0.37]) sfx.push({ t: t0 + k, kind: 'step', soft: false, pan: panOf(lerp(g, take, k / K.steps)), vol: 0.9 });
+      sfx.push({ t: tr + rest, kind: 'step', soft: false, pan: panOf(land), vol: 1 });
+      if (a.dunk) rumbles.push({ t: tr + rest, dur: 0.25, k: 0.4 });
+      t0 += K.steps; t1 = Math.max(t1, tr + rest + K.after);
       here.x = take; x1 = land; facing = -side;
-      laySeg = { act: 'layup', mv: tr + LAY.down, tr, layMiss: !!a.miss };
+      laySeg = { act: a.dunk ? 'dunk' : 'layup', mv: a.dunk ? tr : tr + LAY.down, tr, layMiss: !!a.miss, ...dk };
       layRel = tr;
     }
-    if (a.do === 'shoot' && !a.layup && a.hoop && propById[a.hoop]) {
+    if (a.do === 'shoot' && !a.layup && !a.dunk && a.hoop && propById[a.hoop]) {
       const h = propById[a.hoop], rim = rimOf(h);
       const side = h.facing ?? 1, spot = clamp(rim.x + side * HOOP.shot * CHAR_SCALE, MIN_X, MAX_X), d = Math.abs(spot - here.x);
       if (d > 6) {
@@ -972,11 +976,17 @@ export function compile(script) {
         // 蹲下、跳起來，雙手舉高在最高點把球投出去，高高的拋物線進籃框，從籃網掉下來、在地上彈幾下
         const h = propById[a.hoop], rim = rimOf(h);
         const lay = layRel !== null, rel = lay ? layRel : t0 + (t1 - t0) * SHOT_REL, from = placeAt(a.who, rel);
-        const flight = lay ? (a.miss ? 0.4 : 0.46) : clamp(Math.abs(rim.x - from.x) / 650, 0.6, 1.1), tEnd = rel + flight, side = h.facing ?? 1;
+        const flight = a.dunk && lay ? DUNK.slam : lay ? (a.miss ? 0.4 : 0.46) : clamp(Math.abs(rim.x - from.x) / 650, 0.6, 1.1), tEnd = rel + flight, side = h.facing ?? 1;
         // 投不進：打在籃框前緣（離投的人近的那一邊），「鏘」一聲彈出來，往球場那邊掉
         const aimX = a.miss ? rim.x + side * HOOP.r * CHAR_SCALE * 0.9 : rim.x;
         const bw = a.blockKey !== undefined && byId[a.blockBy];
-        if (lay) {
+        if (lay && a.dunk) {
+          // 灌籃：球從籃框正上方被手往下壓進去，「碰」一聲籃框震一下（沒進就砸在籃框後緣彈出來）
+          const x0 = rim.x + side * 6 * CHAR_SCALE, y0 = rim.y - 28 * CHAR_SCALE;
+          projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0, x1: a.miss ? rim.x - side * HOOP.r * CHAR_SCALE * 0.9 : rim.x, y0, y1: rim.y - 4, shot: true, arc: 0, facing: from.facing, k: 1 });
+          sfx.push({ t: tEnd, kind: 'thud', vol: 0.9, pan: panOf(rim.x) });
+          rumbles.push({ t: tEnd, dur: 0.3, k: 0.55 });
+        } else if (lay) {
           // 上籃：球從伸直的手上（籃框前上方）輕輕往上放，進的話打在籃板上（籃框後上方）「碰」一聲再落進籃框；不進就滾到籃框前緣彈出來
           const S = sizeK(ch) * CHAR_SCALE, x0 = from.x + from.facing * 36 * S, y0 = GROUND - 345 * S;
           if (a.miss) projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0, x1: aimX, y0, y1: rim.y - 4, shot: true, arc: 35 * CHAR_SCALE, facing: from.facing, k: 1 });
@@ -1347,7 +1357,7 @@ export function charState(model, id, t) {
   const hk = (k) => holdKind(model, id, k);
   if (cur) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, rolled: !!cur.rolled, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, lay: cur.tr !== undefined && (cur.act === 'layup' || cur.act === 'layupRun') ? t - cur.tr : null, layMiss: !!cur.layMiss, stlMode: cur.stlMode ?? null });
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, rolled: !!cur.rolled, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, lay: cur.tr !== undefined && (cur.act === 'layup' || cur.act === 'layupRun' || cur.act === 'dunk') ? t - cur.tr : null, layMiss: !!cur.layMiss, dunk: !!cur.dunk, stlMode: cur.stlMode ?? null });
     if (seat) {
       // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
@@ -1516,7 +1526,21 @@ export function charState(model, id, t) {
     crouch3d = { mix: clamp(1 + (pose.bodyY ?? 0) / 50, 0.35, 1), lean: ((pose.lean ?? 0) - 0.12) * 0.7 };
   }
   // 上籃：3D 的手照 2D 的角度（投籃的手舉高時手肘扳直）
-  if (isPerson && (cur?.act === 'layup' || cur?.act === 'layupRun') && cur.tr !== undefined) {
+  if (isPerson && (cur?.act === 'layup' || cur?.act === 'layupRun' || cur?.act === 'dunk') && cur.tr !== undefined) {
+    // 灌籃掛籃框：前手對準籃框前緣（2D 反向運動），3D 整個人再往上抬一點撐在籃框上
+    if (cur.act === 'dunk') {
+      const d = t - cur.tr, S = sizeK(ch) * CHAR_SCALE, q = EZ.io(seg(d, -0.11, -0.01)) * (1 - seg(d, 0, 0.04));
+      // 個子小（小孩）手搆不到籃框：起跳後整個人再抬高，剛好讓手伸得到要扣的地方、掛得到籃框
+      const hang = d > 0.02, [sx, sy] = shoulderOf(pose), tx = ((hang ? cur.gx : cur.sx) - cur.x1) * facing / S - 4 - sx, ty = (GROUND - (hang ? cur.gy : cur.sy)) / S;
+      const need = Math.max(0, ty - Math.sqrt(Math.max(0, 84 * 84 - tx * tx)) - sy), env = Math.sin(seg(d, -0.4, DUNK.hang + DUNK.down) * Math.PI);
+      const boost = need * Math.min(1, env * 1.6);
+      if (boost > 0) pose = { ...pose, bodyY: (pose.bodyY ?? 0) + boost };
+      // 扣下去的那一下：雙手對準籃框正上方（球從這裡被壓進去，和 DUNK 投射物的起點一樣）
+      if (q > 0) { const ik = reachArmF(pose, (cur.sx - x) * facing / S - 4, (GROUND - cur.sy) / S); pose = { ...pose, armF: [lerp(pose.armF[0], ik[0], q), lerp(pose.armF[1], ik[1], q)], armB: [lerp(pose.armB[0], ik[0] - 0.08, q), lerp(pose.armB[1], ik[1], q)] }; }
+      const r = EZ.o(seg(d, 0, 0.06)) * (1 - EZ.io(seg(d, DUNK.hang - 0.02, DUNK.hang + 0.12)));
+      if (r > 0) { const ik = reachArmF(pose, (cur.gx - x) * facing / S - 4, (GROUND - cur.gy) / S); pose = { ...pose, armF: [lerp(pose.armF[0], ik[0], r), lerp(pose.armF[1], ik[1], r)] }; }
+      rebLift = 55 * env + boost;
+    }
     const up = (a) => clamp((a[0] - 1.6) / 1.2);
     catchArms = { two: true, F: pose.armF, B: pose.armB, w: 1, look: 0, straight: 0.75 * up(pose.armF), straightB: 0.5 * up(pose.armB) };
   }

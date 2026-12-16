@@ -1941,6 +1941,31 @@ test('上籃：運球切入、收球跨兩步、單腳起跳抬膝，最高點�
   assert.ok(m2.sfx.some((e) => e.kind === 'clank') && !m2.sfx.some((e) => e.kind === 'swish'));
 });
 
+test('灌籃：切入收球跨兩步、雙手把球舉到頭後面，飛到籃框前往下扣進去、掛在籃框上，落地；不會隨機不進', () => {
+  const r = normalizeScript({ title: '灌籃', scene: 'park', duration: 5,
+    characters: [{ id: 'a', name: '阿明', x: 20 }], props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.5, who: 'a', do: '灌籃', prop: 'bb' }] });
+  const a = r.script.actions[0];
+  assert.equal(a.do, 'shoot'); assert.equal(a.dunk, true); assert.ok(!a.layup); assert.equal(a.miss, false);
+  assert.equal(normalizeScript({ ...r.script, actions: [{ t: 0.5, who: 'a', do: '扣籃', prop: 'bb' }] }).script.actions[0].dunk, true);
+  const m = compile(r.script), segs = m.segs.a;
+  const run = segs.find((s) => s.act === 'layupRun'), air = segs.find((s) => s.act === 'dunk');
+  assert.ok(run?.dunk && air && Math.abs(run.t1 - air.t0) < 1e-9 && air.mv === air.tr);
+  const tr = air.tr, hoop = m.script.props.find((p) => p.kind === 'hoop'), side = hoop.facing ?? 1;
+  assert.ok(charState(m, 'a', tr - 0.2).pose.armF[0] > 3.3, '起跳後把球舉到頭後面');
+  // 扣下去：球從籃框正上方直直往下進籃框，「碰」一聲、畫面震一下、刷網
+  const fl = m.projectiles.find((p) => p.prop === 'bb' && Math.abs(p.t0 - tr) < 1e-6);
+  assert.ok(fl && fl.y0 < fl.y1 && Math.abs(fl.x1 - fl.x0) < 25 && fl.t1 - fl.t0 < 0.2);
+  assert.ok(m.sfx.some((e) => e.kind === 'thud' && Math.abs(e.t - fl.t1) < 1e-9) && m.sfx.some((e) => e.kind === 'swish'));
+  assert.ok(m.rumbles.some((u) => Math.abs(u.t - fl.t1) < 1e-9));
+  // 掛在籃框上：前手搆到籃框（人在籃框前不動），之後落地
+  const hang = charState(m, 'a', tr + 0.18);
+  assert.ok(hang.pose.bodyY > 60 && hang.pose.armF[0] > 1.6 && hang.rebLift > 0);
+  assert.ok(Math.abs(m.placeAt('a', tr + 0.3).x - m.placeAt('a', tr).x) < 1 && (m.placeAt('a', tr).x - stageX(hoop.x)) * side > 0);
+  assert.ok(charState(m, 'a', tr + 0.85).pose.bodyY < -5, '落地屈膝');
+  assert.equal(charState(m, 'a', air.t1 - 0.05).pose.expr, 'happy');
+});
+
 test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {
   const r = normalizeScript({ title: '擋拆', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 15 }, { id: 'b', name: '小華', x: 28 }, { id: 'c', name: '小強', x: 42 }],

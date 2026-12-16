@@ -19,10 +19,15 @@ const KITS = { soccer: { sleeveless: false }, basketball: { sleeveless: true }, 
 /** 人物的站立姿勢 */
 /** 前手的反向運動：要把手放到（離腳底中心）前方 fx、地面上 fy 的地方（都以 S 為單位），算出 armF 的 [上臂角, 手肘彎]。
  *  肩膀位置照 drawPerson 的算法（腿長、bodyY、lean），搆不到時手臂伸直指向目標。 */
-export function reachArmF(p, fx, fy) {
+/** 肩膀的位置（角色自己的單位：往前、離地多高） */
+export function shoulderOf(p) {
   const legEnd = (l) => { const k = dir(l[0]), kn = dir(l[0] - l[1]); return k[1] * 54 + kn[1] * 52; };
   const hip = Math.max(legEnd(p.legF ?? [0, 0]), legEnd(p.legB ?? [0, 0])) + (p.bodyY ?? 0), lean = p.lean ?? 0;
-  const dx = fx - (Math.sin(lean) * 92 * 0.86 + 4), dy = hip + Math.cos(lean) * 92 * 0.86 - fy;
+  return [Math.sin(lean) * 92 * 0.86 + 4, hip + Math.cos(lean) * 92 * 0.86];
+}
+
+export function reachArmF(p, fx, fy) {
+  const [sx, sy] = shoulderOf(p), dx = fx - sx, dy = sy - fy;
   const L = Math.min(89.5, Math.hypot(dx, dy)), th = Math.atan2(dx, dy);
   const b = Math.acos(Math.max(-1, Math.min(1, (L * L - 46 * 46 - 44 * 44) / (2 * 46 * 44))));
   return [th - Math.atan2(44 * Math.sin(b), 46 + 44 * Math.cos(b)), b];
@@ -263,7 +268,29 @@ export function personPose(act, tau, u, ctx) {
       p.armF = [k.up, k.bend]; p.armB = [k.gUp, k.gBend];
       p.head = -0.25 * (1 - seg(u, 0.75, 1)); p.expr = 'focus'; p.mouth = 0.2; break;
     }
-    case 'layupRun': case 'layup': {
+    case 'dunk': case 'layupRun': case 'layup': {
+      if (ctx.dunk) {
+        // 灌籃（d：離扣進還有幾秒，compile.js 給）。收球跨兩步（第二步壓得比上籃低），雙腳用力蹬地；
+        // 起跳：雙手把球從胸前舉過頭、往後拉到頭後面（身體微微後仰），最高點雙手往前下甩把球扣進籃框；
+        // 前手抓住籃框掛一下（腳垂著、輕輕晃），放手落下，雙腳落地深蹲緩衝，站起來握拳大吼
+        const d = ctx.lay ?? tau - 0.82, sp = (a, b) => s(seg(d, a, b) * Math.PI), mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+        const s1 = sp(-0.82, -0.6), s2 = sp(-0.6, -0.4), load = sp(-0.55, -0.36);
+        const rise = EZ.o(seg(d, -0.4, -0.04)), sink = EZ.io(seg(d, 0, 0.12)), fall = EZ.i(seg(d, 0.32, 0.6)), land = sp(0.56, 1.15);
+        const hang = seg(d, 0.02, 0.36) * (1 - seg(d, 0.36, 0.4)), air = clamp(seg(d, -0.4, -0.34) * 3) * (1 - seg(d, 0.56, 0.6));
+        p.bodyY = -6 * (s1 + s2) - 18 * load + (105 * rise - 30 * sink) * (1 - fall) - 26 * land;
+        p.lean = 0.24 * (1 - EZ.io(seg(d, -0.4, -0.15))) - 0.12 * EZ.io(seg(d, -0.3, -0.1)) * (1 - EZ.o(seg(d, -0.1, 0))) - 0.06 * EZ.o(seg(d, -0.08, 0)) * (1 - sink) + 0.2 * land;
+        // 腿：跨兩步 → 起跳雙腳收起（膝蓋往前抬）→ 掛著時腳垂下、前後輕輕晃 → 落地雙腳彎
+        const run = 1 - EZ.io(seg(d, -0.42, -0.3)), tuck = EZ.o(seg(d, -0.36, -0.12)) * (1 - EZ.io(seg(d, -0.05, 0.12))), sw = 0.12 * Math.sin(d * 14) * hang;
+        p.legF = [lerp((0.65 * s1 - 0.35 * s2) * run, 1.1 * tuck + 0.1 + sw, air) * (1 - land) + 0.45 * land, lerp(0.25 + 0.35 * s2 + 0.4 * load, 1.4 * tuck + 0.2, air) * (1 - land) + 0.95 * land];
+        p.legB = [lerp((-0.45 * s1 + 0.6 * s2 + 0.15 * load) * run, 0.25 * tuck - 0.1 - sw, air) * (1 - land) - 0.35 * land, lerp(0.25 + 0.4 * s1 + 0.6 * load, 0.45 * tuck + 0.25, air) * (1 - land) + 0.95 * land];
+        // 手：收球到胸前 → 雙手舉過頭往後拉 → 往前下扣 → （前手抓籃框在 compile.js）後手垂下 → 放手 → 握拳
+        const lift = EZ.io(seg(d, -0.78, -0.4)), cock = EZ.io(seg(d, -0.38, -0.17)), slam = EZ.o(seg(d, -0.1, 0)), drop = EZ.io(seg(d, 0.05, 0.3)), rel = EZ.io(seg(d, 0.34, 0.55)), flex = EZ.o(seg(d, 0.85, 1.05));
+        let f = mix([0.5, 1.2], [1.05, 1.45], lift); f = mix(f, [4.0, 0.3], cock); f = mix(f, [2.85, 0.1], slam); f = mix(f, [0.35, 0.35], rel); f = mix(f, [1.25, 2.1], flex);
+        let b = mix([0.45, 1.3], [1.0, 1.5], lift); b = mix(b, [3.9, 0.35], cock); b = mix(b, [2.75, 0.15], slam); b = mix(b, [0.55, 0.4], drop); b = mix(b, [0.3, 0.3], rel); b = mix(b, [1.15, 2.1], flex);
+        p.armF = f; p.armB = b;
+        p.head = -0.3 - 0.15 * cock * (1 - slam) + 0.25 * slam * (1 - rel) + 0.1 * land - 0.2 * flex;
+        p.expr = d < 0 ? 'focus' : ctx.layMiss ? 'wow' : 'happy'; p.mouth = d < 0 ? 0.25 : ctx.layMiss ? 0.4 : 0.55 + 0.35 * flex; break;
+      }
       // 上籃（d：離出手還有幾秒，compile.js 給）。收球：最後一下運球收到雙手、護在腰側往胸前抬，跨兩大步（前腳、後腳），第二步壓低準備起跳；
       // 起跳：後腳蹬地、前腳膝蓋往上抬，身體往籃框飛，投籃的手托著球往上伸直、另一手護球再離開，最高點出手（手腕輕輕往上送）；
       // 落地：雙腳著地屈膝緩衝，手放下，抬頭看球進沒進（進了開心、沒進張嘴）
