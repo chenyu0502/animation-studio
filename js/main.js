@@ -91,7 +91,7 @@ function load(raw, { prompt = '', save = true, keep = false } = {}) {
   syncVoice('');
   seek(keep ? f : 0);
   state.playing = keep ? playing : true; syncPlay();
-  showScript(script, notes);
+  showScript(script, notes, keep);
   renderThumbs();
   if (save) saveWork(script, prompt, src);
   if (state.sound && state.playing) startAudio();
@@ -108,7 +108,7 @@ function setScript(script, voices = []) {
   $('scrub').max = String(totalFrames() - 1);
 }
 
-function showScript(s, notes) {
+function showScript(s, notes, keep = false) {
   $('scriptCard').hidden = false;
   $('scriptTitle').textContent = s.title;
   const L = { snow: '雪地公園', beach: '海邊', city: '城市街道', forest: '森林', park: '草地公園', room: '家裡客廳', sea: '海底', desert: '沙漠', mushroom: '蘑菇森林', candy: '糖果王國' }[s.scene];
@@ -124,7 +124,7 @@ function showScript(s, notes) {
   $('notes').replaceChildren(...notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
   $('json').value = JSON.stringify(state.src, null, 1);
   $('jsonMsg').textContent = '';
-  editor.load(structuredClone(state.src), s);
+  editor.load(structuredClone(state.src), s, { keep });
 }
 
 // ---------------------------------------------------------------- 播放

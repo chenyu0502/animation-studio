@@ -110,7 +110,9 @@
           <datalist id="edTargets"></datalist>
           <div class="row ed-bar">
             <button class="btn primary small" id="edApply" type="button" disabled>套用</button>
-            <button class="btn ghost small" id="edReset" type="button">還原</button>
+            <button class="btn small" id="edUndo" type="button" title="復原上一步（Ctrl／⌘+Z）" disabled>↶ 復原</button>
+            <button class="btn small" id="edRedo" type="button" title="重做（Ctrl／⌘+Shift+Z）" disabled>↷ 重做</button>
+            <button class="btn ghost small" id="edReset" type="button" title="回到上次套用的樣子">還原</button>
             <span class="muted small" id="edMsg" role="status"></span>
           </div>
           <details class="ed-json">

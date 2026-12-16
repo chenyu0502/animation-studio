@@ -42,12 +42,43 @@ export function createEditor(io) {
   const list = $('edList'), dirtyMsg = $('edMsg');
   let src = null, script = null, rows = [], focus = -1, dirty = false;
 
-  const setDirty = (d) => {
+  // 復原、重做：每次修改前的劇本（JSON 字串）。cur 是目前的樣子，snapshot 是上次套用的樣子
+  const undo = [], redo = [], MAX_UNDO = 100;
+  let cur = null;
+  const syncUndo = () => {
+    $('edUndo').disabled = !undo.length;
+    $('edRedo').disabled = !redo.length;
+  };
+  const flag = (d) => {
     dirty = d;
     $('edApply').disabled = !d;
     dirtyMsg.textContent = d ? '有修改還沒套用' : '';
     dirtyMsg.classList.toggle('warn', d);
   };
+  /** 改了劇本之後呼叫：和改之前不一樣就記一步（給復原用） */
+  const setDirty = (d) => {
+    if (d && src) {
+      const now = JSON.stringify(src);
+      if (now !== cur) { undo.push(cur); if (undo.length > MAX_UNDO) undo.shift(); redo.length = 0; cur = now; }
+      d = now !== snapshot;
+    }
+    flag(d);
+    syncUndo();
+  };
+  /** 復原（dir = -1）或重做（dir = 1） */
+  function step(dir) {
+    const from = dir < 0 ? undo : redo, to = dir < 0 ? redo : undo;
+    if (!from.length) return;
+    to.push(cur);
+    cur = from.pop();
+    src = JSON.parse(cur);
+    $('edDur').value = String(src.duration ?? script.duration);
+    focus = -1;
+    flag(cur !== snapshot);
+    syncUndo();
+    render();
+    dirtyMsg.textContent = `${dir < 0 ? '已復原上一步' : '已重做'}${cur !== snapshot ? '，按「套用」更新動畫' : ''}`;
+  }
 
   function people() { return (script?.characters ?? []).filter((c) => !c.extra); }
   function propsList() { return script?.props ?? []; }
@@ -198,20 +229,40 @@ export function createEditor(io) {
     const acts = src.actions.filter((a) => a.do !== 'talk' || (a.text ?? '').trim());
     const dropped = src.actions.length - acts.length;
     src.actions = acts.sort((p, q) => (Number(p.t) || 0) - (Number(q.t) || 0));
-    setDirty(false);
+    cur = JSON.stringify(src); // 排序、拿掉空台詞算在同一步
+    flag(false);
     io.apply(src);
     if (dropped) dirtyMsg.textContent = `已套用（${dropped} 個沒有台詞的說話動作省略）`;
     else dirtyMsg.textContent = '已套用';
   };
-  $('edReset').onclick = () => { if (snapshot) { load(JSON.parse(snapshot), script); } };
+  // 還原到上次套用的樣子（也是一步，可以再復原回來）
+  $('edReset').onclick = () => { if (snapshot && snapshot !== cur) { src = JSON.parse(snapshot); $('edDur').value = String(src.duration ?? script.duration); focus = -1; setDirty(true); render(); } };
+  $('edUndo').onclick = () => step(-1);
+  $('edRedo').onclick = () => step(1);
+  // 鍵盤：Ctrl／⌘+Z 復原，Ctrl／⌘+Shift+Z 或 Ctrl+Y 重做（在文字框裡打字時照瀏覽器原本的復原）
+  document.addEventListener('keydown', (e) => {
+    if (!$('edBox').open || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k !== 'z' && k !== 'y') return;
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['checkbox', 'button'].includes(ae.type)))) return;
+    if (ae && ae !== document.body && !$('edBox').contains(ae)) return;
+    e.preventDefault();
+    step(k === 'y' || e.shiftKey ? 1 : -1);
+  });
 
   let snapshot = null;
   /** 換一份劇本：src 是原本寫的（會被編輯），sc 是整理過的（拿角色、道具清單和系統補的動作） */
-  function load(s, sc) {
+  // keep：同一部作品套用修改後重新載入，保留復原紀錄（直接改 JSON 套用的也記一步）；換作品就清掉
+  function load(s, sc, { keep = false } = {}) {
+    const json = JSON.stringify(s);
+    if (keep && cur !== null) { if (json !== cur) { undo.push(cur); if (undo.length > MAX_UNDO) undo.shift(); redo.length = 0; } }
+    else { undo.length = 0; redo.length = 0; }
     src = s; script = sc; focus = -1;
-    snapshot = JSON.stringify(s);
+    snapshot = cur = json;
     $('edDur').value = String(sc.duration);
-    setDirty(false);
+    flag(false);
+    syncUndo();
     render();
   }
 
