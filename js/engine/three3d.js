@@ -189,6 +189,7 @@ export const PEOPLE_CLIPS = {
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
   block: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.62, idleArms: true }, // 蓋火鍋：起跳後 0.62 秒（compile.js 的 BLK.lead）在最高點拍到球
+  getopen: { clip: 'Idle', loop: true }, // 無球跑位：站穩，前手舉高要球（準備搶籃板時雙手舉在肩膀兩側），手照 2D（catchArms）
   winded: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5 }, // 快攻追不到：彎腰撐膝蓋喘氣，蹲多深、上身前傾照 2D（st.crouch3d），手照 2D（catchArms）
   screen: { clip: 'Idle', loop: true }, // 擋拆：站穩，手照 2D 的角度交叉護在胸前；切完舉手要球（catchArms）
   layupRun: { clip: 'Jog_Fwd_Loop', loop: true, stride: 1.47 }, // 上籃收球跨兩步：跑步的步伐，手照 2D（catchArms）

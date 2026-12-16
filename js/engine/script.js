@@ -6,7 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { CHAR_SCALE, hash } from './core.js';
+import { CHAR_SCALE, clamp, hash } from './core.js';
 import { applyLook, normalizeAccessories, normalizeLook, VOICE_PRESETS, OUTFITS, outfitName } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
@@ -96,6 +96,7 @@ export const ACTIONS = {
   spin: ['轉圈', 1, false],
   dribble: ['運球、盤球（籃球用手一下一下拍；足球用腳一路帶著走；to 填位置就邊運球邊走過去；拿著籃球走路、跑步也會自動運球；籃球 target 填人、或寫「運球過人」就是過人：接近、晃一下、壓低換手、加速切過對方）', 2.4, true],
   screen: ['擋拆（target 填持球的人：走到防守他的人旁邊站穩擋住，持球的人運球從旁邊切過去，防守的人撞到被擋住；接著轉身往籃框切入、舉手要球）', 3, false],
+  getopen: ['無球跑位（籃球：站穩、前手舉高要球，看著 target（持球的人）；寫 to 就先跑到那裡）', 1.8, false],
   boxout: ['卡位（target 填被擋的人：背對他擋在他和籃框之間，屁股往後頂、雙手手肘撐開，抬頭看籃框；他會從後面推、想繞過來）', 2.4, false],
   guard: ['防守（壓低重心、張開雙手擋在 target 前面；運球過人時被過的人會自動防守）', 2.4, false],
   steal: ['抄截（target 填運球或傳球的人：運球時伸手把球撥掉、撿起來搶走；傳球時衝到中間把球截下來）', 2, false],
@@ -243,7 +244,7 @@ const ACTION_ALIASES = {
   shrugs: 'shrug', 攤手: 'shrug', 聳肩: 'shrug', 無奈: 'shrug', helpless: 'shrug', whatever: 'shrug',
   wonder: 'think', sitdown: 'sit', rest: 'sit', nap: 'sleep', trip: 'fall', slip: 'fall', twirl: 'spin', toss: 'throw',
   grab: 'pickup', take: 'pickup', hand: 'give', bite: 'eat', cuddle: 'hug', watch: 'look', follow: 'chase', escape: 'flee', runaway: 'flee',
-  catch: 'pickup', 腳踏船: 'pedalboat', 騎腳踏船: 'pedalboat', 踩腳踏船: 'pedalboat', 坐腳踏船: 'pedalboat', 划腳踏船: 'pedalboat', 玩腳踏船: 'pedalboat', 天鵝船: 'pedalboat', 騎天鵝船: 'pedalboat', 踩天鵝船: 'pedalboat', 坐天鵝船: 'pedalboat', 天鵝腳踏船: 'pedalboat', 踩船: 'pedalboat', pedalboat: 'pedalboat', 'pedal boat': 'pedalboat', 'paddle boat': 'pedalboat', paddleboat: 'pedalboat', 'swan boat': 'pedalboat', 香蕉船: 'bananaboat', 坐香蕉船: 'bananaboat', 玩香蕉船: 'bananaboat', 騎香蕉船: 'bananaboat', 乘香蕉船: 'bananaboat', 搭香蕉船: 'bananaboat', 拖香蕉船: 'bananaboat', bananaboat: 'bananaboat', 'banana boat': 'bananaboat', 'banana-boat': 'bananaboat', 'ride banana boat': 'bananaboat', 踢: 'kick', 踢球: 'kick', 砸: 'throw', 砸人: 'throw', 砸中: 'throw', 丟中: 'throw', 打中: 'throw', 躲避球: 'throw', 傳球: 'throw', 傳: 'throw', 傳給: 'throw', 傳過去: 'throw', 胸前傳球: 'throw', 擊地傳球: 'throw', 地板傳球: 'throw', 彈地傳球: 'throw', 傳接球: 'throw', 傳籃球: 'throw', 傳足球: 'kick', 踢給: 'kick', 踢傳: 'kick', pass: 'throw', 'chest pass': 'throw', 'bounce pass': 'throw', 運球: 'dribble', 運球過人: 'dribble', 過人: 'dribble', 晃過: 'dribble', 晃人: 'dribble', 切入: 'dribble', 突破: 'dribble', 運球突破: 'dribble', 運球切入: 'dribble', 換手運球: 'dribble', 胯下運球: 'dribble', crossover: 'dribble', 'cross over': 'dribble', 'dribble past': 'dribble', 防守: 'guard', 防: 'guard', 擋人: 'guard', 盯人: 'guard', 擋拆: 'screen', 擋切: 'screen', 掩護: 'screen', 做掩護: 'screen', 擋人掩護: 'screen', 單擋: 'screen', 高位擋拆: 'screen', 擋拆配合: 'screen', 掩護切入: 'screen', 'pick and roll': 'screen', 'pick-and-roll': 'screen', 'set screen': 'screen', screen: 'screen', pick: 'screen', 卡位: 'boxout', 卡籃板: 'boxout', 卡住位置: 'boxout', 搶位置: 'boxout', 擋位: 'boxout', 頂位: 'boxout', 頂住: 'boxout', boxout: 'boxout', 'box out': 'boxout', 'box-out': 'boxout', 'box him out': 'boxout', guard: 'guard', defend: 'guard', defense: 'guard', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 立槳: 'sup', 玩立槳: 'sup', 划立槳: 'sup', 站立槳: 'sup', 立式划槳: 'sup', 站立划槳: 'sup', 站著划槳: 'sup', 槳板: 'sup', 立槳板: 'sup', 划槳板: 'sup', 立槳衝浪: 'sup', sup: 'sup', paddleboard: 'sup', paddleboarding: 'sup', 'paddle board': 'sup', 'stand up paddle': 'sup', 'stand-up paddle': 'sup', 'stand up paddling': 'sup', 獨木舟: 'kayak', 划獨木舟: 'kayak', 划船: 'kayak', 划槳: 'kayak', 划小船: 'kayak', 皮艇: 'kayak', 划皮艇: 'kayak', 輕艇: 'kayak', 划輕艇: 'kayak', kayak: 'kayak', kayaking: 'kayak', canoe: 'kayak', paddle: 'kayak', 水上摩托車: 'jetski', 騎水上摩托車: 'jetski', 開水上摩托車: 'jetski', 水上機車: 'jetski', 騎水上機車: 'jetski', 開水上機車: 'jetski', 水上摩托: 'jetski', 摩托艇: 'jetski', 騎摩托艇: 'jetski', jetski: 'jetski', 'jet ski': 'jetski', 'jet-ski': 'jetski', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 抄截: 'steal', 抄球: 'steal', 抄: 'steal', 抄走: 'steal', 抄截球: 'steal', 抄到球: 'steal', 斷球: 'steal', 搶斷: 'steal', 偷球: 'steal', 截球: 'steal', 攔截: 'steal', 截傳球: 'steal', 攔截傳球: 'steal', 抄截傳球: 'steal', 抄傳球: 'steal', steal: 'steal', steals: 'steal', intercept: 'steal', interception: 'steal', 蓋火鍋: 'block', 火鍋: 'block', 蓋帽: 'block', 搧帽: 'block', 封蓋: 'block', 封阻: 'block', 蓋他火鍋: 'block', 賞火鍋: 'block', 送火鍋: 'block', block: 'block', 'block shot': 'block', blocks: 'block', 搶籃板: 'rebound', 籃板: 'rebound', 搶籃板球: 'rebound', 抓籃板: 'rebound', 拿籃板: 'rebound', 搶板: 'rebound', 進攻籃板: 'rebound', 防守籃板: 'rebound', 籃板球: 'rebound', rebound: 'rebound', 'grab rebound': 'rebound', 上籃: 'shoot', 切入上籃: 'shoot', 三步上籃: 'shoot', 帶球上籃: 'shoot', 運球上籃: 'shoot', 低手上籃: 'shoot', 擦板上籃: 'shoot', 挑籃: 'shoot', 上籃得分: 'shoot', 衝籃上籃: 'shoot', layup: 'shoot', 'lay up': 'shoot', 'lay-up': 'shoot', 'drive layup': 'shoot', 投籃: 'shoot', 灌籃: 'shoot', 扣籃: 'shoot', 快攻: 'shoot', 打快攻: 'shoot', 快攻上籃: 'shoot', 快攻灌籃: 'shoot', 快攻得分: 'shoot', 推快攻: 'shoot', 衝快攻: 'shoot', 發動快攻: 'shoot', 一條龍: 'shoot', 一條龍上籃: 'shoot', 'fast break': 'shoot', fastbreak: 'shoot', 'fast-break': 'shoot', 'fast break layup': 'shoot', 灌籃得分: 'shoot', 爆扣: 'shoot', 暴扣: 'shoot', 單手灌籃: 'shoot', 雙手灌籃: 'shoot', 切入灌籃: 'shoot', 衝籃灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'slam dunk': 'shoot', slam: 'shoot', dunks: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
+  catch: 'pickup', 腳踏船: 'pedalboat', 騎腳踏船: 'pedalboat', 踩腳踏船: 'pedalboat', 坐腳踏船: 'pedalboat', 划腳踏船: 'pedalboat', 玩腳踏船: 'pedalboat', 天鵝船: 'pedalboat', 騎天鵝船: 'pedalboat', 踩天鵝船: 'pedalboat', 坐天鵝船: 'pedalboat', 天鵝腳踏船: 'pedalboat', 踩船: 'pedalboat', pedalboat: 'pedalboat', 'pedal boat': 'pedalboat', 'paddle boat': 'pedalboat', paddleboat: 'pedalboat', 'swan boat': 'pedalboat', 香蕉船: 'bananaboat', 坐香蕉船: 'bananaboat', 玩香蕉船: 'bananaboat', 騎香蕉船: 'bananaboat', 乘香蕉船: 'bananaboat', 搭香蕉船: 'bananaboat', 拖香蕉船: 'bananaboat', bananaboat: 'bananaboat', 'banana boat': 'bananaboat', 'banana-boat': 'bananaboat', 'ride banana boat': 'bananaboat', 踢: 'kick', 踢球: 'kick', 砸: 'throw', 砸人: 'throw', 砸中: 'throw', 丟中: 'throw', 打中: 'throw', 躲避球: 'throw', 傳球: 'throw', 傳: 'throw', 傳給: 'throw', 傳過去: 'throw', 胸前傳球: 'throw', 擊地傳球: 'throw', 地板傳球: 'throw', 彈地傳球: 'throw', 傳接球: 'throw', 傳籃球: 'throw', 傳足球: 'kick', 踢給: 'kick', 踢傳: 'kick', pass: 'throw', 'chest pass': 'throw', 'bounce pass': 'throw', 運球: 'dribble', 運球過人: 'dribble', 過人: 'dribble', 晃過: 'dribble', 晃人: 'dribble', 切入: 'dribble', 突破: 'dribble', 運球突破: 'dribble', 運球切入: 'dribble', 換手運球: 'dribble', 胯下運球: 'dribble', crossover: 'dribble', 'cross over': 'dribble', 'dribble past': 'dribble', 防守: 'guard', 防: 'guard', 擋人: 'guard', 盯人: 'guard', 擋拆: 'screen', 擋切: 'screen', 掩護: 'screen', 做掩護: 'screen', 擋人掩護: 'screen', 單擋: 'screen', 高位擋拆: 'screen', 擋拆配合: 'screen', 掩護切入: 'screen', 'pick and roll': 'screen', 'pick-and-roll': 'screen', 'set screen': 'screen', screen: 'screen', pick: 'screen', 卡位: 'boxout', 卡籃板: 'boxout', 卡住位置: 'boxout', 搶位置: 'boxout', 擋位: 'boxout', 頂位: 'boxout', 頂住: 'boxout', boxout: 'boxout', 'box out': 'boxout', 'box-out': 'boxout', 'box him out': 'boxout', guard: 'guard', defend: 'guard', defense: 'guard', 拍球: 'dribble', 盤球: 'dribble', 帶球: 'dribble', 花式: 'trick', 撿貝殼: 'pickup', 撿海螺: 'pickup', 找貝殼: 'pickup', 拾貝殼: 'pickup', 'collect shells': 'pickup', 浮潛: 'swim', 去浮潛: 'swim', 去潛水: 'swim', 潛水去: 'swim', 玩浮潛: 'swim', snorkel: 'swim', snorkeling: 'swim', 立槳: 'sup', 玩立槳: 'sup', 划立槳: 'sup', 站立槳: 'sup', 立式划槳: 'sup', 站立划槳: 'sup', 站著划槳: 'sup', 槳板: 'sup', 立槳板: 'sup', 划槳板: 'sup', 立槳衝浪: 'sup', sup: 'sup', paddleboard: 'sup', paddleboarding: 'sup', 'paddle board': 'sup', 'stand up paddle': 'sup', 'stand-up paddle': 'sup', 'stand up paddling': 'sup', 獨木舟: 'kayak', 划獨木舟: 'kayak', 划船: 'kayak', 划槳: 'kayak', 划小船: 'kayak', 皮艇: 'kayak', 划皮艇: 'kayak', 輕艇: 'kayak', 划輕艇: 'kayak', kayak: 'kayak', kayaking: 'kayak', canoe: 'kayak', paddle: 'kayak', 水上摩托車: 'jetski', 騎水上摩托車: 'jetski', 開水上摩托車: 'jetski', 水上機車: 'jetski', 騎水上機車: 'jetski', 開水上機車: 'jetski', 水上摩托: 'jetski', 摩托艇: 'jetski', 騎摩托艇: 'jetski', jetski: 'jetski', 'jet ski': 'jetski', 'jet-ski': 'jetski', 衝浪: 'surf', 玩衝浪: 'surf', 去衝浪: 'surf', 乘浪: 'surf', 滑浪: 'surf', 衝浪板: 'surf', 站在衝浪板上: 'surf', surf: 'surf', surfing: 'surf', 放風箏: 'flykite', 玩風箏: 'flykite', 放風筝: 'flykite', 拉風箏: 'flykite', 風箏: 'flykite', flykite: 'flykite', 'fly kite': 'flykite', 'fly a kite': 'flykite', kite: 'flykite', 堆沙堡: 'build', 蓋沙堡: 'build', 做沙堡: 'build', 堆城堡: 'build', 玩沙: 'build', 堆沙: 'build', 玩沙子: 'build', 沙雕: 'build', build: 'build', 'build sandcastle': 'build', 打排球: 'volley', 排球: 'volley', 托球: 'volley', 殺球: 'volley', 扣球: 'volley', 發球: 'volley', 擊球: 'volley', 墊球: 'volley', 接球: 'volley', volley: 'volley', volleyball: 'volley', spike: 'volley', bump: 'volley', serve: 'volley', 游泳: 'swim', 游: 'swim', 游過去: 'swim', 潛水: 'swim', 划水: 'swim', 玩水: 'swim', swimming: 'swim', dive: 'swim', 停球: 'trick', 胸部停球: 'trick', 顛球: 'trick', 挑球: 'trick', juggle: 'trick', freestyle: 'trick', bounce: 'dribble', 抄截: 'steal', 抄球: 'steal', 抄: 'steal', 抄走: 'steal', 抄截球: 'steal', 抄到球: 'steal', 斷球: 'steal', 搶斷: 'steal', 偷球: 'steal', 截球: 'steal', 攔截: 'steal', 截傳球: 'steal', 攔截傳球: 'steal', 抄截傳球: 'steal', 抄傳球: 'steal', steal: 'steal', steals: 'steal', intercept: 'steal', interception: 'steal', 蓋火鍋: 'block', 火鍋: 'block', 蓋帽: 'block', 搧帽: 'block', 封蓋: 'block', 封阻: 'block', 蓋他火鍋: 'block', 賞火鍋: 'block', 送火鍋: 'block', block: 'block', 'block shot': 'block', blocks: 'block', 搶籃板: 'rebound', 籃板: 'rebound', 搶籃板球: 'rebound', 抓籃板: 'rebound', 拿籃板: 'rebound', 搶板: 'rebound', 進攻籃板: 'rebound', 防守籃板: 'rebound', 籃板球: 'rebound', rebound: 'rebound', 'grab rebound': 'rebound', 上籃: 'shoot', 切入上籃: 'shoot', 三步上籃: 'shoot', 帶球上籃: 'shoot', 運球上籃: 'shoot', 低手上籃: 'shoot', 擦板上籃: 'shoot', 挑籃: 'shoot', 上籃得分: 'shoot', 衝籃上籃: 'shoot', layup: 'shoot', 'lay up': 'shoot', 'lay-up': 'shoot', 'drive layup': 'shoot', 投籃: 'shoot', 跑位: 'getopen', 無球跑位: 'getopen', 空手跑位: 'getopen', 要球: 'getopen', 舉手要球: 'getopen', 喊要球: 'getopen', 'get open': 'getopen', getopen: 'getopen', 'call for ball': 'getopen', 灌籃: 'shoot', 扣籃: 'shoot', 快攻: 'shoot', 打快攻: 'shoot', 快攻上籃: 'shoot', 快攻灌籃: 'shoot', 快攻得分: 'shoot', 推快攻: 'shoot', 衝快攻: 'shoot', 發動快攻: 'shoot', 一條龍: 'shoot', 一條龍上籃: 'shoot', 'fast break': 'shoot', fastbreak: 'shoot', 'fast-break': 'shoot', 'fast break layup': 'shoot', 灌籃得分: 'shoot', 爆扣: 'shoot', 暴扣: 'shoot', 單手灌籃: 'shoot', 雙手灌籃: 'shoot', 切入灌籃: 'shoot', 衝籃灌籃: 'shoot', 投球: 'shoot', dunk: 'shoot', 'slam dunk': 'shoot', slam: 'shoot', dunks: 'shoot', 'shoot': 'shoot', bark: 'talk', meow: 'talk',
   dodge: 'duck', crouch: 'duck', squat: 'duck', evade: 'duck', 蹲下: 'duck', 閃躲: 'duck', 滾雪球: 'roll',
   raise: 'lift', hoist: 'lift', heave: 'lift', 舉起: 'lift',
   unbox: 'open', unwrap: 'open', 打開: 'open', 開箱: 'open', 開啟: 'open', 拆開: 'open', 拆禮物: 'open', 掀開: 'open',
@@ -683,6 +684,108 @@ export function ballGames(chars, props, actions, duration) {
     for (let i = actions.length - 1; i >= 0; i--) if (actions[i].dur === 0) actions.splice(i, 1);
     actions.push({ t: t0, who: c, do: 'chase', dur: +(t1 - t0).toFixed(2), fbChase: a.who });
     a.fbBy = c;
+  }
+  hoopsAmbient(chars, props, actions, duration);
+}
+
+/**
+ * 籃球比賽：劇本通常一次只寫一個人的動作，其他人會呆站著。把每個球員沒事做的空檔補上無球的動作（amb: true），
+ * 一段最多 1.8 秒，之後依當時球在誰手上重新決定：
+ * 有球的人原地運球；離持球的人最近的人移到他和籃框之間防守（guard）；其他人跑到空檔、舉手要球（getopen）；
+ * 球在空中（投籃出手後）時，沒事的人往籃下靠，面向籃框雙手舉起準備搶籃板（getopen 加 watch）。
+ * 被別人的動作指定為對象的人（被卡位、被擋、被抄、要接球、被過）那段時間不補，原本的互動照常。
+ */
+export function hoopsAmbient(chars, props, actions, duration) {
+  const ball = props.find((p) => p.kind === 'basketball'), hoop = props.find((p) => p.kind === 'hoop');
+  if (!ball || !hoop) return;
+  const kindOf = (id) => props.find((p) => p.id === id)?.kind;
+  const people = chars.filter((c) => c.kind === 'person');
+  const BB = new Set(['guard', 'rebound', 'block', 'steal', 'boxout', 'screen']);
+  const players = people.filter((c) => ball.holder === c.id || actions.some((a) => a.who === c.id && (BB.has(a.do) || a.fbChase || (kindOf(a.prop) === 'basketball' && ['dribble', 'shoot', 'throw', 'pickup'].includes(a.do)))));
+  if (players.length < 2) return;
+  // 球在誰手上（時間軸）；shot：投籃（起跳到球落地／被搶到），其他人往籃下靠
+  const ev = [{ t: -1, who: ball.holder ?? null }];
+  for (const a of actions) {
+    const isBall = kindOf(a.prop) === 'basketball';
+    if (a.do === 'dribble' && isBall) ev.push({ t: a.t, who: a.who });
+    else if (a.do === 'shoot') { ev.push({ t: a.t, who: a.who }); ev.push({ t: a.t + 0.2, who: null, shot: true, shooter: a.who }); ev.push({ t: a.t + a.dur + 1.5, who: null }); }
+    else if (a.do === 'throw' && isBall && people.some((c) => c.id === a.target)) { ev.push({ t: a.t, who: a.who }); ev.push({ t: a.t + 0.7, who: a.target }); }
+    else if (a.do === 'steal' && a.target) ev.push({ t: a.t + 1.2, who: a.who });
+    else if (a.do === 'rebound' && !a.rebLose && a.rebKey !== undefined) ev.push({ t: a.t + 1.3, who: a.who });
+    else if (a.do === 'pickup' && isBall) ev.push({ t: a.t + 0.5, who: a.who });
+  }
+  ev.sort((p, q) => p.t - q.t);
+  const ballAt = (t) => { let e = ev[0]; for (const x of ev) { if (x.t > t) break; e = x; } return e; };
+  const f = hoop.facing ?? (hoop.x > 50 ? -1 : 1);
+  // 大概的位置（%）：有 to 照 to；投籃、上籃、搶籃板、卡位、蓋火鍋、快攻追人會跑到籃框附近（compile.js 的實際站位換算過來）
+  const near = { shoot: 28, rebound: 19, boxout: 18, block: 22 };
+  const posOf = (who, t) => {
+    let x = chars.find((c) => c.id === who)?.x ?? 50;
+    for (const a of [...actions].sort((p, q) => p.t - q.t)) {
+      if (a.t > t + 0.01) break;
+      if (a.who !== who) continue;
+      if (typeof a.to === 'number') x = a.to;
+      else if (a.do === 'shoot') x = hoop.x + f * (a.layup || a.dunk ? 12 : near.shoot);
+      else if (a.fbChase) x = hoop.x + f * 24;
+      else if (near[a.do]) x = hoop.x + f * near[a.do];
+    }
+    return x;
+  };
+  const court = (x) => f > 0 ? clamp(x, hoop.x + 4, 97) : clamp(x, 3, hoop.x - 4);
+  const pad = (a) => a.do === 'shoot' ? 1.2 : a.do === 'steal' || a.do === 'rebound' ? 0.4 : 0.05;
+  const nextBusy = (id, t) => Math.min(...actions.filter((a) => a.who === id && a.t + a.dur + pad(a) > t).map((a) => Math.max(t, a.t)), duration - 0.2);
+  const isBusy = (id, t) => actions.some((a) => a.who === id && a.t <= t + 0.01 && a.t + a.dur + pad(a) > t);
+  // 別人對這個人做的互動（防守他、過他、擋他）：回傳最早開始的時間（已經在進行就回傳 -Infinity）
+  const involvedAt = (id, t0, t1) => Math.min(Infinity, ...actions.filter((b) => !b.amb && b.who !== id && b.t < t1 + 0.5 && b.t + b.dur > t0 - 0.5 && ((b.target === id && b.do !== 'throw') || b.beat === id || b.screenOn === id || b.to === id)).map((b) => b.t - 0.15 <= t0 ? -Infinity : b.t - 0.15));
+  const first = (id) => Math.min(...actions.filter((a) => a.who === id).map((a) => a.t), Infinity);
+  const n = {};
+  for (let t = 0.4; t < duration - 1.1; t = +(t + 0.2).toFixed(2)) {
+    for (const p of players) {
+      if (isBusy(p.id, t)) continue;
+      const x0 = chars.find((c) => c.id === p.id)?.x ?? 50;
+      if ((x0 < 0 || x0 > 100) && t < first(p.id)) continue;
+      const e = Math.min(nextBusy(p.id, t), t + 1.8, involvedAt(p.id, t, Math.min(nextBusy(p.id, t), t + 1.8)));
+      if (e - t < 1.0) continue;
+      const b = ballAt(t + 0.2), me = posOf(p.id, t), k = (n[p.id] = (n[p.id] ?? 0) + 1);
+      const add = (a) => { actions.push({ who: p.id, amb: true, ...a }); actions.sort((q, r) => q.t - r.t); };
+      // 移到某個位置再做 then：太遠就跑，近的走過去，夠近就不動
+      const goThen = (x0, then) => {
+        // 不和別人（現在的位置或正要去的位置）站在一起：太近就往旁邊挪
+        const taken = players.filter((q) => q.id !== p.id).map((q) => posOf(q.id, t));
+        let x = x0;
+        for (let j = 0; j < 6 && taken.some((y) => Math.abs(y - x) < 10); j++) x = court(x0 + f * 10 * (j % 2 ? -(j + 1) / 2 : (j + 2) / 2));
+        if (taken.some((y) => Math.abs(y - x) < 10)) x = x0;
+        const d = Math.abs(x - me);
+        if (d < 3) return add({ t, dur: +(e - t).toFixed(2), ...then });
+        const w = +Math.min(d > 12 ? 0.7 : 0.9, (e - t) - 0.5).toFixed(2);
+        add({ t, dur: w, do: d > 12 ? 'run' : 'walk', to: +x.toFixed(1) });
+        add({ t: +(t + w).toFixed(2), dur: +(e - t - w).toFixed(2), ...then });
+      };
+      if (b.who === p.id) { add({ t, dur: +(e - t).toFixed(2), do: 'dribble', prop: ball.id }); continue; }
+      if (b.shot) {
+        // 投籃出手：往籃下靠，面向籃框準備搶籃板（每個人站不同距離）
+        // 只有離籃框最近的兩個人往籃下靠（站不同距離），其他人原地轉身看球
+        const near = players.filter((q) => q.id !== b.shooter).sort((q, r) => Math.abs(posOf(q.id, t) - hoop.x) - Math.abs(posOf(r.id, t) - hoop.x));
+        const i = near.findIndex((q) => q.id === p.id);
+        if (i >= 0 && i < 2) goThen(court(hoop.x + f * (14 + 10 * i)), { do: 'getopen', watch: hoop.id });
+        else add({ t, dur: +(e - t).toFixed(2), do: 'getopen', watch: hoop.id });
+        continue;
+      }
+      if (!b.who || !players.some((q) => q.id === b.who)) continue;
+      const hx = posOf(b.who, t), others = players.filter((q) => q.id !== b.who);
+      const def = others.sort((q, r) => Math.abs(posOf(q.id, t) - hx) - Math.abs(posOf(r.id, t) - hx))[0];
+      if (def.id === p.id) {
+        // 防守：站在持球的人和籃框之間，面向他
+        const dir = Math.sign(hoop.x - hx) || -f;
+        goThen(court(hx + dir * 13), { do: 'guard', target: b.who });
+      } else {
+        // 無球跑位：找離持球的人、其他人都遠一點的空檔，舉手要球
+        const taken = players.filter((q) => q.id !== p.id).map((q) => posOf(q.id, t));
+        const cands = [16, 28, 40, 52].map((d, j) => court(hoop.x + f * (d + ((k + j) % 2 ? 3 : -3))));
+        const best = cands.sort((u, v) => Math.min(...taken.map((x) => Math.abs(x - v))) - Math.min(...taken.map((x) => Math.abs(x - u))) || Math.abs(u - me) - Math.abs(v - me))[0];
+        goThen(best, { do: 'getopen', target: b.who });
+      }
+    }
   }
 }
 

@@ -493,6 +493,9 @@ export function compile(script) {
       // 盤球跑不快：一秒最多帶 340 像素（太遠就帶到哪算哪）
       if (footBall) x1 = here.x + clamp(x1 - here.x, -340 * (t1 - t0), 340 * (t1 - t0));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
+    } else if (a.watch && propById[a.watch]) {
+      const ox = rimOf(propById[a.watch]).x;
+      if (Math.abs(ox - here.x) > 10) facing = ox > here.x ? 1 : -1;
     } else if (a.target && byId[a.target]) {
       const ox = placeAt(a.target, t0).x;
       if (Math.abs(ox - here.x) > 10) facing = ox > here.x ? 1 : -1;
@@ -879,7 +882,7 @@ export function compile(script) {
     const move = Math.abs(x1 - here.x) > 4;
     // 講電話中間說的話：姿勢維持講電話（手機貼在耳邊），對話框照常出現
     const onPhone = a.do === 'talk' && onPhoneAt(a.who, a.t);
-    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), ...(rebSeg ?? {}), ...(blkSeg ?? {}), ...(stlSeg ?? {}), ...(laySeg ?? {}), ...(fbSeg ?? {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null && !(propById[a.prop].kind in TALL_PUSH) ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}), ...(beatSeg ?? {}) });
+    segs[a.who].push({ t0, t1, act: a.do === 'open' ? 'pickup' : onPhone ? 'phone' : a.do, ...(onPhone ? { phoneTalk: true } : {}), ...(rebSeg ?? {}), ...(blkSeg ?? {}), ...(stlSeg ?? {}), ...(laySeg ?? {}), ...(fbSeg ?? {}), ...(a.watch ? { watch: a.watch } : {}), x0: here.x, x1, move, facing, text: a.text ?? null, target: a.target ?? null, dist0: 0, ...(seatOn ? { seat: seatOn } : {}), ...(pushGap !== null && !(propById[a.prop].kind in TALL_PUSH) ? { pushLow: true } : {}), ...(boat ? { boat: a.boat, boatSeat: a.do === 'tow' ? -1 : boat.seat[a.who] } : {}), ...(a.do === 'board' && a.prop && propById[a.prop] ? { board: a.prop, step: Math.min(0.75, (t1 - t0) * 0.65) } : {}), ...(beatSeg ?? {}) });
     // 腳步聲：人走路、跑步時（貓狗與其他動物腳步很輕，不加）；左右聲道跟著角色在畫面的位置
     if (move && ch.kind === 'person' && ['walk', 'run', 'chase', 'flee', 'sneak'].includes(a.do)) {
       const step = a.do === 'walk' ? 0.4 : a.do === 'sneak' ? 0.55 : 0.26;
@@ -1388,7 +1391,7 @@ export function charState(model, id, t) {
   const hk = (k) => holdKind(model, id, k);
   if (cur) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, rolled: !!cur.rolled, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, lay: cur.tr !== undefined && (cur.act === 'layup' || cur.act === 'layupRun' || cur.act === 'dunk') ? t - cur.tr : null, layMiss: !!cur.layMiss, dunk: !!cur.dunk, stlMode: cur.stlMode ?? null });
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, rolled: !!cur.rolled, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, lay: cur.tr !== undefined && (cur.act === 'layup' || cur.act === 'layupRun' || cur.act === 'dunk') ? t - cur.tr : null, layMiss: !!cur.layMiss, dunk: !!cur.dunk, watch: !!cur.watch, stlMode: cur.stlMode ?? null });
     if (seat) {
       // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
@@ -1580,6 +1583,8 @@ export function charState(model, id, t) {
   // 蓋火鍋前的防守：面向投籃的人，一手舉高擋在他前面、另一手放低，抬頭看球
   if (isPerson && cur?.act === 'guard' && cur.blk !== undefined) pose = { ...pose, head: -0.15, armF: [2.55, 0.3], armB: [1.0, 0.45], lean: 0.1, expr: 'focus' };
   if (isPerson && cur?.act === 'guard' && cur.reb !== undefined) pose = { ...pose, head: -0.4, armF: [1.75, 1.15], armB: [1.95, 1.0], lean: 0.12, expr: 'focus' };
+  // 無球跑位：舉手要球（3D 手照 2D 的角度，舉高的手扳直）；準備搶籃板時雙手舉在肩膀兩側
+  if (isPerson && cur?.act === 'getopen') catchArms = { two: true, F: pose.armF, B: pose.armB, w: 1, look: 0, straight: 0.7 * clamp((pose.armF[0] - 1.6) / 1.2), straightB: 0.3 };
   if (isPerson && cur?.act === 'winded') {
     // 3D 的上身前傾是負值（往前彎腰），雙手自然垂到膝蓋前
     crouch3d = { mix: clamp(1 + (pose.bodyY ?? 0) / 30, 0.4, 1), lean: -(pose.lean ?? 0) * 0.85 };

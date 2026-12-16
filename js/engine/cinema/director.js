@@ -30,7 +30,9 @@ export function planShots(model) {
     // 這段時間最重要的動作：說話、互動、移動優先
     // 還在畫面外的角色（等著登場、在畫面外吼叫）不當主角；從畫面外追進來的，被追的人在畫面裡就可以（鏡頭先拍人，追的進來後一起拍）
     const inView = (id, tt) => { const x = model.placeAt?.(id, tt)?.x; return x == null || (x > 0 && x < 1920); };
-    const near = acts.filter((a) => a.t + a.dur > t + 0.2 && a.t < t + 2.2)
+    // 籃球比賽自動補的無球動作（amb）不當主角，鏡頭跟著球
+    const near0 = acts.filter((a) => a.t + a.dur > t + 0.2 && a.t < t + 2.2), real = near0.filter((a) => !a.amb);
+    const near = (real.length ? real : near0)
       .filter((a) => inView(a.who, Math.max(a.t, t)) || (a.do === 'chase' && a.target && inView(a.target, Math.max(a.t, t))));
     const score = (a) => (a.do === 'chase' ? 5.5 : a.do === 'talk' ? 5 : a.do === 'photo' ? 4.6 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
     const main = near.sort((a, b) => score(b) - score(a))[0];

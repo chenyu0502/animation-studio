@@ -199,6 +199,16 @@ export function personPose(act, tau, u, ctx) {
       p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
       p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
     }
+    case 'getopen': {
+      // 無球跑位：兩腳打開、膝蓋微彎站穩，前手舉高要球（手掌一下一下往前招），後手張開，看著持球的人；
+      // watch：投籃出手後面向籃框，雙手舉在肩膀兩側準備搶籃板，抬頭看球
+      const set = EZ.io(clamp(tau / 0.3)), w = Math.sin(ctx.time * 5.5);
+      p.legF = [0.22 * set, 0.3 * set]; p.legB = [-0.22 * set, 0.3 * set]; p.bodyY = -6 * set + 1.2 * Math.sin(ctx.time * 3);
+      p.lean = 0.1 * set;
+      if (ctx.watch) { p.armF = [lerp(0.2, 1.95, set), lerp(0.2, 1.1, set)]; p.armB = [lerp(-0.1, 1.85, set), lerp(0.2, 1.15, set)]; p.head = -0.35 * set; p.expr = 'focus'; p.mouth = 0.15; break; }
+      p.armF = [lerp(0.2, 2.6 + 0.08 * w, set), lerp(0.2, 0.45 + 0.15 * w, set)]; p.armB = [lerp(-0.1, 0.75, set), lerp(0.2, 0.5, set)];
+      p.head = -0.08; p.expr = 'focus'; p.mouth = 0.25 + 0.15 * Math.max(0, w); break;
+    }
     case 'winded': {
       // 快攻追不到：煞車停下（身體往後仰一下），彎腰雙手撐在膝蓋上，胸口一起一伏大口喘氣，抬頭看籃框
       const stop = s(seg(tau, 0, 0.3) * Math.PI), bend = EZ.io(seg(tau, 0.15, 0.6)), br = Math.sin(ctx.time * 7);

@@ -1872,7 +1872,7 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   const acts = r.script.actions, shot = acts.find((a) => a.who === 'a');
   // 寫明投進就不硬改：沒有可以搶的籃，改成撿球、跳
   assert.equal(shot.miss, false);
-  assert.deepEqual(acts.filter((a) => a.who !== 'a' && a.t < 5).map((a) => a.do), ['pickup', 'jump']);
+  assert.deepEqual(acts.filter((a) => a.who !== 'a' && a.t < 5 && !a.amb).map((a) => a.do), ['pickup', 'jump']);
   const r2 = normalizeScript({ title: '籃板', scene: 'park', duration: 8,
     characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 55 }, { id: 'c', name: '小美', x: 45 }],
     props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
@@ -1974,7 +1974,7 @@ test('快攻：抄到球後全速推進運球（球推在身體前面），接�
   assert.ok(shot.fastbreak && shot.layup && !shot.dunk && shot.dur >= 3);
   const ch = r.script.actions.find((a) => a.who === 'b' && a.do === 'chase');
   assert.ok(ch && ch.fbChase === 'a' && ch.t > shot.t);
-  assert.equal(normalizeScript({ ...r.script, actions: [{ t: 0.5, who: 'a', do: '快攻灌籃', prop: 'bb' }] }).script.actions[0].dunk, true);
+  assert.equal(normalizeScript({ ...r.script, actions: [{ t: 0.5, who: 'a', do: '快攻灌籃', prop: 'bb' }] }).script.actions.find((a) => a.do === 'shoot').dunk, true);
   const m = compile(r.script), sa = m.segs.a, sb = m.segs.b;
   const run = sa.find((s) => s.act === 'run' && s.fb), air = sa.find((s) => s.act === 'layup');
   assert.ok(run && run.lin && Math.abs(run.x1 - run.x0) / (run.t1 - run.t0) > 600, '全速衝刺');
@@ -2010,6 +2010,32 @@ test('球場：有籃球架時，人不會站到、跑到籃板後面（起始�
       for (const ch of m.script.characters) for (let t = 0; t <= m.duration; t += 0.1) assert.ok((charState(m, ch.id, t).x - bx) * f > 0, `${ch.id}@${t.toFixed(1)} 在籃板後面`);
     }
   }
+});
+
+test('籃球比賽：沒寫動作的球員也會各自行動（防守持球的人、跑位要球、投籃時往籃下靠），不搶鏡頭、不干擾指定的互動', () => {
+  const r = normalizeScript({ title: '籃球比賽', scene: 'park', duration: 12,
+    characters: [{ id: 'a', name: '阿明', x: 20 }, { id: 'b', name: '小華', x: 35 }, { id: 'c', name: '小美', x: 45 }, { id: 'd', name: '大雄', x: 60 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.5, who: 'a', do: '運球', prop: 'bb', dur: 2 }, { t: 2.6, who: 'a', do: '傳球', target: 'c', prop: 'bb' }, { t: 4, who: 'c', do: '運球過人', target: 'd', prop: 'bb' },
+      { t: 7, who: 'c', do: '投籃', prop: 'bb', miss: true }, { t: 7.3, who: 'b', do: '搶籃板' }, { t: 10, who: 'a', do: '歡呼' }] });
+  const acts = r.script.actions, amb = acts.filter((a) => a.amb);
+  assert.ok(amb.length >= 6);
+  // a 運球時：最近的人防守他，其他人跑位要球
+  assert.ok(amb.some((a) => a.do === 'guard' && a.target === 'a' && a.t < 2.6));
+  assert.ok(amb.some((a) => a.do === 'getopen' && a.target === 'a' && a.t < 2.6));
+  // 被運球過人的 d 不補（他自己防守），投籃出手後有人面向籃框準備搶籃板
+  assert.ok(!amb.some((a) => a.who === 'd' && a.t < 7 && a.t + a.dur > 4));
+  assert.ok(amb.some((a) => a.do === 'getopen' && a.watch === 'h'));
+  // 補的動作不和寫好的動作重疊
+  for (const a of amb) assert.ok(!acts.some((b) => !b.amb && b.who === a.who && b.t < a.t + a.dur - 0.01 && b.t + b.dur > a.t + 0.01), `${a.who}@${a.t} ${a.do}`);
+  // 2D：每個時間點至少有一半的人在做事（不是待機）
+  const m = compile(r.script);
+  for (let t = 1; t < 11; t += 0.5) assert.ok(['a', 'b', 'c', 'd'].filter((id) => !['idle', undefined].includes(charState(m, id, t).act)).length >= 3, `t=${t}`);
+  assert.ok(m.segs.a.some((s) => s.act === 'getopen') || m.segs.b.some((s) => s.act === 'getopen'));
+  // 只有一個球員：不補
+  const solo = normalizeScript({ title: 't', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 20 }, { id: 'b', name: '媽媽', x: 10 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }], actions: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb' }, { t: 0.5, who: 'b', do: 'talk', text: '加油', dur: 1 }] });
+  assert.ok(!solo.script.actions.some((a) => a.amb));
 });
 
 test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {
