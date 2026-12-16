@@ -1910,6 +1910,27 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
 });
 
+test('卡位：走到被擋的人和籃框之間，背對他（面向籃框）壓低、屁股往後頂，雙手撐開；被擋的人在後面推', () => {
+  const r = normalizeScript({ title: '卡位', scene: 'park', duration: 5,
+    characters: [{ id: 'a', name: '阿明', x: 35 }, { id: 'b', name: '小華', x: 62 }],
+    props: [{ id: 'h', kind: 'hoop', x: 90 }],
+    actions: [{ t: 0.5, who: 'b', do: '卡位', target: 'a', dur: 3 }] });
+  assert.equal(r.script.actions[0].do, 'boxout');
+  const m = compile(r.script), sb = m.segs.b.find((s) => s.act === 'boxout');
+  const hoop = m.script.props.find((p) => p.kind === 'hoop'), t = sb.t0 + 1;
+  const xa = m.placeAt('a', t).x, xb = m.placeAt('b', t).x, dir = Math.sign(stageX(hoop.x) - xa);
+  assert.ok((xb - xa) * dir > 100 && (xb - xa) * dir < 260, '擋在他和籃框之間、貼著他（不疊在一起）');
+  const st = charState(m, 'b', t), op = charState(m, 'a', t);
+  assert.equal(st.facing, dir, '背對被擋的人（面向籃框）');
+  assert.ok(st.pose.bodyY < -15 && st.pose.legF[0] > 0.4 && st.pose.legB[0] < -0.4, '兩腳張開、壓低');
+  assert.ok(st.pose.armB[0] < 0, '後手往後伸貼著對方');
+  assert.equal(op.facing, dir, '被擋的人在後面也面向籃框');
+  assert.ok(op.pose.lean > 0.15 && op.pose.armF[0] > 1.4, '往前推');
+  // 沒寫擋誰：擋最近的人；只有一個人：防守
+  const r2 = normalizeScript({ title: '卡位', scene: 'park', duration: 4, characters: [{ id: 'a', name: '阿明', x: 35 }], actions: [{ t: 0.5, who: 'a', do: '卡位' }] });
+  assert.equal(r2.script.actions[0].do, 'guard');
+});
+
 test('抄截：運球時走到對方面前防守，球剛彈起來時伸手撥掉、撿起來搶走；傳球時衝到中間截下來；之後被抄的人不會再拿這顆球', () => {
   const r = normalizeScript({ title: '抄截', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 25 }, { id: 'b', name: '小華', x: 70 }],

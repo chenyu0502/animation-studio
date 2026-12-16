@@ -194,6 +194,14 @@ export function personPose(act, tau, u, ctx) {
       p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
       p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
     }
+    case 'boxout': {
+      // 卡位：背對被擋的人、兩腳張很開、屁股往後坐（重心低、上身稍微往前），雙手手肘撐開：
+      // 前手手肘往前撐開、前臂斜斜往上佔位置，後手往後伸貼著對方，抬頭看籃框；一下一下往後頂
+      const set = EZ.io(clamp(tau / 0.35)), push = s(ctx.time * 4.2);
+      p.legF = [0.55 * set, 0.6 * set]; p.legB = [-0.55 * set, 0.65 * set]; p.bodyY = (-22 + 2 * push) * set; p.lean = (0.2 + 0.03 * push) * set;
+      p.armF = [lerp(0.2, 1.3, set), lerp(0.2, 0.85, set)]; p.armB = [lerp(0.2, -0.7, set), lerp(0.2, 0.3, set)];
+      p.head = -0.35 * set; p.expr = 'focus'; p.mouth = 0.15; break;
+    }
     case 'steal': {
       // 抄截（d：離撥到球／截到球還有幾秒，compile.js 給）
       const d = ctx.stl ?? tau - 0.34;

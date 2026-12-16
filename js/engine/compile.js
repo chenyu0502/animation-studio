@@ -35,6 +35,10 @@ const DRIBBLE = { walk: 0.5, run: 0.36 };
 const BEAT = { stop: 115, cross: 0.34, burst: 0.36, speed: 460 };
 // 抄截：ph 運球拍子裡的哪一刻把球撥掉（球剛從地上彈起來、還沒回到手上）；gap 抄截的人和運球的人的距離；lead 提早幾秒壓低、伸手；
 // step 撥球時往前跨多遠；grab 球撥掉後彈一下、幾秒後被撿起來；after 撿起來後護球多久；dart 截傳球時衝進去的速度
+// 卡位：卡位的人和被擋的人的距離（背貼著對方肚子，大頭不會疊在一起）
+const BOX = { gap: 112 };
+/** 被卡位的人：在後面面向籃框，身體往前靠推、腳一前一後，雙手往前推在對方肩膀、背上想繞過去，抬頭看球 */
+const boxedPose = (t) => ({ ...idlePose(t), armF: [1.7, 0.35], armB: [1.35, 0.75], lean: 0.2, bodyY: -10 + 1.5 * Math.sin(t * 4.2 + 1.2), legF: [0.35, 0.4], legB: [-0.4, 0.55], head: -0.4, expr: 'focus', mouth: 0.15 });
 const STL = { ph: 0.3, gap: 200, step: 50, lead: 0.34, grab: 0.46, after: 0.75, dart: 650 };
 /** 足球盤球：每 0.55 秒用腳輕點一下，球被點出去一點、人再追上 */
 const FOOT_P = 0.55;
@@ -645,6 +649,23 @@ export function compile(script) {
         t0 = ta; x1 = here.x = spot; facing = L.face; t1 = L.tc + 1.0;
         stlSeg = { tc: L.tc, stealKey: a.stealKey, stlMode: 'pass' };
       }
+    }
+    // 卡位：走到被擋的人和籃框之間（沒有籃框就留在原本那一邊），先面向他貼上去，再轉身背對他（面向籃框）、
+    // 兩腳張開、屁股往後頂；被擋的人沒在做別的事時在後面推、手往前上方伸想繞過來
+    if (a.do === 'boxout' && a.target && byId[a.target]) {
+      const o = placeAt(a.target, t0).x, hoop = script.props.find((p) => p.kind === 'hoop');
+      const dir = (hoop ? Math.sign(rimOf(hoop).x - o) : Math.sign(here.x - o)) || (here.x >= o ? 1 : -1);
+      const spot = clamp(o + dir * BOX.gap * CHAR_SCALE * (sizeK(ch) + sizeK(byId[a.target])) / 2, MIN_X, MAX_X), d = Math.abs(spot - here.x);
+      if (d > 6) {
+        const w = clamp(d / 300, 0.35, Math.max(0.35, (t1 - t0) * 0.45)), f = spot > here.x ? 1 : -1, act = d / w > 380 ? 'run' : 'walk';
+        segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: spot, move: true, facing: f, text: null, target: null, dist0: 0 });
+        for (let t = t0 + 0.15; t < t0 + w - 0.05; t += act === 'run' ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, spot, (t - t0) / w)) });
+        t0 += w;
+      }
+      x1 = here.x = spot; facing = dir;
+      sfx.push({ t: t0 + 0.12, kind: 'step', soft: false, pan: panOf(spot), vol: 0.9 });
+      const busy = script.actions.some((b) => b.who === a.target && b.t < t1 - 0.05 && b.t + b.dur > t0 + 0.05 && b.do !== 'idle');
+      if (!busy) segs[a.target].push({ t0: t0 + 0.1, t1, act: '_boxed', overlay: true, boxed: true, face: dir });
     }
     // 排隊等上車：站好後面向車門（車頭的方向）
     if (a.queue && propById[a.queue] && !ACTIONS[a.do][2]) facing = propById[a.queue].drive?.from === 'right' ? -1 : 1;
@@ -1339,6 +1360,18 @@ export function charState(model, id, t) {
         if (isPerson) pose = { ...pose, armF, armB, head: (pose.head ?? 0) - 0.3 * look * w, bodyY: (pose.bodyY ?? 0) - 3 * w - 6 * soft, lean: (pose.lean ?? 0) - 0.07 * soft, expr: t < tc ? 'focus' : 'happy' };
         continue;
       }
+      // 被卡位：在卡位的人後面、面向籃框，身體往前靠推他，手往前上方伸想繞過去、抬頭看球
+      if (o.boxed) {
+        if (!cur?.move) facing = o.face;
+        const k1 = EZ.io(seg(t, o.t0, o.t0 + 0.3)) * (1 - EZ.io(seg(t, o.t1 - 0.3, o.t1)));
+        if (isPerson) {
+          pose = { ...pose, ...blendPose(pose, boxedPose(t), k1) };
+          x += facing * 4 * sizeK(ch) * CHAR_SCALE * k1 * Math.sin(t * 4.2 + 1.2);
+          // 3D：待機的手肘本來就彎，往回扳直一點（雙手往前推，不像握拳舉在臉前）
+          catchArms = { two: true, F: pose.armF, B: pose.armB, w: k1, look: 0, straight: 0.6 * k1, straightB: 0.4 * k1 };
+        }
+        continue;
+      }
       // 球被抄走：（截傳球時先把手舉到胸前準備接）球被撥掉、截走的一瞬間手往前一撈撲空、上身往後縮、低頭看球，張嘴嚇一跳，再慢慢放下
       if (o.stolen) {
         if (o.face && !cur?.move) facing = o.face;
@@ -1416,6 +1449,12 @@ export function charState(model, id, t) {
   // 蓋火鍋前的防守：面向投籃的人，一手舉高擋在他前面、另一手放低，抬頭看球
   if (isPerson && cur?.act === 'guard' && cur.blk !== undefined) pose = { ...pose, head: -0.15, armF: [2.55, 0.3], armB: [1.0, 0.45], lean: 0.1, expr: 'focus' };
   if (isPerson && cur?.act === 'guard' && cur.reb !== undefined) pose = { ...pose, head: -0.4, armF: [1.75, 1.15], armB: [1.95, 1.0], lean: 0.12, expr: 'focus' };
+  // 卡位：屁股一下一下往後頂（對方往前推時身體被推回來一點）；3D 蹲的深度、上身前傾照 2D
+  if (isPerson && cur?.act === 'boxout') {
+    const S = sizeK(ch) * CHAR_SCALE, set = EZ.io(seg(t, cur.t0, cur.t0 + 0.35));
+    x -= facing * 4 * S * set * Math.sin(t * 4.2);
+    crouch3d = { mix: clamp(1 + (pose.bodyY ?? 0) / 50, 0.35, 1), lean: ((pose.lean ?? 0) - 0.1) * 0.7 };
+  }
   // 手上的道具
   let hold = null;
   for (const [pid, evs] of Object.entries(model.propEvents)) {
