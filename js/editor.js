@@ -128,7 +128,19 @@ export function createEditor(io) {
     doS.onchange = () => { a.do = doS.value; setDirty(true); render(); };
     const del = el('button', { type: 'button', className: 'ed-del', title: '刪除這個動作', textContent: '✕' });
     del.onclick = () => { src.actions.splice(src.actions.indexOf(a), 1); setDirty(true); render(); };
-    const head = el('div', { className: 'ed-head' }, jump, t, who, doS, del);
+    // 複製：一樣的動作接在這個動作做完之後（片長不夠就放在同一個時間）
+    const copy = el('button', { type: 'button', className: 'ed-copy', title: '複製這個動作（接在它後面）', textContent: '⧉' });
+    copy.onclick = () => {
+      const len = Number(a.dur) || ACTIONS[k][1], end = +((Number(a.t) || 0) + len).toFixed(1);
+      const dupe = { ...structuredClone(a), t: end + 0.3 <= (Number(src.duration) || script.duration) ? end : Number(a.t) || 0 };
+      src.actions.splice(src.actions.indexOf(a) + 1, 0, dupe);
+      focus = src.actions.indexOf(dupe);
+      setDirty(true); render();
+      const r = list.querySelector(`.ed-row[data-i="${focus}"]`);
+      r?.scrollIntoView({ block: 'nearest' }); r?.querySelector('.ed-t')?.focus();
+      dirtyMsg.textContent = `已複製到 ${dupe.t} 秒，有修改還沒套用`;
+    };
+    const head = el('div', { className: 'ed-head' }, jump, t, who, doS, copy, del);
 
     const more = el('div', { className: 'ed-more' });
     const dur = num(a.dur, 0.1, 0.3); dur.placeholder = String(ACTIONS[k][1]); dur.title = '持續秒數（空白用預設）';
