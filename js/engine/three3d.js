@@ -188,6 +188,7 @@ export const PEOPLE_CLIPS = {
   surf: { clip: 'Idle', loop: true, surf: true }, // 衝浪：兩腳張開、膝蓋彎，雙手前後張開（applyPose）
   flykite: { clip: 'Idle', loop: true }, // 放風箏：前手往風箏的方向舉高拉線（applyPose 的 st.kite）
   volley: { clip: 'Idle', loop: true, shoot: true }, // 打排球：雙手用程式往上推（和投籃一樣）
+  block: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.62, idleArms: true }, // 蓋火鍋：起跳後 0.62 秒（compile.js 的 BLK.lead）在最高點拍到球
   rebound: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.8, idleArms: true }, // 搶籃板：起跳後 0.8 秒（compile.js 的 REB.lead）在最高點抓到球，手照 2D 算好的角度（catchArms）
   shoot: { clip: 'Jump', fit: true, shoot: true, apex: 0.42, idleArms: true }, // 投籃：跳起來（片段 0.42 秒是最高點，對準出手的 SHOT_REL），手用程式擺成單手投籃
   swim: { clip: 'Idle', loop: true, swim: true }, // 游泳：這套動畫沒有游泳，身體由 swimBody 趴平，手腳用程式划水、打水
@@ -1313,9 +1314,9 @@ export function applyPose(inst, st, t, height) {
     // 接球：手臂照 2D 算好的角度（準備、伸手對準球、往身體收、放下；雙手接胸前傳球，單手接飛盤），頭跟著球抬起、低下
     if (st.catchArms && B.UpperArmR) {
       // straight：待機姿勢的手肘本來就彎，手舉高（搶籃板）時再往回扳直
-      const { two, F, B: Bk, straight = 0 } = st.catchArms, base = 0.15;
+      const { two, F, B: Bk, straight = 0, straightB = straight } = st.catchArms, base = 0.15;
       turnSide(inst, B.UpperArmR, F[0] - base); if (B.LowerArmR) turnSide(inst, B.LowerArmR, F[1] * 0.85 - straight);
-      if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85 - straight); }
+      if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85 - straightB); }
     } else if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;

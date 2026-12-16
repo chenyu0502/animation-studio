@@ -1909,3 +1909,32 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   // 之後 b 拿著球投籃（不用再撿）
   assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
 });
+
+test('蓋火鍋：擋在投籃的人和籃框之間，對方出手後跳起來在最高點一手拍到球，球往後飛落地，不會進', () => {
+  const r = normalizeScript({ title: '火鍋', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '阿明', x: 30 }, { id: 'b', name: '小華', x: 55 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb' }, { t: 1.2, who: 'b', do: '蓋火鍋', target: 'a' }] });
+  const shot = r.script.actions.find((a) => a.who === 'a'), blk = r.script.actions.find((a) => a.who === 'b');
+  assert.equal(blk.do, 'block'); assert.equal(shot.miss, true);
+  const m = compile(r.script), sb = m.segs.b.find((s) => s.act === 'block');
+  assert.ok(sb && m.segs.b.some((s) => s.act === 'guard' && s.t1 <= sb.t0 + 0.01), '先防守');
+  const hoop = m.script.props.find((p) => p.kind === 'hoop'), xa = m.placeAt('a', sb.tc).x, xb = m.placeAt('b', sb.tc).x;
+  assert.ok((xb - xa) * (stageX(hoop.x) - xa) > 0 && Math.abs(xb - xa) > 120, '站在投籃的人和籃框之間，沒有疊在一起');
+  assert.equal(charState(m, 'b', sb.tc).facing, Math.sign(xa - xb), '面向投籃的人');
+  // 最高點一手伸直拍到球
+  const st = charState(m, 'b', sb.tc - 0.01), f = flying(m, sb.tc - 0.01).find((q) => q.prop === 'bb');
+  assert.ok(st.pose.bodyY > 45 && st.pose.armF[0] > 2.6 && st.pose.armF[1] < 0.5);
+  assert.ok(f && Math.abs(f.wx - sb.bx) < 45 && Math.abs(f.wy - sb.by) < 45, '球到手上');
+  assert.ok(charState(m, 'b', sb.tc + 0.1).pose.armF[0] < st.pose.armF[0] - 0.3, '手腕往下壓');
+  assert.ok(charState(m, 'b', sb.tc - 0.45).pose.bodyY < -12, '起跳前往下蹲');
+  // 球往投籃的人後面飛、落地，沒有進籃框
+  const late = flying(m, sb.tc + 0.3).find((q) => q.prop === 'bb');
+  assert.ok(late && (late.wx - xa) * (xa - xb) > -60, '球往投籃的人那邊（後面）飛');
+  assert.ok(m.propEvents.bb.some((e) => e.type === 'land' && e.t > sb.tc));
+  assert.ok(!m.sfx.some((e) => e.kind === 'swish'), '沒進');
+  assert.ok(m.sfx.some((e) => e.kind === 'hit' && Math.abs(e.t - sb.tc) < 0.01), '拍到球的聲音');
+  // 找不到投籃：只跳一下；之後搶籃板改成撿球
+  const r2 = normalizeScript({ title: '火鍋', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 30 }], actions: [{ t: 0.5, who: 'a', do: '蓋火鍋' }] });
+  assert.equal(r2.script.actions[0].do, 'jump');
+});

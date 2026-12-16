@@ -177,6 +177,23 @@ export function personPose(act, tau, u, ctx) {
       // 側面看：前手往前下方擋球、後手舉高（一手高一手低）
       p.armF = [1.05 + 0.05 * b, 0.25]; p.armB = [2.3, 0.25]; p.expr = 'focus'; break;
     }
+    case 'block': {
+      // 蓋火鍋（d：離拍到球還有幾秒，compile.js 給）：防守時一手舉高 → 對方起跳時跟著蹲、雙手往下擺 → 雙手往上甩跳起來，
+      // 前手伸直對準剛出手的球（compile.js 反向運動）→ 拍到的一瞬間手腕往前下壓把球拍掉 → 落地屈膝 → 站起來握拳慶祝
+      const d = ctx.blk ?? tau - 0.62;
+      const load = EZ.io(seg(d, -0.62, -0.32)) * (1 - EZ.o(seg(d, -0.32, -0.2)));
+      const air = s(seg(d, -0.28, 0.38) * Math.PI), land = s(seg(d, 0.32, 0.82) * Math.PI), up = EZ.o(seg(d, -0.3, -0.06));
+      const swat = EZ.o(seg(d, 0, 0.12)), drop = EZ.io(seg(d, 0.12, 0.45)), pump = EZ.o(seg(d, 0.6, 0.8));
+      p.bodyY = air * 55 - load * 22 - land * 18 - 12 * (1 - seg(d, -0.62, -0.4)) * (1 - up);
+      p.legF = [0.4 * load + 0.25 * air + 0.4 * land, 0.8 * load + 0.5 * air + 0.8 * land]; p.legB = [-0.28 * load - 0.05 * air - 0.22 * land, 0.7 * load + 0.6 * air + 0.7 * land];
+      p.lean = 0.25 * load + 0.08 * air + 0.18 * land - 0.1 * pump;
+      const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+      let f = mix([2.55, 0.3], [0.0, 0.3], load); f = mix(f, [2.95, 0.1], up); f = mix(f, [2.05, 0.5], swat); f = mix(f, [0.5, 0.4], drop); f = mix(f, [2.75, 0.55], pump);
+      let b = mix([1.0, 0.45], [-0.35, 0.2], load); b = mix(b, [2.35, 0.4], up); b = mix(b, [0.3, 0.3], drop);
+      p.armF = f; p.armB = b;
+      p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
+      p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
+    }
     case 'rebound': {
       // 搶籃板（d：離抓到球還有幾秒，compile.js 給）：卡位的半蹲 → 再往下蹲、雙手往後下方擺蓄力 → 雙手往上甩、跳起來，
       // 最高點雙手伸直抓球（compile.js 用反向運動把手對準球）→ 球往下拉到下巴前、手肘撐開護球 → 落地屈膝緩衝 → 站起來護在胸前
