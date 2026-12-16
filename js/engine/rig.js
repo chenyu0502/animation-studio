@@ -194,6 +194,14 @@ export function personPose(act, tau, u, ctx) {
       p.head = d < 0.1 ? -0.3 * (1 - load * 0.5) : 0.05 * (1 - pump);
       p.expr = d < 0 ? 'focus' : 'happy'; p.mouth = d < 0 ? 0.15 : 0.5 * (0.4 + pump); break;
     }
+    case 'screen': {
+      // 擋拆：兩腳打開站穩、膝蓋微彎，雙手交叉護在胸前（不伸手推人），看著防守的人；切完站著時雙手放鬆（舉手要球在 compile.js）
+      if (ctx.rolled) { p.legF = [0.12, 0.1]; p.legB = [-0.12, 0.1]; p.armF = [0.3, 0.3]; p.armB = [0.25, 0.3]; break; }
+      const set = EZ.io(clamp(tau / 0.3));
+      p.legF = [0.38 * set, 0.35 * set]; p.legB = [-0.38 * set, 0.35 * set]; p.bodyY = -8 * set; p.lean = 0.06 * set;
+      p.armF = [lerp(0.2, 0.55, set), lerp(0.2, 1.95, set)]; p.armB = [lerp(0.2, 0.5, set), lerp(0.2, 1.85, set)];
+      p.head = 0.05; p.expr = 'focus'; p.mouth = 0.1; break;
+    }
     case 'boxout': {
       // 卡位：背對被擋的人、兩腳張很開、屁股往後坐（重心低、上身稍微往前），雙手手肘撐開：
       // 前手手肘往前撐開、前臂斜斜往上佔位置，後手往後伸貼著對方，抬頭看籃框；一下一下往後頂

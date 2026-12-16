@@ -1910,6 +1910,35 @@ test('搶籃板：那一球一定不進，搶的人先卡位、在最高點雙�
   assert.ok(m.segs.b.some((s) => s.act === 'shoot' && s.t0 > sb.t1 - 0.01));
 });
 
+test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {
+  const r = normalizeScript({ title: '擋拆', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '阿明', x: 15 }, { id: 'b', name: '小華', x: 28 }, { id: 'c', name: '小強', x: 42 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
+    actions: [{ t: 0.4, who: 'b', do: '擋拆', target: 'a' }] });
+  const acts = r.script.actions, sc = acts.find((a) => a.who === 'b'), dr = acts.find((a) => a.who === 'a' && a.do === 'dribble');
+  assert.equal(sc.do, 'screen'); assert.equal(sc.screenOn, 'c');
+  assert.ok(dr && dr.beat === 'c', '持球的人自動運球過防守的人');
+  assert.ok(acts.some((a) => a.who === 'c' && a.do === 'guard'), '防守的人自動防守');
+  const m = compile(r.script), st = m.segs.b.find((s) => s.act === 'screen' && s.tc !== undefined), burst = m.segs.a.find((s) => s.beatPh === 'burst');
+  assert.ok(st && burst && st.t0 < m.segs.a.find((s) => s.beatPh === 'hesi').t0, '持球的人晃之前就站好');
+  const xc = m.placeAt('c', st.t0).x, xb = st.x0;
+  assert.ok((xb - xc) * Math.sign(burst.x1 - burst.x0) > 120, '站在防守的人切過去的那一邊');
+  assert.equal(st.facing, Math.sign(xc - xb), '面向防守的人');
+  const p = charState(m, 'b', st.t0 + 0.5).pose;
+  assert.ok(p.armF[1] > 1.6 && p.armB[1] > 1.6 && p.legF[0] > 0.3, '雙手交叉護在胸前、兩腳打開站穩');
+  // 防守的人撞到擋拆的人：往前衝再被彈回來、嚇一跳
+  const before = charState(m, 'c', st.tc - 0.01), after = charState(m, 'c', st.tc + 0.2);
+  assert.ok(Math.abs(before.x - xb) < Math.abs(xc - xb) && after.pose.expr === 'wow' && after.pose.lean < 0);
+  assert.ok(m.sfx.some((e) => e.kind === 'thud' && Math.abs(e.t - st.tc) < 0.01));
+  // 切入：持球的人過去之後轉身跑到籃框底下，舉手要球
+  const roll = m.segs.b.find((s) => s.roll), end = m.segs.b.find((s) => s.rolled);
+  assert.ok(roll && roll.t0 >= st.t1 - 0.01 && roll.facing === Math.sign(burst.x1 - burst.x0));
+  const hoop = m.script.props.find((q) => q.kind === 'hoop'), shooter = m.segs.a.find((s) => s.act === 'shoot');
+  assert.ok(Math.abs(end.x0 - shooter.x0) > 150, '不會停在投籃的人旁邊');
+  assert.ok(Math.abs(end.x0 - stageX(hoop.x)) < Math.abs(shooter.x0 - stageX(hoop.x)), '切到籃框底下');
+  assert.ok(charState(m, 'b', end.t0 + 0.2).pose.armF[0] > 2.5, '舉手要球');
+});
+
 test('卡位：走到被擋的人和籃框之間，背對他（面向籃框）壓低、屁股往後頂，雙手撐開；被擋的人在後面推', () => {
   const r = normalizeScript({ title: '卡位', scene: 'park', duration: 5,
     characters: [{ id: 'a', name: '阿明', x: 35 }, { id: 'b', name: '小華', x: 62 }],

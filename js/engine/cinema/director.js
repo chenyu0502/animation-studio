@@ -40,7 +40,7 @@ export function planShots(model) {
       other = main.target ?? (typeof main.to === 'string' && chars.includes(main.to) ? main.to : null);
       // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
       // 投籃：全景，投籃的人和籃框都要在畫面裡
-      if (main.do === 'photo' || main.do === 'shoot' || main.do === 'rebound' || main.do === 'block' || main.do === 'steal') { type = 'wide'; on = null; other = null; }
+      if (main.do === 'photo' || main.do === 'shoot' || main.do === 'rebound' || main.do === 'block' || main.do === 'steal' || main.do === 'screen') { type = 'wide'; on = null; other = null; }
       // 放風箏：拉遠、稍微往上拍，放風箏的人和天上的風箏都在畫面裡
       else if (main.do === 'flykite') { type = 'kite'; other = null; }
       else if (main.do === 'talk') {

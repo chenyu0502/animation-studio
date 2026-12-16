@@ -37,6 +37,8 @@ const BEAT = { stop: 115, cross: 0.34, burst: 0.36, speed: 460 };
 // step 撥球時往前跨多遠；grab 球撥掉後彈一下、幾秒後被撿起來；after 撿起來後護球多久；dart 截傳球時衝進去的速度
 // 卡位：卡位的人和被擋的人的距離（背貼著對方肚子，大頭不會疊在一起）
 const BOX = { gap: 112 };
+// 擋拆：擋拆的人站在防守的人旁邊多遠（面對面），擋完轉身往籃框切入多遠（有籃框就切到籃框底下，不停在投籃的人旁邊）
+const SCR = { gap: 120, roll: 270 };
 /** 被卡位的人：在後面面向籃框，身體往前靠推、腳一前一後，雙手往前推在對方肩膀、背上想繞過去，抬頭看球 */
 const boxedPose = (t) => ({ ...idlePose(t), armF: [1.7, 0.35], armB: [1.35, 0.75], lean: 0.2, bodyY: -10 + 1.5 * Math.sin(t * 4.2 + 1.2), legF: [0.35, 0.4], legB: [-0.4, 0.55], head: -0.4, expr: 'focus', mouth: 0.15 });
 const STL = { ph: 0.3, gap: 200, step: 50, lead: 0.34, grab: 0.46, after: 0.75, dart: 650 };
@@ -409,6 +411,8 @@ export function compile(script) {
     let t1 = a.t + a.dur;
     const here = placeAt(a.who, t0);
     let facing = here.facing, x1 = here.x;
+    // 擋拆：站位、擋人、轉身切入都在持球的人運球過人那段一起排（要知道他什麼時候切過去）
+    if (a.do === 'screen' && a.screenKey !== undefined && script.actions.some((b) => b.do === 'dribble' && b.screenKey === a.screenKey && b.beat)) continue;
     // 盤球、花式：球在地上、離得遠就先走到球後面
     const footBall = a.prop && propById[a.prop] && ['soccer', 'ball'].includes(propById[a.prop].kind) && (a.do === 'dribble' || a.do === 'trick');
     if (footBall) {
@@ -777,6 +781,34 @@ export function compile(script) {
         sfx.push({ t: tc + BEAT.cross * 0.3, kind: 'step', soft: false, pan: panOf(cx), vol: 0.9 });
         t0 = tc + BEAT.cross; here.x = bx; facing = dir;
         beatSeg = { beat: a.beat, beatPh: 'burst', ph0: DRIB_TOP, P: BEAT.burst };
+        // 擋拆：擋拆的人在他晃的時候已經走到防守的人旁邊（切過去的那一邊）面對防守的人站穩、雙手交叉護在胸前；
+        // 持球的人切過去後，防守的人轉身要追，撞到擋拆的人被擋住；擋拆的人等持球的人過去就轉身往籃框切入、舉手要球
+        const sa = a.screenKey !== undefined && script.actions.find((b) => b.do === 'screen' && b.screenKey === a.screenKey);
+        if (sa && byId[sa.who]) {
+          const sid = sa.who, sk = sizeK(byId[sid]), from = placeAt(sid, sa.t).x;
+          const spot = clamp(dx + dir * SCR.gap * CHAR_SCALE * sk, MIN_X, MAX_X);
+          let ta = sa.t;
+          const d = Math.abs(spot - from);
+          if (d > 6) {
+            const w = clamp(d / 320, 0.35, Math.max(0.35, th - ta - 0.15)), f = spot > from ? 1 : -1, act = d / w > 380 ? 'run' : 'walk';
+            segs[sid].push({ t0: ta, t1: ta + w, act, x0: from, x1: spot, move: true, facing: f, text: null, target: null, dist0: 0 });
+            for (let t = ta + 0.15; t < ta + w - 0.05; t += act === 'run' ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(from, spot, (t - ta) / w)) });
+            ta += w;
+          }
+          // 持球的人經過擋拆的人的時間（切過去那段是 EZ.io 加速再減速）
+          let tp = t1;
+          for (let k = 0; k <= 40; k++) { const tt = lerp(t0, t1, k / 40); if ((lerp(bx, x1, EZ.io(k / 40)) - spot) * dir > 30 * CHAR_SCALE) { tp = tt; break; } }
+          const hoopP = script.props.find((p) => p.kind === 'hoop'), under = hoopP ? rimOf(hoopP).x - dir * 40 * CHAR_SCALE : null;
+          const tb = t0 + 0.32, tr = Math.max(tp + 0.1, tb + 0.45), rx = clamp(under !== null && (under - spot) * dir > 100 * CHAR_SCALE ? under : spot + dir * SCR.roll * CHAR_SCALE * sk, MIN_X, MAX_X);
+          const rw = clamp(Math.abs(rx - spot) / 480, 0.5, 1.1);
+          segs[sid].push({ t0: ta, t1: tr, act: 'screen', x0: spot, x1: spot, move: false, facing: -dir, text: null, target: null, dist0: 0, tc: tb });
+          segs[sid].push({ t0: tr, t1: tr + rw, act: 'run', x0: spot, x1: rx, move: true, facing: dir, text: null, target: null, dist0: 0, roll: true });
+          for (let t = tr + 0.13; t < tr + rw - 0.05; t += 0.26) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(spot, rx, (t - tr) / rw)) });
+          const tEnd = Math.max(sa.t + sa.dur, tr + rw + 0.9);
+          segs[sid].push({ t0: tr + rw, t1: tEnd, act: 'screen', x0: rx, x1: rx, move: false, facing: dir, text: null, target: null, dist0: 0, rolled: true });
+          segs[a.beat].push({ t0: tb - 0.22, tc: tb, t1: tb + 0.85, act: '_screened', overlay: true, screened: true, dir });
+          sfx.push({ t: tb, kind: 'thud', vol: 0.8, pan: panOf(spot) });
+        }
         for (let t = t0 + 0.13; t < t1 - 0.05; t += 0.26) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(bx, x1, (t - t0) / (t1 - t0))) });
       }
     }
@@ -1276,7 +1308,7 @@ export function charState(model, id, t) {
   const hk = (k) => holdKind(model, id, k);
   if (cur) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, stlMode: cur.stlMode ?? null });
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null, reb: cur.act === 'rebound' && cur.tc !== undefined ? t - cur.tc : null, rebLose: !!cur.rebLose, blk: cur.act === 'block' && cur.tc !== undefined ? t - cur.tc : null, rolled: !!cur.rolled, stl: cur.act === 'steal' && cur.tc !== undefined ? t - cur.tc : null, stlMode: cur.stlMode ?? null });
     if (seat) {
       // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
@@ -1483,6 +1515,30 @@ export function charState(model, id, t) {
       if (passed) pose = { ...pose, lean: lerp(pose.lean, -0.05, turn), bodyY: lerp(pose.bodyY ?? 0, -6, turn), armF: [lerp(pose.armF[0], 0.6, turn), 0.4], armB: [lerp(pose.armB[0], 0.7, turn), 0.4], expr: 'surprised' };
       guard = { bite, passed };
     }
+  }
+  // 被擋拆：轉身要追持球的人，往前衝一步撞到擋拆的人，被彈回來、手往兩邊張開、嚇一跳
+  for (const o of list.overlays ?? []) {
+    if (!o.screened || t < o.t0 || t >= o.t1 || !isPerson) continue;
+    const S = sizeK(ch) * CHAR_SCALE, a1 = EZ.o(seg(t, o.t0, o.tc)), b1 = EZ.o(seg(t, o.tc, o.tc + 0.22)), c1 = EZ.io(seg(t, o.tc + 0.35, o.t1));
+    x += o.dir * S * (14 * a1 - 26 * b1 + 12 * c1);
+    facing = o.dir;
+    const hit = b1 * (1 - c1);
+    pose = { ...pose, lean: lerp(lerp(pose.lean ?? 0, 0.3, a1 * (1 - b1)), -0.18, hit), head: lerp(pose.head ?? 0, -0.1, hit),
+      armF: [lerp(lerp(pose.armF[0], 1.2, a1), 1.9, hit), lerp(pose.armF[1], 0.35, Math.max(a1, hit))], armB: [lerp(pose.armB[0], 2.2, hit), lerp(pose.armB[1], 0.4, hit)],
+      ...(t >= o.tc ? { expr: 'wow', mouth: 0.6 * (1 - c1) } : {}) };
+    catchArms = { two: true, F: pose.armF, B: pose.armB, w: 1, look: 0 };
+  }
+  // 擋拆的人：撞到時身體晃一下；切入時、切完站著時前手舉高要球（3D 照同樣的手臂角度）
+  if (isPerson && cur?.act === 'screen' && cur.tc !== undefined) {
+    const k = Math.sin(seg(t, cur.tc - 0.02, cur.tc + 0.3) * Math.PI);
+    pose = { ...pose, lean: (pose.lean ?? 0) - 0.1 * k };
+    x -= facing * 5 * sizeK(ch) * CHAR_SCALE * k;
+    catchArms = { two: true, F: pose.armF, B: pose.armB, w: 1, look: 0, straight: 0, straightB: 0 };
+  }
+  if (isPerson && (cur?.roll || cur?.rolled)) {
+    const k = cur.roll ? EZ.io(seg(t, cur.t0 + 0.1, cur.t0 + 0.4)) : 1;
+    pose = { ...pose, armF: [lerp(pose.armF[0], 2.75, k), lerp(pose.armF[1], 0.35, k)], head: lerp(pose.head ?? 0, -0.15, k), ...(cur.rolled ? { expr: 'happy', mouth: 0.5 + 0.2 * Math.sin(t * 6) } : {}) };
+    catchArms = { two: false, F: pose.armF, B: pose.armB, w: k, look: 0, straight: 0.75 * k };
   }
   let swerve = null;
   // 運球：拿著籃球走、跑（或站著運球）時，球不在手上而是在身邊上下彈，前手跟著往下拍
