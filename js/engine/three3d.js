@@ -3,7 +3,7 @@
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
 import { PERSON_M, propM, propM3d } from './propsize.js';
-import { CHAR_SCALE, EZ, GROUND, SHOT_REL, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
+import { CHAR_SCALE, EZ, GROUND, SHOT_REL, passArms, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
 import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
@@ -176,6 +176,7 @@ export const PEOPLE_CLIPS = {
   throw: { clip: 'OverhandThrow', fit: true },
   kick: { clip: 'Idle', loop: true, kick: true },
   dribble: { clip: 'Walk', loop: true, stride: 0.75 }, // 運球：腳步照走路，拍球的手用程式擺（applyPose 的 st.dribble）
+  'throw:pass': { clip: 'Idle_Loop', loop: true, passArms: true }, // 籃球胸前傳球：站姿，雙手用程式收到胸前再往前推（core.js 的 passArms）
   'dribble:cross': { clip: 'Crouch_Fwd_Loop', loop: true, stride: 0.58, mixIdle: 0.4 }, // 運球過人換手：壓低身體往前跨（蹲著走和站姿混合，不會整個蹲到底）
   guard: { clip: 'Crouch_Idle_Loop', loop: true, guard: true, mixIdle: 0.5 }, // 防守：蹲姿和待機各半（半蹲、重心壓低），雙手用程式往兩邊張開（applyPose 的 st.guard）
   jetski: { clip: 'SitDown', hold: true, ride: true },
@@ -1132,6 +1133,7 @@ export function applyPose(inst, st, t, height) {
     const BEAT_CLIP = { cross: 'dribble:cross', burst: 'run' };
     const floorAct = (act, now = true) => (act === 'sit' && !st.seat && inst.table['sit:floor'] ? 'sit:floor'
       : act === 'dribble' && now && st.dribble?.still ? 'idle'
+      : act === 'throw' && now && st.pass && inst.table['throw:pass'] ? 'throw:pass'
       : act === 'dribble' && BEAT_CLIP[now ? st.beatPh : st.prevBeat] && inst.table[BEAT_CLIP[now ? st.beatPh : st.prevBeat]] ? BEAT_CLIP[now ? st.beatPh : st.prevBeat] : act);
     const [name, time] = clipTime(inst, floorAct(st.act), tau, st.dur ?? 1, dist, height);
     for (const ac of Object.values(inst.actions)) ac.enabled = false;
@@ -1219,6 +1221,11 @@ export function applyPose(inst, st, t, height) {
       turnSide(inst, B['UpperArm' + dSide], lerp(0.35, 0.95, up) - low * 0.3);
       if (B['LowerArm' + dSide]) turnSide(inst, B['LowerArm' + dSide], lerp(0.05, 0.45, up));
     }
+    // 籃球傳球：雙手一起從胸前往前推（和 2D 同一條曲線）
+    if (inst.table[floorAct(st.act)]?.passArms && B.UpperArmR && B.UpperArmL) {
+      const k = passArms(clamp(tau / dur), st.pass === 'bounce');
+      for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], k.up); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], k.bend); }
+    }
     // 防守：雙手往兩邊張開、往前一點；被晃的時候右手往前下方撲、上身往前傾（compile.js 的 st.guard.bite）
     if (C.guard && B.UpperArmR && B.UpperArmL) {
       const bite = st.guard?.bite ?? 0, open = 1 - 0.5 * (st.guard?.passed ? 1 : 0);
@@ -1302,7 +1309,11 @@ export function applyPose(inst, st, t, height) {
     // 放風箏：右手往風箏的方向舉高（往後上方時轉過頭頂），手肘微彎
     if (st.kite?.arm > 0 && B.UpperArmR) { const k = Math.min(1, st.kite.arm); turnSide(inst, B.UpperArmR, KITE_OUT * k, [0, 0, 1]); turnSide(inst, B.UpperArmR, Math.min(2.6, st.kite.arm) * 0.85); }
     // 接飛盤：右手往前上方伸出去
-    if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
+    // 接胸前傳球：雙手往前伸，接到後往胸口收；其他接球（飛盤）只伸右手
+    if (st.catchChest && B.UpperArmR && B.UpperArmL) {
+      const { w, give } = st.catchChest;
+      for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], lerp(1.4, 0.95, give) * w); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], lerp(0.3, 1.4, give) * w); }
+    } else if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;
     if (fl) { turnKnee(inst, 'R', 1.4 * fl); turnKnee(inst, 'L', 1.4 * fl); fixShoes(inst); }

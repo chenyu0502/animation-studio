@@ -1180,7 +1180,7 @@ test('球有彈性：落地後會再彈起來幾次、越彈越低，滾一小�
     duration: 8, scene: 'park',
     characters: [{ id: 'a', kind: 'person', x: 25 }, { id: 'b', kind: 'person', x: 70 }],
     props: [{ id: 'ball', kind: 'ball', holder: 'a' }, { id: 's', kind: 'soccer', holder: 'b' }],
-    actions: [{ t: 0.5, who: 'a', do: 'throw', prop: 'ball' }, { t: 3, who: 'b', do: 'throw', prop: 's', target: 'a' }],
+    actions: [{ t: 0.5, who: 'a', do: 'throw', prop: 'ball' }, { t: 3, who: 'b', do: 'throw', prop: 's', target: 'a', hit: true }],
   });
   const m = compile(r.script);
   const throwBall = m.projectiles.find((p) => p.prop === 'ball' && !p.bounce), b = m.projectiles.find((p) => p.prop === 'ball' && p.bounce);
@@ -1208,7 +1208,7 @@ test('足球用腳踢：丟足球改成踢；球在腳前的地上，踢出去�
   assert.equal(acts[0].do, 'kick', '丟足球應該改成踢');
   assert.equal(acts[1].do, 'kick'); assert.equal(acts[1].prop, 's', '沒寫踢什麼時踢場上的足球');
   const m = compile(r.script);
-  const p = m.projectiles.find((q) => q.kick && q.from === 'a');
+  const p = m.projectiles.find((q) => (q.kick || q.pass === 'ground') && q.from === 'a');
   const seg = m.segs.a.find((s) => s.act === 'kick');
   const st = charState(m, 'a', p.t0);
   assert.ok(Math.abs(p.x0 - st.x) < 80 && (p.x0 - st.x) * st.facing > 0, '球應該在踢的人腳前');
@@ -1817,4 +1817,38 @@ test('運球過人：接近、晃一下、壓低換手、加速切過對方；�
   const after = charState(m, 'b', burst.t1 - 0.05);
   assert.ok(after.guard.passed && after.facing === 1, '被過之後轉身看對方');
   assert.ok(charState(m, 'a', burst.t1).x > bx + 100, '真的過到對方身後');
+});
+
+test('傳球：籃球胸前傳球、擊地傳球對方雙手接住；足球貼地滾到對方腳前停住；寫砸中才打到人彈開', () => {
+  const r = normalizeScript({ title: '傳球', scene: 'park', duration: 7,
+    characters: [{ id: 'a', name: '小明', x: 25 }, { id: 'b', name: '小華', x: 70 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'sb', kind: 'soccer', x: 40 }],
+    actions: [{ t: 0.5, who: 'a', do: '傳球', prop: 'bb', target: 'b' }, { t: 2.4, who: 'b', do: '擊地傳球', prop: 'bb', target: 'a' }, { t: 4.2, who: 'a', do: '傳球', prop: 'sb', target: 'b' }] });
+  const acts = r.script.actions;
+  assert.deepEqual(acts.map((a) => a.do), ['throw', 'throw', 'kick'], '傳足球改成踢');
+  assert.ok(acts[0].dur >= 1.2, '胸前傳球有準備、出手、收手的時間');
+  assert.equal(acts[1].bouncePass, true);
+  const m = compile(r.script), P = m.projectiles;
+  const chest = P.find((p) => p.pass === 'chest'), bounce = P.find((p) => p.pass === 'bounce'), ground = P.find((p) => p.pass === 'ground');
+  assert.ok(chest && bounce && ground);
+  assert.ok(!P.some((p) => p.bounce), '傳球不會打到人彈開');
+  // 胸前傳球：平平地飛（高低差不大），到對方手上
+  const ys = [0.1, 0.5, 0.9].map((k) => flying(m, chest.t0 + (chest.t1 - chest.t0) * k).find((f) => f.prop === 'bb').wy);
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 80, '胸前傳球應該幾乎是直線');
+  assert.ok(m.propEvents.bb.some((e) => e.type === 'hold' && e.who === 'b' && Math.abs(e.t - chest.t1) < 1e-9), '對方接住');
+  const st = charState(m, 'b', chest.t1);
+  assert.ok(st.catchChest && st.catchChest.w > 0.8, '雙手接球');
+  // 擊地傳球：中途碰地
+  const low = Math.max(...[0.55, 0.62, 0.7].map((k) => flying(m, bounce.t0 + (bounce.t1 - bounce.t0) * k).find((f) => f.prop === 'bb').wy));
+  assert.ok(low > 880, '擊地傳球要碰到地面');
+  // 足球：貼地滾到對方腳前停下
+  assert.ok([0.2, 0.5, 0.8].every((k) => flying(m, ground.t0 + (ground.t1 - ground.t0) * k).find((f) => f.prop === 'sb').wy > 880), '足球貼地滾');
+  const land = m.propEvents.sb.find((e) => e.type === 'land');
+  const bx = charState(m, 'b', land.t).x;
+  assert.ok(Math.abs(land.x - bx) < 80, '球停在對方腳前');
+  assert.ok(charState(m, 'b', land.t).legKick, '對方抬腳停球');
+  // 寫明砸中：打到人彈開
+  const h = normalizeScript({ duration: 5, scene: 'park', characters: [{ id: 'a', kind: 'person', x: 25 }, { id: 'b', kind: 'person', x: 70 }],
+    props: [{ id: 'bb', kind: 'ball', holder: 'a' }], actions: [{ t: 0.5, who: 'a', do: '砸', prop: 'bb', target: 'b', hit: true }] });
+  assert.ok(compile(h.script).projectiles.some((p) => p.bounce), '砸中會彈開');
 });

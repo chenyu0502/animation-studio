@@ -1,7 +1,7 @@
 // 角色骨架：動作 → 姿勢（關節角度），姿勢 → 形狀（交給畫風去畫）。
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
-import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, shootArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, shootArms, passArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
 import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
@@ -136,7 +136,15 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'spin':
       p.sx = c(u * TAU * 2); p.armF = [Math.PI / 2, 0]; p.armB = [Math.PI / 2, 0]; p.expr = 'happy'; p.bodyY = s(u * Math.PI) * 20; break;
-    case 'throw': if (ctx.big) {
+    case 'throw': if (ctx.pass) {
+      // 籃球傳球：球收到胸前、往後收一點蓄力，前腳往傳球方向踏一步，雙手往前推直（擊地傳球往前下方），停一下再放下
+      const k = passArms(u, ctx.pass === 'bounce');
+      p.armF = [k.up, k.bend]; p.armB = [k.up - 0.08, k.bend + 0.08];
+      const step = EZ.o(seg(u, 0.38, 0.52)) * (1 - EZ.io(seg(u, 0.8, 1)));
+      p.legF = [lerp(0.05, 0.45, step), 0.1]; p.legB = [lerp(-0.05, -0.25, step), 0.15];
+      p.bodyY = -4 * k.load - 6 * step; p.lean = -0.05 * k.load + 0.2 * k.push * (1 - k.back) + (ctx.pass === 'bounce' ? 0.08 * k.push * (1 - k.back) : 0);
+      p.expr = 'focus'; p.mouth = 0.3 * k.push * (1 - k.back); break;
+    } else if (ctx.big) {
       // 舉著大雪球往前砸：雙手從頭上往前甩
       const rel = EZ.o(seg(u, 0.4, 0.62));
       p.armF = [lerp(2.95, 1.6, rel), 0.15]; p.armB = [lerp(2.85, 1.5, rel), 0.2];

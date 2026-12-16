@@ -84,7 +84,7 @@ export const KITE = { rise: 1.1, down: 0.8, dx: 220, dy: 400 };
 export const VOLLEY_HIT = 0.45, VOLLEY_UP = 205;
 const KICK_HIT = 80; // px/s²（小孩約 300px 高，大約 1 公尺 250px）
 import { animalPose, blendPose, idlePose, personPose, reachArmF } from './rig.js';
-import { ANIMAL_SCALE, CHAR_SCALE, DRIB_TOP, EZ, GROUND, SHOT_REL, W, clamp, dribbleCurve, lerp, seg } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, DRIB_TOP, EZ, PASS_REL, GROUND, SHOT_REL, W, clamp, dribbleCurve, lerp, seg } from './core.js';
 
 /** 劇本的 0..100 → 世界座標 x */
 export const stageX = (x) => (x < 0 ? OFF_LEFT_X : x > 100 ? OFF_RIGHT_X : 170 + x * 15.8);
@@ -838,6 +838,36 @@ export function compile(script) {
           propEvents[pid].push({ t: tEnd, type: 'land', x: x1 });
           sfx.push({ t: tEnd, kind: 'thud', pan: panOf(x1) });
         }
+      } else if ((a.do === 'throw' || a.do === 'kick') && !a.hit && !a.targets && a.target && byId[a.target]?.kind === 'person' && ['ball', 'soccer', 'basketball'].includes(propById[pid].kind)) {
+        // 傳球：球丟、踢給人時對方接住（不是砸中彈開）。
+        // 手拿的球（籃球、彩色球）：雙手胸前傳球，平平地飛到對方胸前（擊地傳球在 6 成的地方碰地再彈到對方腰前），對方雙手接住往胸口收；
+        // 足球：腳內側推出去，貼著地面滾到對方腳前，對方抬腳把球停住，球停在他腳前的地上
+        const kick = a.do === 'kick', to = a.target, kk = sizeK(byId[to]), k = sizeK(ch);
+        const rel = kick ? t0 + (t1 - t0) * 0.5 : t0 + (t1 - t0) * PASS_REL;
+        let x0, y0;
+        if (kick) {
+          const g = propPlaceAt(pid, t0);
+          x0 = g.holder ? here.x + facing * KICK_FOOT : g.x; y0 = BALL_FLOOR;
+          if (g.holder) propEvents[pid].push({ t: t0, type: 'drop', x: x0 });
+        } else {
+          if (propPlaceAt(pid, t0).holder !== a.who) propEvents[pid].push({ t: t0, type: 'hold', who: a.who });
+          const fx = placeAt(a.who, rel).x;
+          x0 = fx + facing * 46 * CHAR_SCALE * k; y0 = GROUND - 128 * CHAR_SCALE * k;
+        }
+        const rx = placeAt(to, rel + 0.5).x, dir = rx >= x0 ? 1 : -1;
+        const x1 = kick ? rx - dir * KICK_FOOT * kk : rx - dir * 44 * CHAR_SCALE * kk, dx = Math.abs(x1 - x0);
+        const type = kick ? 'ground' : a.bouncePass ? 'bounce' : 'chest';
+        const tEnd = rel + (kick ? clamp(dx / 1100, 0.4, 1.1) : clamp(dx / 1500, 0.28, 0.75) * (type === 'bounce' ? 1.2 : 1));
+        projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0, y0, x1, y1: kick ? BALL_FLOOR : GROUND - 122 * CHAR_SCALE * kk, pass: type, arc: type === 'chest' ? 10 + dx * 0.04 : 0, facing: dir, k: 1 });
+        propEvents[pid].push({ t: rel, type: 'fly' });
+        sfx.push({ t: rel, kind: kick ? 'kick' : 'whoosh', vol: 0.6, pan: panOf(x0) });
+        if (type === 'bounce') sfx.push({ t: rel + (tEnd - rel) * 0.62, kind: 'bounce', vol: 0.8, pan: panOf(lerp(x0, x1, 0.62)) });
+        if (kick) propEvents[pid].push({ t: tEnd, type: 'land', x: x1 });
+        else propEvents[pid].push({ t: tEnd, type: 'hold', who: to });
+        segs[to].push({ t0: tEnd - 0.35, t1: tEnd + 0.4, act: '_catch', overlay: true, catch: true, ...(kick ? { trap: true } : { chest: true }), face: -dir });
+        sfx.push({ t: tEnd, kind: kick ? 'step' : 'pickup', soft: kick, vol: 0.8, pan: panOf(x1) });
+        const sg = segs[a.who].findLast((q) => q.act === a.do && Math.abs(q.t1 - t1) < 1e-6);
+        if (sg && !kick) sg.pass = type;
       } else if (a.do === 'throw' || a.do === 'kick') {
         // 踢：球放在腳前面的地上，腳往後抬再往前踢，踢到時球從地面飛出去（低低的）
         const kick = a.do === 'kick';
@@ -1085,7 +1115,7 @@ export function charState(model, id, t) {
   const hk = (k) => holdKind(model, id, k);
   if (cur) {
     const tau = t - cur.t0, u = cur.act === 'sit' && sitNext(cur, ci) ? Math.min(0.9, seg(t, cur.t0, cur.t1)) : seg(t, cur.t0, cur.t1);
-    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null });
+    pose = poseFn(cur.act, tau, u, { time: t, dist, moving: cur.move, big: hk(t), pushLow: !!cur.pushLow, beat: cur.beatPh ?? null, pass: cur.pass ?? null });
     if (seat) {
       // 坐著做動作：下半身維持坐姿，上半身做原本的動作
       const sp = poseFn('sit', 1, 0.5, { time: t, dist, moving: false });
@@ -1144,11 +1174,30 @@ export function charState(model, id, t) {
     if (isPerson) pose.lean = (pose.lean ?? 0) + 0.2 * sway; else pose.tilt = (pose.tilt ?? 0) + 0.12 * sway;
   }
   // 被打中：往後仰一下
-  let catchK = 0;
+  let catchK = 0, catchChest = null, trapK = 0;
   for (const o of list.overlays ?? []) {
     if (t >= o.t0 && t < o.t1) {
       const k = Math.sin(seg(t, o.t0, o.t1) * Math.PI);
       // 接飛盤：前手往前上方伸出去接住
+      // 傳球：接球前先轉向傳球的人（站著的時候）
+      if (o.face && !cur?.move) facing = o.face;
+      // 接胸前傳球：雙手先往前伸、手掌朝球，接到後順勢往胸口收（緩衝），膝蓋微彎；最後接回原本拿著球的姿勢
+      if (o.catch && o.chest) {
+        const tc = o.t0 + 0.35, reach = EZ.io(seg(t, o.t0, o.t0 + 0.28)), give = EZ.io(seg(t, tc, tc + 0.22)), w = reach * (1 - EZ.io(seg(t, o.t1 - 0.15, o.t1)));
+        catchK = Math.max(catchK, w); catchChest = { w, give };
+        if (isPerson) {
+          const ta = [lerp(1.45, 1.0, give), lerp(0.3, 1.55, give)];
+          pose = { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, ta[0], w), lerp(pose.armF?.[1] ?? 0.2, ta[1], w)], armB: [lerp(pose.armB?.[0] ?? 0.2, ta[0] - 0.08, w), lerp(pose.armB?.[1] ?? 0.2, ta[1] + 0.1, w)],
+            lean: (pose.lean ?? 0) - 0.08 * give * w, bodyY: (pose.bodyY ?? 0) - 5 * give * w, expr: 'focus' };
+        }
+        continue;
+      }
+      // 停足球：前腳往前抬一點，腳底朝球把球踩停
+      if (o.catch && o.trap) {
+        trapK = Math.max(trapK, k);
+        if (isPerson) pose = { ...pose, legF: [lerp(pose.legF?.[0] ?? 0, 0.5, k), lerp(pose.legF?.[1] ?? 0, 0.35, k)], lean: (pose.lean ?? 0) + 0.06 * k, expr: 'focus' };
+        continue;
+      }
       if (o.catch) { catchK = Math.max(catchK, k); if (isPerson) pose = { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, 1.9, k), lerp(pose.armF?.[1] ?? 0.2, 0.15, k)], expr: 'happy' }; continue; }
       if (isPerson) { pose = { ...pose, lean: (pose.lean ?? 0) - (o.big ? 0.6 : 0.35) * k * (o.from === facing ? -1 : 1), expr: 'wow', mouth: 0.8 }; }
       else pose = { ...pose, tilt: (pose.tilt ?? 0) - 0.3 * k, expr: 'wow' };
@@ -1329,7 +1378,8 @@ export function charState(model, id, t) {
       if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }
   }
-  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, banana, catchK, dribble, guard, swerve, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  if (trapK > 0 && !legKick) legKick = { hip: 0.55 * trapK, knee: 0.3 * trapK };
+  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, banana, catchK, catchChest, pass: cur?.pass ?? null, dribble, guard, swerve, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
@@ -1436,6 +1486,17 @@ export function flying(model, t) {
     if (p.disc) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: -p.facing * 0.2 };
     // 排球：從頭上的手高高拋到對方頭上的手（或落地）
     if (p.vol) return { ...p, kind: model.propById[p.prop].kind, color: model.propById[p.prop].color, scale: 1, wx: lerp(p.x0, p.x1, u), wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: p.facing * u * 5 };
+    if (p.pass) {
+      // 傳球：胸前傳球幾乎是直線（帶一點弧度、往後旋）；擊地傳球往前下方碰地再彈到對方腰前；足球貼地滾過去、越滾越慢
+      const kind = model.propById[p.prop].kind, base = { ...p, kind, color: model.propById[p.prop].color, scale: 1 };
+      if (p.pass === 'ground') { const wx = lerp(p.x0, p.x1, 1 - (1 - u) ** 1.6); return { ...base, wx, wy: BALL_FLOOR, spin: (wx - p.x0) / (22 * CHAR_SCALE) }; }
+      const wx = lerp(p.x0, p.x1, u);
+      if (p.pass === 'bounce') {
+        const ub = 0.62, wy = u < ub ? lerp(p.y0, BALL_FLOOR, (u / ub) ** 1.3) : lerp(BALL_FLOOR, p.y1, 1 - (1 - (u - ub) / (1 - ub)) ** 2);
+        return { ...base, wx, wy, spin: p.facing * u * 6 };
+      }
+      return { ...base, wx, wy: lerp(p.y0, p.y1, u) - Math.sin(u * Math.PI) * p.arc, spin: -p.facing * u * 5 };
+    }
     if (p.shot) {
       // 投籃：高高的拋物線，從上面落進籃框
       const wx = lerp(p.x0, p.x1, u), arc = p.arc ?? 230 + Math.abs(p.x1 - p.x0) * 0.25;

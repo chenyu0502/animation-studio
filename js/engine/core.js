@@ -125,6 +125,16 @@ export const PEDAL_STROKE = 0.9;
  * 球先拿在胸前，起跳時投籃的手把球舉到額頭前上方（手肘在前、前臂朝上），另一手扶在球旁邊；
  * 出手時手肘伸直、手臂往前上方送出去，扶球的手稍微離開；停在出手姿勢一下再放下。
  */
+/** 籃球胸前傳球（u：0～1，PASS_REL 出手）：先把球收到胸前（手肘彎、往後收一點蓄力），出手時雙手往前推直（擊地傳球往前下方），
+ *  手腕往外翻、停在推出去的姿勢一下再放下。2D 與 3D 共用（上臂角度從下垂算起，bend 是手肘彎）。 */
+export const PASS_REL = 0.5;
+export function passArms(u, bounce = false) {
+  const prep = EZ.io(seg(u, 0, 0.3)), load = EZ.io(seg(u, 0.3, 0.42)), push = EZ.o(seg(u, 0.42, PASS_REL + 0.04)), back = EZ.io(seg(u, 0.78, 1));
+  const out = bounce ? 1.1 : 1.5;
+  const f = (a, b, c2, d) => lerp(lerp(lerp(lerp(0.3, a, prep), b, load), c2, push), d, back);
+  return { up: f(0.95, 0.85, out, 0.3), bend: f(1.75, 1.95, 0.08, 0.3), push, load, back };
+}
+
 /** 運球一拍（v：0 = 球碰地，往上 1）：球被往下推所以落地快、彈上來越來越慢；
  *  手在球快到頂時接住、跟著球往上緩衝，再壓著球往下推一段才放開，放開後手腕回到原處等球。
  *  回傳 ball、hand 都是 0（地面）到 1（手最高點）的高度比例。 */

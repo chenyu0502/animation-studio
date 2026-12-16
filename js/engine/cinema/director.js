@@ -80,7 +80,7 @@ export function planShots(model) {
 }
 
 const MOVES = new Set(['walk', 'run', 'sneak', 'chase', 'flee']);
-const INTERACT = new Set(['hug', 'give', 'throw', 'point']);
+const INTERACT = new Set(['hug', 'give', 'throw', 'kick', 'point']); // 踢球傳給人也拍兩個人（看得到球滾到對方腳下）
 const BIG = new Set(['jump', 'cheer', 'dance', 'spin', 'fall', 'surprised', 'angry']);
 
 function nearest(model, id, t) {
