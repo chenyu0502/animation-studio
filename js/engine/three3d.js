@@ -1309,10 +1309,11 @@ export function applyPose(inst, st, t, height) {
     // 放風箏：右手往風箏的方向舉高（往後上方時轉過頭頂），手肘微彎
     if (st.kite?.arm > 0 && B.UpperArmR) { const k = Math.min(1, st.kite.arm); turnSide(inst, B.UpperArmR, KITE_OUT * k, [0, 0, 1]); turnSide(inst, B.UpperArmR, Math.min(2.6, st.kite.arm) * 0.85); }
     // 接飛盤：右手往前上方伸出去
-    // 接胸前傳球：雙手往前伸，接到後往胸口收；其他接球（飛盤）只伸右手
-    if (st.catchChest && B.UpperArmR && B.UpperArmL) {
-      const { w, give } = st.catchChest;
-      for (const sd of ['R', 'L']) { turnSide(inst, B['UpperArm' + sd], lerp(1.4, 0.95, give) * w); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], lerp(0.3, 1.4, give) * w); }
+    // 接球：手臂照 2D 算好的角度（準備、伸手對準球、往身體收、放下；雙手接胸前傳球，單手接飛盤），頭跟著球抬起、低下
+    if (st.catchArms && B.UpperArmR) {
+      const { two, F, B: Bk } = st.catchArms, base = 0.15;
+      turnSide(inst, B.UpperArmR, F[0] - base); if (B.LowerArmR) turnSide(inst, B.LowerArmR, F[1] * 0.85);
+      if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85); }
     } else if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;

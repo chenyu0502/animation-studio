@@ -1837,7 +1837,18 @@ test('傳球：籃球胸前傳球、擊地傳球對方雙手接住；足球貼�
   assert.ok(Math.max(...ys) - Math.min(...ys) < 80, '胸前傳球應該幾乎是直線');
   assert.ok(m.propEvents.bb.some((e) => e.type === 'hold' && e.who === 'b' && Math.abs(e.t - chest.t1) < 1e-9), '對方接住');
   const st = charState(m, 'b', chest.t1);
-  assert.ok(st.catchChest && st.catchChest.w > 0.8, '雙手接球');
+  assert.ok(st.catchArms?.two && st.catchArms.w > 0.8, '雙手接球');
+  // 接球：對方一出手就準備（手舉到胸前、看著球），球到的時候手掌剛好在球的位置，接到後往身體收、之後放下
+  const ready = charState(m, 'b', chest.t0 + 0.2);
+  assert.ok(ready.catchArms?.w > 0.5 && ready.facing === -1, '出手後就轉向傳球的人、舉手準備');
+  assert.ok(charState(m, 'b', chest.t0 - 0.5).catchArms === null, '對方還沒準備傳之前不舉手');
+  const anc = (q) => { const S = 1.7; const p = q.pose; const lean = p.lean ?? 0; const legEnd = (l) => Math.cos(l[0]) * 54 + Math.cos(l[0] - l[1]) * 52; const hip = Math.max(legEnd(p.legF), legEnd(p.legB)) + (p.bodyY ?? 0);
+    const sx = Math.sin(lean) * 92 * 0.86 + 4, sy = hip + Math.cos(lean) * 92 * 0.86; const [a, b] = p.armF; return [q.x + q.facing * S * (sx + Math.sin(a) * 46 + Math.sin(a + b) * 44), 900 - S * (sy - Math.cos(a) * 46 - Math.cos(a + b) * 44)]; };
+  const atC = charState(m, 'b', chest.t1), hand = anc(atC);
+  assert.ok(Math.hypot(hand[0] - chest.x1, hand[1] - chest.y1) < 45, `接到時手要在球的位置（差 ${Math.round(Math.hypot(hand[0] - chest.x1, hand[1] - chest.y1))}）`);
+  const gave = charState(m, 'b', chest.t1 + 0.25);
+  assert.ok(gave.pose.armF[1] > atC.pose.armF[1] + 0.3, '接到後手肘彎、往身體收');
+  assert.equal(charState(m, 'b', chest.t1 + 1).catchArms, null, '之後放下');
   // 擊地傳球：中途碰地
   const low = Math.max(...[0.55, 0.62, 0.7].map((k) => flying(m, bounce.t0 + (bounce.t1 - bounce.t0) * k).find((f) => f.prop === 'bb').wy));
   assert.ok(low > 880, '擊地傳球要碰到地面');
