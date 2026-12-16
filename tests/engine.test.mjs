@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeScript, isBigProp } from '../js/engine/script.js';
-import { buildK, compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap } from '../js/engine/compile.js';
+import { buildK, compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap, HOOP } from '../js/engine/compile.js';
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
 import { sceneLayers, skyColors } from '../js/engine/scene.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
-import { SHOT_REL, shootArms, dribbleCurve } from '../js/engine/core.js';
+import { SHOT_REL, shootArms, dribbleCurve, CHAR_SCALE } from '../js/engine/core.js';
 import { critterOf } from '../js/engine/critters.js';
 import { ballPattern } from '../js/engine/cinema/balls3d.js';
 import { SPECIES } from '../js/engine/species.js';
@@ -1992,6 +1992,24 @@ test('快攻：抄到球後全速推進運球（球推在身體前面），接�
     props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }], actions: [{ t: 0.5, who: 'a', do: 'fast break', prop: 'bb' }] });
   assert.ok(m2.script.actions[0].fastbreak && !m2.script.actions.some((a) => a.do === 'chase'));
   assert.ok(compile(m2.script).segs.a.some((s) => s.fb));
+});
+
+test('球場：有籃球架時，人不會站到、跑到籃板後面（起始位置、跑到畫面邊、運球過人、卡位、兩個籃框）', () => {
+  const P = (xs) => xs.map((x, i) => ({ id: 'abc'[i], name: ['阿明', '小華', '大雄'][i], x }));
+  const cases = [
+    { characters: P([96, 60]), acts: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb' }] },
+    { characters: P([40, 60]), acts: [{ t: 0.5, who: 'b', do: 'run', to: 99 }] },
+    { characters: P([60, 80]), acts: [{ t: 0.5, who: 'a', do: '運球過人', prop: 'bb', target: 'b' }] },
+    { characters: P([40, 70, 80]), acts: [{ t: 0.5, who: 'a', do: '投籃', prop: 'bb', miss: true }, { t: 0.6, who: 'b', do: '卡位', target: 'c' }, { t: 0.6, who: 'c', do: '搶籃板' }] },
+    { characters: P([40, 60]), acts: [{ t: 0.5, who: 'a', do: '上籃', prop: 'bb' }, { t: 4, who: 'b', do: 'run', to: 3 }], extra: [{ id: 'h2', kind: 'hoop', x: 8 }] },
+  ];
+  for (const c of cases) {
+    const m = compile(normalizeScript({ title: 't', scene: 'park', duration: 8, characters: c.characters, props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }, ...(c.extra ?? [])], actions: c.acts }).script);
+    for (const h of m.script.props.filter((p) => p.kind === 'hoop')) {
+      const f = h.facing ?? 1, bx = stageX(h.x) + f * HOOP.board * CHAR_SCALE;
+      for (const ch of m.script.characters) for (let t = 0; t <= m.duration; t += 0.1) assert.ok((charState(m, ch.id, t).x - bx) * f > 0, `${ch.id}@${t.toFixed(1)} 在籃板後面`);
+    }
+  }
 });
 
 test('擋拆：擋拆的人站到防守的人旁邊擋住，持球的人運球切過去，防守的人轉身撞到被擋住，擋拆的人轉身切到籃框底下舉手要球', () => {

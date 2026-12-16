@@ -162,7 +162,18 @@ export const panOf = (x) => clamp((x - W / 2) / 1400, -0.85, 0.85);
 /** 音效的遠近：畫面內正常音量，畫面外離邊緣越遠越小聲（走進來的過程越來越大聲） */
 export const nearOf = (x) => Math.max(0.3, 1 - Math.max(0, -x, x - W) / 1100);
 /** 角色在舞台上能站的範圍（大型恐龍整隻要在畫面內） */
-const stageLo = (ch) => Math.max(MIN_X, bodyHalf(ch) + 30), stageHi = (ch) => Math.min(MAX_X, W - bodyHalf(ch) - 30);
+/** 球場：場上有籃球架時，人只能站在籃板前面（籃框朝向的那一邊），不會跑到籃板後面；compile 開頭依籃球架設定 */
+let CLO = MIN_X, CHI = MAX_X;
+const COURT_PAD = 34;
+function setCourt(props) {
+  CLO = MIN_X; CHI = MAX_X;
+  for (const h of props.filter((p) => p.kind === 'hoop')) {
+    const f = h.facing ?? 1, bx = stageX(h.x) + f * HOOP.board * CHAR_SCALE, m = COURT_PAD * CHAR_SCALE;
+    if (f > 0) CLO = Math.max(CLO, bx + m); else CHI = Math.min(CHI, bx - m);
+  }
+  if (CHI - CLO < 300) { CLO = MIN_X; CHI = MAX_X; }
+}
+const stageLo = (ch) => Math.max(ch.kind === 'person' ? CLO : MIN_X, bodyHalf(ch) + 30), stageHi = (ch) => Math.min(ch.kind === 'person' ? CHI : MAX_X, W - bodyHalf(ch) - 30);
 /** 角色的畫面外位置：一般大小的照 stageX；比一般大的（恐龍、大怪獸）依身寬再往外推，頭、尾巴才不會伸進畫面 */
 const offX = (ch, x) => { const w = stageX(x); return !isOff(w) ? w : w + Math.sign(w - 960) * Math.max(0, halfWidth(ch) * 2.2 - 160); };
 /** 撿東西時，手（人）或嘴（貓狗，頭在身體最前面）離身體中心多遠 */
@@ -239,6 +250,7 @@ function seatedFrom(list, i) {
 }
 
 export function compile(script) {
+  setCourt(script.props ?? []);
   const chars = script.characters;
   const byId = Object.fromEntries(chars.map((c) => [c.id, c]));
   const segs = Object.fromEntries(chars.map((c) => [c.id, []]));
@@ -350,7 +362,7 @@ export function compile(script) {
       if (Math.abs(dest - fromX) > 150) c += Math.max(0, 120 - Math.abs(x - fromX)) * 8;
       return c + Math.abs(x - dest);
     };
-    let best = clamp(dest, MIN_X, MAX_X), bestCost = cost(best);
+    let best = clamp(dest, CLO, CHI), bestCost = cost(best);
     for (let x = MIN_X; x <= MAX_X; x += 10) {
       const c = cost(x);
       if (c < bestCost - 1e-6) { best = x; bestCost = c; }
@@ -430,7 +442,7 @@ export function compile(script) {
       if (!g.holder) {
         const goal = a.do === 'dribble' && typeof a.to === 'number' ? stageX(a.to) : null;
         const dir = goal !== null && Math.abs(goal - g.x) > 20 ? (goal > g.x ? 1 : -1) : g.x >= here.x ? 1 : -1;
-        const ox = clamp(g.x - dir * KICK_FOOT, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        const ox = clamp(g.x - dir * KICK_FOOT, CLO, CHI), d = Math.abs(ox - here.x);
         if (d > 30) {
           const w = clamp(d / 320, 0.4, Math.max(0.4, a.dur * 0.4)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
           segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -510,7 +522,7 @@ export function compile(script) {
       const g = propPlaceAt(a.prop, t0);
       if (g.holder !== a.who) {
         const big = propById[a.prop].kind === 'chest' ? 46 * CHAR_SCALE : 0;
-        const side = here.x < g.x ? -1 : 1, ox = placeFor(clamp(g.x + side * (reach(ch) + big), MIN_X, MAX_X), a.who, t1, null, here.x, g.x), d = Math.abs(ox - here.x);
+        const side = here.x < g.x ? -1 : 1, ox = placeFor(clamp(g.x + side * (reach(ch) + big), CLO, CHI), a.who, t1, null, here.x, g.x), d = Math.abs(ox - here.x);
         if (d > 6) {
           const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.9)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
           segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -528,7 +540,7 @@ export function compile(script) {
       const bx = g && !g.holder ? g.x : here.x;
       const dir = tx !== null && Math.abs(tx - bx) > 20 ? (tx > bx ? 1 : -1) : facing;
       if (g && !g.holder) {
-        const ox = clamp(g.x - dir * KICK_FOOT, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        const ox = clamp(g.x - dir * KICK_FOOT, CLO, CHI), d = Math.abs(ox - here.x);
         if (d > 6) {
           const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 0.7)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
           segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -543,7 +555,7 @@ export function compile(script) {
     if (a.do === 'pickup' && a.prop && propById[a.prop] && !(ACTIONS[a.do][2])) {
       const g = propPlaceAt(a.prop, t0);
       if (!g.holder && Math.abs(g.x - here.x) > reach(ch) * 1.3) {
-        const side = here.x < g.x ? -1 : 1, ox = clamp(g.x + side * reach(ch) * 0.9, MIN_X, MAX_X), d = Math.abs(ox - here.x);
+        const side = here.x < g.x ? -1 : 1, ox = clamp(g.x + side * reach(ch) * 0.9, CLO, CHI), d = Math.abs(ox - here.x);
         const w = clamp(d / 280, 0.35, Math.max(0.35, a.dur - 0.6)), f = ox > here.x ? 1 : -1;
         segs[a.who].push({ t0, t1: t0 + w, act: d / w > 450 ? 'run' : 'walk', x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
         for (let t = t0 + 0.2; t < t0 + w - 0.05; t += 0.4) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, ox, (t - t0) / w)) });
@@ -566,7 +578,7 @@ export function compile(script) {
       }
       here.x = ox;
       let px = goal ?? g.x + dir * PUSH_SPEED * Math.max(0, t1 - t0);
-      px = clamp(px, MIN_X, MAX_X);
+      px = clamp(px, CLO, CHI);
       if ((px - g.x) * dir < 0) px = g.x;
       x1 = px - dir * gap; facing = dir; pushGap = gap;
     }
@@ -576,7 +588,7 @@ export function compile(script) {
       const taken = script.actions.filter((b) => b !== a && b.do === 'build' && b.prop === a.prop && b.t < t1 && b.t + b.dur > a.t).map((b) => Math.sign(placeAt(b.who, b.t).x - g.x));
       let side = here.x < g.x ? -1 : 1;
       if (taken.includes(side) && !taken.includes(-side)) side = -side;
-      const ox = clamp(g.x + side * (half + reach(ch) * 1.6), MIN_X, MAX_X), d = Math.abs(ox - here.x);
+      const ox = clamp(g.x + side * (half + reach(ch) * 1.6), CLO, CHI), d = Math.abs(ox - here.x);
       if (d > 6) {
         const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 1)), f = ox > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
         segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: ox, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -595,9 +607,9 @@ export function compile(script) {
     let laySeg = null, layRel = null;
     if (a.do === 'shoot' && (a.layup || a.dunk) && a.hoop && propById[a.hoop]) {
       const K = a.dunk ? DUNK : LAY, h = propById[a.hoop], rim = rimOf(h), side = h.facing ?? 1, S = CHAR_SCALE * sizeK(ch);
-      const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, MIN_X, MAX_X), take = clamp(rim.x + side * K.take * S, MIN_X, MAX_X);
+      const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, CLO, CHI), take = clamp(rim.x + side * K.take * S, CLO, CHI);
       const din = (here.x - rim.x) * side, rest = a.dunk ? DUNK.hang + DUNK.down : LAY.down;
-      let g = din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, MIN_X, MAX_X);
+      let g = din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, CLO, CHI);
       const d = Math.abs(g - here.x);
       if (d > 6) {
         const w = clamp(d / (a.fastbreak ? FB.speed : 520), 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
@@ -620,7 +632,7 @@ export function compile(script) {
     // 快攻被追：從後面全速追，晚一步才到（對方已經起跳），停在他後面，雙手撐膝蓋喘氣、抬頭看籃框
     let fbSeg = null;
     if (a.do === 'chase' && a.fbChase && fbPlan[a.fbChase]) {
-      const P = fbPlan[a.fbChase], S = CHAR_SCALE * sizeK(ch), dest = clamp(P.land + P.side * FB.trail * S, MIN_X, MAX_X);
+      const P = fbPlan[a.fbChase], S = CHAR_SCALE * sizeK(ch), dest = clamp(P.land + P.side * FB.trail * S, CLO, CHI);
       const ta = Math.min(t1 - 0.3, P.end + FB.late), f = dest > here.x ? 1 : -1;
       if (ta > t0 + 0.3 && Math.abs(dest - here.x) > 6) {
         segs[a.who].push({ t0, t1: ta, act: 'chase', x0: here.x, x1: dest, move: true, lin: true, facing: f, text: null, target: null, dist0: 0 });
@@ -633,7 +645,7 @@ export function compile(script) {
     }
     if (a.do === 'shoot' && !a.layup && !a.dunk && a.hoop && propById[a.hoop]) {
       const h = propById[a.hoop], rim = rimOf(h);
-      const side = h.facing ?? 1, spot = clamp(rim.x + side * HOOP.shot * CHAR_SCALE, MIN_X, MAX_X), d = Math.abs(spot - here.x);
+      const side = h.facing ?? 1, spot = clamp(rim.x + side * HOOP.shot * CHAR_SCALE, CLO, CHI), d = Math.abs(spot - here.x);
       if (d > 6) {
         const w = clamp(d / 300, 0.45, Math.max(0.45, a.dur - 1.1)), f = spot > here.x ? 1 : -1; // 時間不夠就跑過去（還是運著球）
         segs[a.who].push({ t0, t1: t0 + w, act: d / w > 450 ? 'run' : 'dribble', x0: here.x, x1: spot, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -667,7 +679,7 @@ export function compile(script) {
     }
     let rebSeg = null;
     if (a.do === 'rebound' && rebPlan[a.rebKey]) {
-      const R = rebPlan[a.rebKey], spot = clamp(R.xr + (a.rebLose ? R.face * 95 * CHAR_SCALE : 0), MIN_X, MAX_X), tj = R.tc - REB.lead;
+      const R = rebPlan[a.rebKey], spot = clamp(R.xr + (a.rebLose ? R.face * 95 * CHAR_SCALE : 0), CLO, CHI), tj = R.tc - REB.lead;
       const d = Math.abs(spot - here.x);
       if (d > 6) {
         const w = clamp(d / 420, 0.35, Math.max(0.35, tj - t0 - 0.3)), f = spot > here.x ? 1 : -1, act = d / w > 380 ? 'run' : 'walk';
@@ -686,7 +698,7 @@ export function compile(script) {
     // 截傳球：先站在原地盯著傳球的人，球一出手就衝進兩人中間，雙手把球抓下來、落地護球
     let stlSeg = null;
     if (a.do === 'steal' && stlPlan[a.stealKey]) {
-      const L = stlPlan[a.stealKey], spot = clamp(L.sx, MIN_X, MAX_X), d = Math.abs(spot - here.x);
+      const L = stlPlan[a.stealKey], spot = clamp(L.sx, CLO, CHI), d = Math.abs(spot - here.x);
       const step = (from, to, ta, tb) => { const f = to > from ? 1 : -1, act = Math.abs(to - from) / (tb - ta) > 380 ? 'run' : 'walk';
         segs[a.who].push({ t0: ta, t1: tb, act, x0: from, x1: to, move: true, facing: f, text: null, target: null, dist0: 0 });
         for (let t = ta + 0.13; t < tb - 0.05; t += act === 'run' ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(from, to, (t - ta) / (tb - ta))) }); };
@@ -711,7 +723,7 @@ export function compile(script) {
     if (a.do === 'boxout' && a.target && byId[a.target]) {
       const o = placeAt(a.target, t0).x, hoop = script.props.find((p) => p.kind === 'hoop');
       const dir = (hoop ? Math.sign(rimOf(hoop).x - o) : Math.sign(here.x - o)) || (here.x >= o ? 1 : -1);
-      const spot = clamp(o + dir * BOX.gap * CHAR_SCALE * (sizeK(ch) + sizeK(byId[a.target])) / 2, MIN_X, MAX_X), d = Math.abs(spot - here.x);
+      const spot = clamp(o + dir * BOX.gap * CHAR_SCALE * (sizeK(ch) + sizeK(byId[a.target])) / 2, CLO, CHI), d = Math.abs(spot - here.x);
       if (d > 6) {
         const w = clamp(d / 300, 0.35, Math.max(0.35, (t1 - t0) * 0.45)), f = spot > here.x ? 1 : -1, act = d / w > 380 ? 'run' : 'walk';
         segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: spot, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -729,7 +741,7 @@ export function compile(script) {
     if (a.do === 'board' && a.prop && propById[a.prop]) {
       const p = propById[a.prop], dir = p.drive?.from === 'right' ? -1 : 1;
       const len = (EXTRA_PROPS[p.kind]?.[3] ?? 500) * CHAR_SCALE;
-      const door = clamp(stageX(p.x) + dir * len * 0.28, MIN_X, MAX_X), d = Math.abs(door - here.x);
+      const door = clamp(stageX(p.x) + dir * len * 0.28, CLO, CHI), d = Math.abs(door - here.x);
       if (d > 6) {
         const w = clamp(d / 280, 0.45, Math.max(0.45, a.dur - 1.1)), f = door > here.x ? 1 : -1, act = d / w > 450 ? 'run' : 'walk';
         segs[a.who].push({ t0, t1: t0 + w, act, x0: here.x, x1: door, move: true, facing: f, text: null, target: null, dist0: 0 });
@@ -759,7 +771,7 @@ export function compile(script) {
           if (!fixed.length) cx = side > 0 ? Math.max(MIN_X + half, MAX_X - D) : Math.min(MAX_X - half, MIN_X + D);
           D = Math.max(half + 150 * CHAR_SCALE, Math.min(D, side > 0 ? MAX_X - cx : cx - MIN_X));
         }
-        const px = clamp(cx + side * D, MIN_X, MAX_X), lead = Math.max(0.45, a.dur - 1.1);
+        const px = clamp(cx + side * D, CLO, CHI), lead = Math.max(0.45, a.dur - 1.1);
         const walk = (id, from, to, tt) => {
           const d = Math.abs(to - from);
           if (d <= 6) return tt;
@@ -773,7 +785,7 @@ export function compile(script) {
         subj.forEach((o, i) => {
           if (i) sx += gaps[i - 1];
           if (!o.free) return;
-          const tx = clamp(sx, MIN_X, MAX_X), arrive = walk(o.id, o.x, tx, t0);
+          const tx = clamp(sx, CLO, CHI), arrive = walk(o.id, o.x, tx, t0);
           segs[o.id].push({ t0: arrive, t1, act: 'idle', x0: tx, x1: tx, move: false, facing: px > tx ? 1 : -1, text: null, target: null, dist0: 0 });
         });
         t0 = walk(a.who, here.x, px, t0);
@@ -812,7 +824,7 @@ export function compile(script) {
       // 過人後接著投籃：衝到投籃的位置就停（不要衝過頭再走回來），前提是那裡已經在對方身後夠遠
       const shot = script.actions.find((b) => b.who === a.who && b.do === 'shoot' && b.t >= t1 - 0.05 && b.t <= t1 + 0.5 && b.hoop && propById[b.hoop]);
       if (shot) {
-        const h = propById[shot.hoop], spot = clamp(rimOf(h).x + (h.facing ?? 1) * HOOP.shot * CHAR_SCALE, MIN_X, MAX_X);
+        const h = propById[shot.hoop], spot = clamp(rimOf(h).x + (h.facing ?? 1) * HOOP.shot * CHAR_SCALE, CLO, CHI);
         if ((spot - dx) * dir > 70 * CHAR_SCALE && (x1 - spot) * dir > 0) x1 = spot;
       }
       const T = t1 - t0, burstD = Math.abs(x1 - dx) + BEAT.stop * CHAR_SCALE;
@@ -838,7 +850,7 @@ export function compile(script) {
         const sa = a.screenKey !== undefined && script.actions.find((b) => b.do === 'screen' && b.screenKey === a.screenKey);
         if (sa && byId[sa.who]) {
           const sid = sa.who, sk = sizeK(byId[sid]), from = placeAt(sid, sa.t).x;
-          const spot = clamp(dx + dir * SCR.gap * CHAR_SCALE * sk, MIN_X, MAX_X);
+          const spot = clamp(dx + dir * SCR.gap * CHAR_SCALE * sk, CLO, CHI);
           let ta = sa.t;
           const d = Math.abs(spot - from);
           if (d > 6) {
@@ -851,7 +863,7 @@ export function compile(script) {
           let tp = t1;
           for (let k = 0; k <= 40; k++) { const tt = lerp(t0, t1, k / 40); if ((lerp(bx, x1, EZ.io(k / 40)) - spot) * dir > 30 * CHAR_SCALE) { tp = tt; break; } }
           const hoopP = script.props.find((p) => p.kind === 'hoop'), under = hoopP ? rimOf(hoopP).x - dir * 40 * CHAR_SCALE : null;
-          const tb = t0 + 0.32, tr = Math.max(tp + 0.1, tb + 0.45), rx = clamp(under !== null && (under - spot) * dir > 100 * CHAR_SCALE ? under : spot + dir * SCR.roll * CHAR_SCALE * sk, MIN_X, MAX_X);
+          const tb = t0 + 0.32, tr = Math.max(tp + 0.1, tb + 0.45), rx = clamp(under !== null && (under - spot) * dir > 100 * CHAR_SCALE ? under : spot + dir * SCR.roll * CHAR_SCALE * sk, CLO, CHI);
           const rw = clamp(Math.abs(rx - spot) / 480, 0.5, 1.1);
           segs[sid].push({ t0: ta, t1: tr, act: 'screen', x0: spot, x1: spot, move: false, facing: -dir, text: null, target: null, dist0: 0, tc: tb });
           segs[sid].push({ t0: tr, t1: tr + rw, act: 'run', x0: spot, x1: rx, move: true, facing: dir, text: null, target: null, dist0: 0, roll: true });
@@ -943,7 +955,7 @@ export function compile(script) {
           const k = sizeK(ch), at = (u) => t0 + (t1 - t0) * u;
           for (const [u, v] of [[0.14, 0.5], [0.42, 0.7], [0.62, 0.5]]) sfx.push({ t: at(u), kind: 'bounce', vol: v, pan: panOf(here.x) });
           const rel = at(TRICK_KICK), b0 = trickAt(here.x, facing, TRICK_KICK, k);
-          const toX = a.target && byId[a.target] ? placeAt(a.target, rel + 0.4).x : clamp(b0.x + facing * 420, MIN_X, MAX_X);
+          const toX = a.target && byId[a.target] ? placeAt(a.target, rel + 0.4).x : clamp(b0.x + facing * 420, CLO, CHI);
           const tEnd = rel + clamp(Math.abs(toX - b0.x) / 1700, 0.3, 0.7);
           projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: b0.x, x1: toX, y0: b0.y, hit: a.target && byId[a.target] ? a.target : null, high: 1, facing, k: 1, kick: true });
           propEvents[pid].push({ t: rel, type: 'fly' });
@@ -981,7 +993,7 @@ export function compile(script) {
         } else {
           // 沒人接：落在對方前面（自己托球就落在自己前面）的地上，彈幾下滾停
           const recv = a.target && byId[a.target] && a.target !== a.who ? placeAt(a.target, rel + 1).x : null;
-          const x1 = clamp(recv !== null ? recv - f * 60 * CHAR_SCALE : me.x + f * 70 * CHAR_SCALE, MIN_X, MAX_X), dx = Math.abs(x1 - me.x);
+          const x1 = clamp(recv !== null ? recv - f * 60 * CHAR_SCALE : me.x + f * 70 * CHAR_SCALE, CLO, CHI), dx = Math.abs(x1 - me.x);
           const tEnd = rel + clamp(0.8 + dx / 1400, 0.9, 1.5);
           projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: me.x, y0: me.y, x1, y1: BALL_FLOOR, vol: true, arc: dx < 60 ? 150 * CHAR_SCALE : 110 + dx * 0.1, facing: f, k: 1, floor: true });
           const b = bounceOf(tEnd, x1, f, 0, pid, 1);
@@ -1022,7 +1034,7 @@ export function compile(script) {
         const rw = a.rebBy?.[0] && byId[a.rebBy[0]];
         if (bw) {
           // 蓋火鍋：球剛出手往上飛，就被跳起來的人一手拍到，「啪」一聲往投籃的人後面斜斜地往下飛，落地彈幾下
-          const kb = sizeK(bw), xb = clamp(from.x - side * BLK.gap * CHAR_SCALE, MIN_X, MAX_X);
+          const kb = sizeK(bw), xb = clamp(from.x - side * BLK.gap * CHAR_SCALE, CLO, CHI);
           const xh = xb + side * BLK.reach * CHAR_SCALE * kb, yh = GROUND - BLK.h * CHAR_SCALE * kb, tc = rel + BLK.t;
           const x0 = from.x + from.facing * 14 * CHAR_SCALE, x2 = clamp(xh + side * BLK.fly * CHAR_SCALE, -100, W + 100);
           projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tc, x0, x1: xh, y0: GROUND - 250 * CHAR_SCALE, y1: yh, shot: true, arc: 12 * CHAR_SCALE, facing: from.facing, k: 1 });
@@ -1036,7 +1048,7 @@ export function compile(script) {
           // 有人搶籃板：球打框往球場彈起來，落到搶籃板的人跳起來的手上（不落地）
           sfx.push({ t: tEnd, kind: 'clank', pan: panOf(rim.x) });
           autoFx.push({ t: tEnd + 0.1, kind: 'sweat', at: a.who, auto: true });
-          const kk = sizeK(rw), xr = clamp(rim.x + side * REB.out * CHAR_SCALE, MIN_X, MAX_X), xc = xr - side * REB.reach * CHAR_SCALE * kk, yc = GROUND - REB.h * CHAR_SCALE * kk;
+          const kk = sizeK(rw), xr = clamp(rim.x + side * REB.out * CHAR_SCALE, CLO, CHI), xc = xr - side * REB.reach * CHAR_SCALE * kk, yc = GROUND - REB.h * CHAR_SCALE * kk;
           const tc = tEnd + REB.out2;
           projectiles.push({ prop: pid, from: null, t0: tEnd, t1: tc, x0: aimX, x1: xc, y0: rim.y - 4, y1: yc, shot: true, arc: 60 * CHAR_SCALE, facing: side, k: 1 });
           propEvents[pid].push({ t: tc, type: 'hold', who: rw.id });
@@ -1069,7 +1081,7 @@ export function compile(script) {
         const to = a.target && byId[a.target] ? a.target : null;
         const rx = to ? placeAt(to, rel + 0.8).x : null, dir = rx !== null ? (rx >= from.x ? 1 : -1) : facing;
         const kk = to ? sizeK(byId[to]) : 1;
-        const x1 = to ? rx - dir * 55 * CHAR_SCALE * kk : clamp(from.x + dir * 620, MIN_X, MAX_X), dx = Math.abs(x1 - from.x);
+        const x1 = to ? rx - dir * 55 * CHAR_SCALE * kk : clamp(from.x + dir * 620, CLO, CHI), dx = Math.abs(x1 - from.x);
         const tEnd = rel + clamp(dx / 850, 0.6, 1.6);
         projectiles.push({ prop: pid, from: a.who, t0: rel, t1: tEnd, x0: from.x + dir * 40 * CHAR_SCALE * k, y0: GROUND - 130 * CHAR_SCALE * k, x1, y1: to ? GROUND - 140 * CHAR_SCALE * kk : GROUND - 6, disc: true, arc: 40 + dx * 0.05, facing: dir, k: 1 });
         propEvents[pid].push({ t: rel, type: 'fly' });
@@ -1123,7 +1135,7 @@ export function compile(script) {
           segs[sw.id].push({ t0: tEnd - 0.4, tc: tEnd, t1: tEnd + 0.9, act: '_catch', overlay: true, catch: true, hands: 'two', bx: x1, by: proj.y1, proj, face: -dir });
           segs[to].push({ t0: rel - 0.2, tc: tEnd, t1: tEnd + 1.1, act: '_stolen', overlay: true, stolen: true, ready: true, face: -dir });
           autoFx.push({ t: tEnd + 0.3, kind: 'sweat', at: to, auto: true });
-          stlPlan[a.stealKey] = { mode: 'pass', tc: tEnd, sx: clamp(x1 + dir * 64 * CHAR_SCALE * sk, MIN_X, MAX_X), face: -dir, rel };
+          stlPlan[a.stealKey] = { mode: 'pass', tc: tEnd, sx: clamp(x1 + dir * 64 * CHAR_SCALE * sk, CLO, CHI), face: -dir, rel };
         } else segs[to].push(kick ? { t0: rel, tc: tEnd, t1: tEnd + 0.35, act: '_catch', overlay: true, catch: true, trap: true, face: -dir }
           : { t0: rel - 0.35, tc: tEnd, t1: tEnd + 0.95, act: '_catch', overlay: true, catch: true, hands: 'two', bx: x1, by: proj.y1, proj, face: -dir });
         sfx.push({ t: tEnd, kind: kick ? 'step' : 'pickup', soft: kick, vol: 0.8, pan: panOf(x1) });
