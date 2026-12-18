@@ -2193,3 +2193,30 @@ test('編輯劇本：系統自動補的動作標 gen；整理過的劇本再套�
   assert.deepEqual(o1.actions.find((a) => a.do === 'throw').targets, ['a', 'b']);
   assert.deepEqual(o2.props.find((p) => p.id === 'bus').drive, { arrive: 2, leave: 9, from: 'right' });
 });
+
+test('每個動作都可以帶台詞：做動作時冒出對話框（太短的留到念得完），也會配音，但動作不會被拉長', () => {
+  const { script } = normalizeScript({
+    duration: 8, scene: 'park',
+    characters: [{ id: 'a', name: '小明', kind: 'person' }, { id: 'b', name: '小華', kind: 'person' }],
+    actions: [
+      { t: 0.5, who: 'a', do: 'jump', text: '我跳得好高喔' },
+      { t: 3, who: 'b', do: 'wave' },
+      { t: 4, who: 'a', do: 'talk', text: '你好' },
+    ],
+  });
+  const jump = script.actions.find((x) => x.do === 'jump');
+  assert.equal(jump.text, '我跳得好高喔');
+  const model = compile(script);
+  assert.equal(charState(model, 'a', 0.7).talking?.text, '我跳得好高喔');
+  // 跳只有不到一秒，對話框留到念得完
+  assert.ok(jump.t + jump.dur < 1.8);
+  assert.equal(charState(model, 'a', 1.8).talking?.text, '我跳得好高喔');
+  assert.equal(charState(model, 'a', 3.5).talking, null);
+  assert.equal(charState(model, 'b', 3.2).talking, null);
+  assert.equal(charState(model, 'a', 4.3).talking?.text, '你好');
+  const lines = voiceLines(script);
+  assert.deepEqual(lines.map((l) => l.text), ['我跳得好高喔', '你好']);
+  const s2 = retimeForVoices(script, lines, [3, 3]);
+  assert.equal(s2.actions.find((x) => x.do === 'jump').dur, jump.dur);
+  assert.ok(s2.actions.find((x) => x.do === 'talk').dur > 3);
+});

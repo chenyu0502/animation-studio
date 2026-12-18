@@ -1356,6 +1356,9 @@ export function compile(script) {
   return model;
 }
 
+/** 台詞至少要顯示幾秒才念得完 */
+const readSecs = (text) => Math.min(4, 0.9 + 0.2 * [...String(text)].length);
+
 /** 角色在 t 秒的完整狀態：位置、面向、姿勢、手上的道具、正在說的話 */
 export function charState(model, id, t) {
   const ch = model.byId[id];
@@ -1716,7 +1719,16 @@ export function charState(model, id, t) {
       : { ...pose, armF: [lerp(pose.armF?.[0] ?? 0.2, arm, r), lerp(pose.armF?.[1] ?? 0.2, 0.2, r)], head: (pose.head ?? 0) - 0.3 * up, expr: 'happy' };
     hold = null;
   }
-  const talking = say && (say.act === 'talk' || say.phoneTalk) && say.text ? { text: say.text, u: seg(t, say.t0, say.t1), t0: say.t0, t1: say.t1, target: say.target ?? null } : null;
+  let talking = say && (say.act === 'talk' || say.phoneTalk) && say.text ? { text: say.text, u: seg(t, say.t0, say.t1), t0: say.t0, t1: say.t1, target: say.target ?? null } : null;
+  // 其他動作帶的台詞（邊跑邊喊、投籃時說話…）：動作開始時冒出對話框；動作太短時留到念得完（沒有在說話時）
+  if (!talking) {
+    for (const s of list) {
+      if (s.t0 > t) break;
+      if (!s.text || s.act === 'talk' || s.phoneTalk) continue;
+      const t1 = s.t0 + Math.max(s.t1 - s.t0, readSecs(s.text));
+      if (t < t1) talking = { text: s.text, u: seg(t, s.t0, t1), t0: s.t0, t1, target: s.target ?? null };
+    }
+  }
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
   if (seat) {

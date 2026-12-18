@@ -215,7 +215,7 @@ function browserSpeech(f) {
   state.spoken = f;
   const byId = state.model.byId;
   for (const a of state.script.actions) {
-    if (a.do !== 'talk' || !a.text || a.t < t0 || a.t > t1) continue;
+    if (!a.text || a.t < t0 || a.t > t1) continue;
     const u = new SpeechSynthesisUtterance(a.text);
     u.lang = 'zh-TW';
     u.pitch = Math.min(2, SPEECH_PITCH[byId[a.who]?.voice] ?? 1.2);

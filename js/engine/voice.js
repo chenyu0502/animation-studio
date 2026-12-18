@@ -14,7 +14,7 @@ export function voiceLines(script) {
   const byId = Object.fromEntries(script.characters.map((c) => [c.id, c]));
   return script.actions
     .map((a, index) => ({ a, index }))
-    .filter(({ a }) => a.do === 'talk' && a.text && byId[a.who])
+    .filter(({ a }) => a.text && byId[a.who])
     .sort((x, y) => x.a.t - y.a.t)
     .slice(0, MAX_VOICE_LINES)
     .map(({ a, index }) => ({ index, t: a.t, text: a.text, speaker: byId[a.who].name, voice: byId[a.who].voice ?? 'boy' }));
@@ -32,6 +32,7 @@ export function retimeForVoices(script, lines, seconds) {
   const order = lines.map((l, i) => ({ l, sec: seconds[i] })).filter((x) => x.sec != null).sort((x, y) => s.actions[x.l.index].t - s.actions[y.l.index].t);
   for (const { l, sec } of order) {
     const talk = s.actions[l.index];
+    if (talk.do !== 'talk') continue; // 其他動作帶的台詞：動作照原本的長度，語音念完就好
     const need = sec + VOICE_DELAY + 0.2;
     const extra = Math.max(0, need - talk.dur);
     if (!extra) continue;
@@ -64,7 +65,7 @@ export function attachVoices(script, lines, clips) {
   lines.forEach((l, i) => {
     const c = clips[i];
     if (!c) return;
-    const talk = script.actions.find((a) => a.do === 'talk' && a.text === l.text && script.characters.find((ch) => ch.id === a.who)?.name === l.speaker && !out.some((o) => o.action === a));
+    const talk = script.actions.find((a) => a.text === l.text && script.characters.find((ch) => ch.id === a.who)?.name === l.speaker && !out.some((o) => o.action === a));
     if (talk) out.push({ action: talk, t: talk.t + VOICE_DELAY, data: decodePcm(c.pcm), rate: c.sampleRate });
   });
   return out.map(({ t, data, rate }) => ({ t, data, rate }));

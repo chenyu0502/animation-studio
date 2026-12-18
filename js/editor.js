@@ -14,7 +14,7 @@ const opt = (value, label, sel) => el('option', { value, textContent: label, sel
 /** 動作會用到哪些欄位（看 ACTIONS 的說明寫了什麼） */
 function fieldsOf(key) {
   const d = ACTIONS[key]?.[0] ?? '';
-  return { target: /target|對象|填人/.test(d), prop: /prop/.test(d), to: !!ACTIONS[key]?.[2] || /寫 to/.test(d), text: key === 'talk' || /text/.test(d) };
+  return { target: /target|對象|填人/.test(d), prop: /prop/.test(d), to: !!ACTIONS[key]?.[2] || /寫 to/.test(d), text: true }; // 每個動作都可以帶台詞（做動作時說的話）
 }
 /** JSON.parse 的錯誤訊息 → 第幾行、第幾個字 */
 export function jsonErrorAt(text, e) {
@@ -178,7 +178,7 @@ export function createEditor(io) {
       more.append(field('到', to, 'ed-to'));
     }
     if (need.text || a.text != null) {
-      const tx = el('input', { type: 'text', value: a.text ?? '', placeholder: '要說的話' });
+      const tx = el('input', { type: 'text', value: a.text ?? '', maxLength: 40, placeholder: k === 'talk' ? '要說的話' : '做這個動作時說的話（可以空白）' });
       tx.onchange = () => { if (tx.value.trim()) a.text = tx.value.trim(); else delete a.text; setDirty(true); };
       more.append(field('台詞', tx, 'ed-text'));
     }
