@@ -140,7 +140,16 @@ export function createEditor(io) {
       r?.scrollIntoView({ block: 'nearest' }); r?.querySelector('.ed-t')?.focus();
       dirtyMsg.textContent = `已複製到 ${dupe.t} 秒，有修改還沒套用`;
     };
-    const head = el('div', { className: 'ed-head' }, jump, t, who, doS, copy, del);
+    // 拖曳換順序（手機用手指按住 ⠿ 拖；鍵盤在 ⠿ 上按 ↑↓）
+    const grip = el('button', { type: 'button', className: 'ed-drag', title: '按住拖曳調整順序（或按 ↑↓）', textContent: '⠿' });
+    grip.setAttribute('aria-label', '調整順序');
+    grip.addEventListener('pointerdown', (e) => startDrag(e, row, a));
+    grip.onkeydown = (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      if (reorder(a, order().indexOf(a) + (e.key === 'ArrowUp' ? -1 : 1))) list.querySelector(`.ed-row[data-i="${src.actions.indexOf(a)}"] .ed-drag`)?.focus();
+    };
+    const head = el('div', { className: 'ed-head' }, grip, jump, t, who, doS, copy, del);
 
     const more = el('div', { className: 'ed-more' });
     const dur = num(a.dur, 0.1, 0.3); dur.placeholder = String(ACTIONS[k][1]); dur.title = '持續秒數（空白用預設）';
@@ -186,13 +195,65 @@ export function createEditor(io) {
     return row;
   }
 
+  /** 可以改的動作，照畫面上的順序（時間一樣的照原本先後） */
+  const order = () => src.actions.map((a, i) => [a, i]).sort((p, q) => (Number(p[0].t) || 0) - (Number(q[0].t) || 0) || p[1] - q[1]).map((x) => x[0]);
+  /**
+   * 把動作 a 移到第 q 個。時間點不動，動作照新的順序填進去：
+   * 例如 1 秒 A、3 秒 B、5 秒 C，把 C 拖到最前面 → 1 秒 C、3 秒 A、5 秒 B
+   */
+  function reorder(a, q) {
+    const ord = order(), p = ord.indexOf(a);
+    if (p < 0 || q < 0 || q >= ord.length || q === p) return false;
+    const times = ord.map((x) => Number(x.t) || 0);
+    ord.splice(p, 1); ord.splice(q, 0, a);
+    ord.forEach((x, i) => { x.t = times[i]; });
+    src.actions = ord;
+    focus = q;
+    setDirty(true); render();
+    list.querySelector(`.ed-row[data-i="${q}"]`)?.scrollIntoView({ block: 'nearest' });
+    dirtyMsg.textContent = `已移到第 ${q + 1} 個（${a.t} 秒），有修改還沒套用`;
+    return true;
+  }
+  function startDrag(e, row, a) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const grip = e.currentTarget;
+    grip.setPointerCapture?.(e.pointerId);
+    const ed = [...list.querySelectorAll('.ed-row:not(.gen)')], others = ed.filter((r) => r !== row);
+    const p = ed.indexOf(row), y0 = e.clientY, s0 = list.scrollTop;
+    let q = p, y = y0, moved = false;
+    row.classList.add('dragging');
+    const place = () => {
+      row.style.transform = `translateY(${y - y0 + list.scrollTop - s0}px)`;
+      q = others.filter((r) => { const b = r.getBoundingClientRect(); return y > b.top + b.height / 2; }).length;
+      for (const r of others) r.classList.remove('drop-before', 'drop-after');
+      if (q === p) return;
+      if (q < others.length) others[q].classList.add('drop-before'); else others.at(-1)?.classList.add('drop-after');
+    };
+    // 拖到清單上下邊緣：自動捲動
+    const tick = setInterval(() => {
+      const b = list.getBoundingClientRect();
+      const d = y < b.top + 36 ? -10 : y > b.bottom - 36 ? 10 : 0;
+      if (d && moved) { list.scrollTop += d; place(); }
+    }, 30);
+    const mv = (ev) => { y = ev.clientY; if (Math.abs(y - y0) > 3) moved = true; if (moved) place(); };
+    const end = (ev) => {
+      clearInterval(tick);
+      grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
+      row.classList.remove('dragging'); row.style.transform = '';
+      for (const r of others) r.classList.remove('drop-before', 'drop-after');
+      if (ev.type === 'pointerup' && moved && q !== p) reorder(a, q);
+    };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  }
+
   /** 系統自動補的動作：淡淡地列出來，不能改 */
   function genEl(a) {
     const k = a.do, extra = a.target ? ` → ${nameOf(a.target)}` : typeof a.to === 'number' ? ` → ${Math.round(a.to)}` : '';
     const row = el('div', { className: 'ed-row gen', title: '系統自動補的動作（套用時會依劇本重新產生）' });
     const jump = el('button', { type: 'button', className: 'ed-jump', title: '跳到這個時間', textContent: '▶' });
     jump.onclick = () => io.seek(a.t);
-    row.append(el('div', { className: 'ed-head' }, jump, el('span', { className: 'ed-gen', textContent: `${a.t.toFixed(1)}　${nameOf(a.who)}　${short(ACTIONS[k]?.[0] ?? k)}${extra}　（自動）` })));
+    row.append(el('div', { className: 'ed-head' }, el('span'), jump, el('span', { className: 'ed-gen', textContent: `${a.t.toFixed(1)}　${nameOf(a.who)}　${short(ACTIONS[k]?.[0] ?? k)}${extra}　（自動）` })));
     row.dataset.t0 = a.t; row.dataset.t1 = a.t + a.dur; row.dataset.who = a.who;
     return row;
   }
