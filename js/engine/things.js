@@ -13,6 +13,8 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0, real = false)
   const eat = p.eatK ?? 0;
   const sz = s * (1 - eat * 0.6);
   const R = (P) => (spin ? xform(P, x, y, spin) : P);
+  // 看書（手上的書帶著翻頁進度 flip）：畫成攤開、會翻頁的書；平常拿著的書照舊用書的圖
+  if (p.kind === 'book' && p.flip != null) return drawOpenBook(pt, k, x, y, real && propM('openbook') ? propPx2d('openbook', sz) : 76 * sz, c ?? '#3b6fd4', p.flip);
   if (artProp(pt, p, x, y, sz, facing, spin, real)) return;
   switch (p.kind) {
     case 'ball': {
@@ -285,6 +287,36 @@ function drawHoop(pt, k, x, y, s, f) {
   pt.line(ellipsePts(rx, rimY, 30 * s, 7 * s, 0, 24).concat([[rx + 30 * s, rimY]]), '#f07a2c', 5 * s, { key: k + 'rim' });
   pt.line([[bx, rimY], [rx - f * 30 * s, rimY]], '#f07a2c', 5 * s, { key: k + 'rb', outline: false });
 }
+
+/**
+ * 攤開的書（正面朝鏡頭）：L 是攤開的總寬度，中心在手上面一點。後面是硬殼封面，左右兩頁往中間的書背微微往下凹，
+ * 頁面上幾行字、左頁一張小插圖。翻頁（flip 0～1）：右頁那一張繞書背翻到左邊，寬度照 cos 變窄再變寬，翻到一半時抬高、顏色暗一點（翻起來的背光面）
+ */
+function drawOpenBook(pt, k, x, y, L, col, flip) {
+  const w = L / 2, h = L * 0.66, cx = x, top = y - h * 0.62, bot = top + h, sag = h * 0.05;
+  const ink = '#9a8f80', paper = '#fbf6e8';
+  // 一頁：從書背 (cx) 到外側 ex，外側高 lift；書背那邊往下凹 sag
+  const page = (ex, lift = 0) => [[cx, top + sag], [ex, top - lift], [ex, bot - lift], [cx, bot + sag]];
+  pt.fill([[cx - w - L * 0.03, top - h * 0.04], [cx + w + L * 0.03, top - h * 0.04], [cx + w + L * 0.03, bot + h * 0.06], [cx - w - L * 0.03, bot + h * 0.06]], col, { key: k + 'bc' });
+  const lines = (ex, from, n, key, lift = 0) => {
+    for (let i = from; i < n; i++) {
+      const v = 0.18 + i * 0.11, x0 = cx + (ex - cx) * 0.14, x1 = cx + (ex - cx) * 0.86, y0 = top + sag + (bot - top) * v, y1 = top - lift + (bot - top) * v;
+      pt.line([[x0, lerp2(y0, y1, 0.14)], [x1, lerp2(y0, y1, 0.86)]], ink, Math.max(1, L * 0.012), { key: k + key + i, outline: false });
+    }
+  };
+  pt.fill(page(cx - w), paper, { key: k + 'bl' });
+  pt.fill([[cx - w * 0.78, top + h * 0.12], [cx - w * 0.32, top + h * 0.11], [cx - w * 0.32, top + h * 0.33], [cx - w * 0.78, top + h * 0.34]], '#7fb0d8', { key: k + 'bp', outline: false });
+  lines(cx - w, 3, 8, 'll');
+  pt.fill(page(cx + w), paper, { key: k + 'br' });
+  lines(cx + w, 0, 8, 'lr');
+  if (flip > 0 && flip < 0.97) {
+    const a = flip * Math.PI, ex = cx + w * Math.cos(a), lift = Math.sin(a) * h * 0.08;
+    pt.fill(page(ex, lift), flip < 0.5 ? paper : '#ece4d0', { key: k + 'bt' });
+    if (Math.abs(Math.cos(a)) > 0.25) lines(ex, 0, 8, 'lt', lift);
+  }
+  pt.line([[cx, top + sag], [cx, bot + sag]], shade(col, -0.25), Math.max(1.5, L * 0.015), { key: k + 'bs', outline: false });
+}
+const lerp2 = (a, b, t) => a + (b - a) * t;
 
 /** 道具的圖往 y 下面延伸多少（sz 單位）：球這類置中對齊的圖，放在地上時下半顆在 y 下面 */
 export const propFoot = (kind) => { const b = ART_BOX[kind]; return b ? b[2] + b[0] * (1 - b[1]) : 0; };
