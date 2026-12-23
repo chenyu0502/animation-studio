@@ -166,6 +166,10 @@ export const PEOPLE_CLIPS = {
   harvest: { clip: 'Farm_Harvest', loop: true },
   phone: { clip: 'Idle_TalkingPhone_Loop', loop: true },
   push: { clip: 'Push_Loop', loop: true },
+  // 看報紙：站著（或坐著）待機，雙手照 2D 的角度拿在胸前（catchArms），低頭看
+  read: { clip: 'Idle_Loop', loop: true, read: true },
+  // 玩呼拉圈：站著待機，雙手照 2D 舉高（catchArms），骨盆前後扭、上身反方向擺，腰上一個 3D 呼拉圈繞著轉（hulaHoop）
+  hula: { clip: 'Idle_Loop', loop: true, hula: true },
   point: { clip: 'Shoot_OneHanded', hold: true },
   // 坐下、躺下：KayKit 的坐下＋坐著（Sit_Chair，坐在椅子上；沒有座位時坐在地上 Sit_Floor）、躺下＋躺著（Lie）
   sit: { clip: 'Sit_Chair', hold: true, blend: 0.45 },
@@ -1125,6 +1129,52 @@ function cameraArms(inst, k) {
     aimBone(inst, lo, v.set(side * A.lo[0], A.lo[1], A.lo[2]).normalize().clone(), k);
   }
 }
+/**
+ * 玩呼拉圈：骨盆跟著圈前後傾（腿往反方向補回來，腳不動）、上身反方向擺；
+ * hoop 時在腰上放一個 3D 呼拉圈（12 段粉紅、黃色相間的圓環），圈心繞著腰轉、和腰貼著的那邊相反
+ */
+function hulaHips(inst, ph, k, hoop, color) {
+  const B = inst.bones, { THREE } = T, a = 0.12 * Math.cos(ph) * k, r = 0.06 * Math.sin(ph) * k;
+  if (B.Hips) { turnSide(inst, B.Hips, a); turnSide(inst, B.Hips, r, [0, 0, 1]); }
+  turnHip(inst, 'R', -a); turnHip(inst, 'L', -a);
+  const torso = B.Torso ?? B.Chest ?? B.Spine;
+  if (torso) { turnSide(inst, torso, -a * 1.3); turnSide(inst, torso, -r * 1.3, [0, 0, 1]); }
+  fixShoes(inst);
+  if (!hoop || !B.Hips) return;
+  if (!inst.hoop) {
+    const g = new THREE.Group(), n = 12;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 6, 6, (Math.PI * 2) / n), new THREE.MeshStandardMaterial({ color: i % 2 ? '#f2c230' : color ?? '#f04f8a', roughness: 0.45 }));
+      m.rotation.z = (i * Math.PI * 2) / n; g.add(m);
+    }
+    g.rotation.x = Math.PI / 2; // 圓環本來立在 xy 平面，轉平
+    const holder = new THREE.Group(); holder.add(g);
+    inst.root.add(holder); inst.hoop = holder;
+  }
+  // 大小、位置用模型座標：頭的高度當身高，圈的半徑約身高的 0.28，在腰（骨盆上面一點）的高度
+  inst.root.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), hip = inst.root.worldToLocal(B.Hips.getWorldPosition(v).clone()), H = B.Head ? inst.root.worldToLocal(B.Head.getWorldPosition(v)).y : hip.y * 1.9;
+  const R = 0.28 * H, off = 0.12 * H, hp = inst.hoop;
+  hp.visible = true; hp.scale.setScalar(R);
+  hp.position.set(hip.x + off * Math.cos(ph), hip.y + 0.1 * H, hip.z + off * Math.sin(ph));
+  hp.rotation.set(0.18 * Math.sin(ph), 0, -0.18 * Math.cos(ph));
+}
+/** 看報紙：上臂往前下、手肘彎，前臂往前往內，兩手在胸前拿著攤開的報紙 */
+export const READ_AIM = { up: [0.2, -0.75, 0.6], lo: [-0.45, 0.3, 0.85] };
+/** 玩呼拉圈：雙手往兩側張開、稍微抬高，手肘往上彎（保持平衡） */
+export const HULA_AIM = { up: [0.9, 0.25, 0.1], lo: [0.8, 0.5, 0.2] };
+function aimArms(inst, A, k) {
+  if (!k) return;
+  const B = inst.bones, { THREE } = T, v = new THREE.Vector3();
+  inst.root.updateMatrixWorld(true);
+  for (const s of ['L', 'R']) {
+    const up = B['UpperArm' + s], lo = B['LowerArm' + s];
+    if (!up || !lo) continue;
+    const side = Math.sign(inst.root.worldToLocal(up.getWorldPosition(v)).x) || (s === 'L' ? 1 : -1);
+    aimBone(inst, up, v.set(side * A.up[0], A.up[1], A.up[2]).normalize().clone(), k);
+    aimBone(inst, lo, v.set(side * A.lo[0], A.lo[1], A.lo[2]).normalize().clone(), k);
+  }
+}
 /** 把上一格疊加過的骨頭放回動畫算出來的值 */
 function undoTurns(inst) {
   if (!inst.turned?.size && !inst.moved?.size) return;
@@ -1134,6 +1184,7 @@ function undoTurns(inst) {
 }
 
 export function applyPose(inst, st, t, height) {
+    if (inst.hoop) inst.hoop.visible = false;
     // 動畫：目前動作與前一個動作交叉淡入
     let tau = st.tau ?? 0;
     const dist = st.dist ?? 0;
@@ -1212,6 +1263,9 @@ export function applyPose(inst, st, t, height) {
       shrugArms(inst, k);
       if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
     }
+    // 看報紙：低頭看胸前的報紙
+    if (C.read) { const k = EZ.io(clamp(tau / 0.35)); aimArms(inst, READ_AIM, k); if (B.Head) turnSide(inst, B.Head, 0.4 * k); }
+    if (C.hula && st.pose?.hula != null) { const k = EZ.o(clamp(tau / 0.3)); aimArms(inst, HULA_AIM, k); hulaHips(inst, st.pose.hula, k, st.hold?.kind === 'hulahoop', st.hold?.color); }
     if (C.camera) cameraArms(inst, EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3))));
     // 看著說話的對象（lookTargets）：頭轉六成、上身轉四成；對方在背後時轉多一點。繞模型的上下軸轉，兩種骨架都一樣
     if (st.look && !inst.animal && B.Head) {
@@ -1527,7 +1581,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   ctx.drawImage(opt.tint ? tinted(renderer.domElement, opt.tint) : renderer.domElement, px0, py0);
   ctx.restore();
   // 手上的道具畫在角色前面
-  for (const { ch, st } of list) if (st.hold && anchors[ch.id]) drawHeld(st.hold, anchors[ch.id].hand[0], anchors[ch.id].hand[1], anchors[ch.id].scale, st.facing);
+  for (const { ch, st } of list) if (st.hold && anchors[ch.id] && !(st.hold.kind === 'hulahoop' && st.act === 'hula')) drawHeld(st.hold, anchors[ch.id].hand[0], anchors[ch.id].hand[1], anchors[ch.id].scale, st.facing);
   return anchors;
 }
 

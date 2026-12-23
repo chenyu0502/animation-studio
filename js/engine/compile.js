@@ -237,7 +237,7 @@ export function buildK(model, pid, t) {
 export const propScale = (model, pid, t) => (model.rolls?.length ? snowScale(model.rolls, pid, t) : 1);
 
 /** 坐著也能做的動作：坐下後接著笑、說話、歡呼，要繼續坐著 */
-const SEATED_OK = new Set(['laugh', 'talk', 'cheer', 'cry', 'look', 'think', 'shrug', 'wave', 'eat', 'idle']);
+const SEATED_OK = new Set(['laugh', 'talk', 'cheer', 'cry', 'look', 'think', 'shrug', 'wave', 'eat', 'idle', 'read']);
 /** 這一段是不是接在坐下後面（中間沒有站起來）；是的話回傳那段坐下 */
 function seatedFrom(list, i) {
   for (let j = i - 1; j >= 0; j--) {
@@ -1283,7 +1283,7 @@ export function compile(script) {
     if (c?.kind === 'gift') propEvents[cid].push({ t, type: 'gone' });
   }
   // 相機、手機、澆水壺：只在拍照、講電話、澆水時拿在手上（拿出來、做完收起來）；劇本另外有用到這個道具就照劇本
-  const TOOL_ACT = { camera: 'photo', phone: 'phone', wateringcan: 'water' };
+  const TOOL_ACT = { camera: 'photo', phone: 'phone', wateringcan: 'water', newspaper: 'read', book: 'read', letter: 'read', hulahoop: 'hula' };
   for (const p of script.props) {
     if (!TOOL_ACT[p.kind]) continue;
     const uses = script.actions.filter((a) => a.prop === p.id || a.targetProp === p.id);

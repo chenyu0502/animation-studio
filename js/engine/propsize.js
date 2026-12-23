@@ -23,7 +23,7 @@ const M = {
   // 玩具、日用品
   teddy: 0.35, kite: 0.9, soccer: 0.22, basketball: 0.24, volleyball: 0.21, frisbee: 0.25, shell: 0.12, guitar: 1.0,
   drum: 0.35, crayon: 0.12, pencil: 0.18, backpack: 0.42, crown: 0.15, wand: 0.35, key: 0.12, letter: 0.18,
-  sunflower: 0.7, rose: 0.45, bouquet: 0.45, phone: 0.15, camera: 0.13, wateringcan: 0.4, package: 0.5, cart: 1, gem: 0.12, trophy: 0.3, popper: 0.25,
+  sunflower: 0.7, rose: 0.45, bouquet: 0.45, phone: 0.15, camera: 0.13, wateringcan: 0.4, newspaper: 0.5, hulahoop: 0.9, package: 0.5, cart: 1, gem: 0.12, trophy: 0.3, popper: 0.25,
   lantern: 0.35, skateboard: 0.8, fishingrod: 1.8,
 };
 /** 道具最長邊的真實大小（公尺）；不在表裡（大型道具、雪人、座椅…）回傳 undefined，照原本的畫法 */

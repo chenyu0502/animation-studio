@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 呼拉圈（本專案自己畫的，CC0）：斜斜立著的彩色條紋圓圈 -->
+  <g transform="rotate(-18 16 16)" fill="none" stroke-width="2.6" stroke-linecap="butt">
+    <ellipse cx="16" cy="16" rx="13" ry="13" stroke="#f04f8a"/>
+    <ellipse cx="16" cy="16" rx="13" ry="13" stroke="#f2c230" stroke-dasharray="5.1 5.1"/>
+    <ellipse cx="16" cy="16" rx="13" ry="13" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.8" transform="translate(-0.6 -0.6)"/>
+  </g>
+</svg>

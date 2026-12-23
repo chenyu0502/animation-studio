@@ -9,7 +9,7 @@ export const PROPS3D = {
   guitar: { gen: true, lean: 0.85, grip: 0.45 }, skateboard: { gen: true, k: 1.2 }, teddy: { gen: true }, shell: { gen: true, k: 1.4 },
   strawberry: { gen: true }, grapes: { gen: true }, lollipop: { gen: true }, candy: { gen: true, k: 1.1 }, riceball: { gen: true }, dumpling: { gen: true, k: 1.1 },
   milk: { gen: true }, drink: { gen: true }, drum: { gen: true }, crayon: { gen: true, k: 1.1 }, pencil: { gen: true, k: 1.1 }, wand: { gen: true, lean: 0.5, grip: 0.15 },
-  letter: { gen: true, k: 1.1 }, popper: { gen: true, holdK: 1.6 }, lantern: { gen: true }, wateringcan: { gen: true, grip: 0.85 }, sunflower: { gen: true, grip: 0.2 }, rose: { gen: true, grip: 0.25, holdK: 1.6 }, bouquet: { gen: true, grip: 0.2 },
+  letter: { gen: true, k: 1.1 }, popper: { gen: true, holdK: 1.6 }, lantern: { gen: true }, wateringcan: { gen: true, grip: 0.85 }, newspaper: { gen: true, grip: 0.45, holdK: 1.2 }, hulahoop: { gen: true, grip: 0.95 }, sunflower: { gen: true, grip: 0.2 }, rose: { gen: true, grip: 0.25, holdK: 1.6 }, bouquet: { gen: true, grip: 0.2 },
   scooter: { gen: true, hM: 0.95, z: -0.9 }, package: { gen: true, hM: 0.5 }, cart: { gen: true, hM: 1 }, xmastree: { gen: true, hM: 2.4, z: -1.8 },
   // 食物（Ultimate Food Pack，food/）
   apple: { m: 'food/apple' }, greenapple: { m: 'food/apple_green' }, banana: { m: 'food/banana', yaw: 0.4 }, carrot: { m: 'food/carrot', k: 1.1 },

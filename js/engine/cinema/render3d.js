@@ -932,7 +932,7 @@ export function renderCinema(ctx, model, style, tReal) {
       if (st.act === 'eat' && fistL && fist && fistL.getWorldPosition(v).y > fist.getWorldPosition(new THREE.Vector3()).y + hm * 0.15) fist = fistL;
       const hand = fist ? fist.getWorldPosition(new THREE.Vector3()) : head.clone().add(new THREE.Vector3(st.facing * hm * 0.2, -hm * 0.15, 0.1));
       anchors[ch.id] = { head: head.clone().add(new THREE.Vector3(0, hm * 0.05, 0)), top: head.clone().add(new THREE.Vector3(0, hm * (a.animal ? 0.18 : 0.22), 0)), hand, h: hm, x: X, y: Y, z: Z, facing: st.facing, root: inst.root };
-      if (st.hold) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
+      if (st.hold && !(st.hold.kind === 'hulahoop' && st.act === 'hula' && !a.animal)) heldDraws.push({ id: ch.id, hold: st.hold, at: hand, facing: st.facing, k: clamp(hm / PERSON_H, 0.35, 1) });
     } else {
       // 2D 看板：先把角色畫在小畫布上（腳在下方 BOARD_FOOT 處）
       if (a) wantActor(a);

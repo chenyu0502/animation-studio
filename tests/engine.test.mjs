@@ -2230,3 +2230,31 @@ test('片長最多 30 秒（超過截成 30），動作最多 90 個', () => {
   assert.ok(script.actions.filter((x) => !x.gen && x.do === 'wave').length <= 90);
   assert.ok(script.actions.some((x) => x.t > 20));
 });
+
+test('看報紙、看書、玩呼拉圈：自動拿道具，只在做的時候拿出來；呼拉圈套在腰上轉', () => {
+  const { script, notes } = normalizeScript({ duration: 14, scene: 'park', characters: [{ id: 'a', name: '小明' }, { id: 'b', name: '小美' }, { id: 'c', name: '阿華' }],
+    props: [{ id: 'chair', kind: 'chair', x: 70 }],
+    actions: [{ t: 0.5, who: 'a', do: '看報紙', dur: 4 }, { t: 1, who: 'b', do: '玩呼拉圈', dur: 4 }, { t: 6, who: 'a', do: '看書', dur: 3 },
+      { t: 0.2, who: 'c', do: 'sit', prop: 'chair', dur: 1.5 }, { t: 1.7, who: 'c', do: 'read', dur: 3 }] });
+  assert.ok(!(notes ?? []).some((n) => /還不會做|省略/.test(n)), String(notes));
+  const kindOf = (a) => script.props.find((p) => p.id === a.prop)?.kind;
+  const [rd, hu, bk, , rc] = ['a', 'b', 'a', 'c', 'c'].map((w, i) => script.actions.filter((x) => !x.gen && x.who === w)[[0, 0, 1, 0, 1][i]]);
+  assert.equal(rd.do, 'read'); assert.equal(kindOf(rd), 'newspaper');
+  assert.equal(hu.do, 'hula'); assert.equal(kindOf(hu), 'hulahoop');
+  assert.equal(bk.do, 'read'); assert.equal(kindOf(bk), 'book');
+  const m = compile(script);
+  for (const [w, x] of [['a', rd], ['b', hu], ['a', bk]]) {
+    assert.equal(charState(m, w, x.t + 1.5).hold?.id, x.prop, x.do + ' 時拿著');
+    assert.notEqual(charState(m, w, x.t + x.dur + 0.6).hold?.id, x.prop, x.do + ' 完收起來');
+    assert.notEqual(charState(m, w, x.t - 0.3).hold?.id, x.prop, x.do + ' 前還沒拿');
+  }
+  // 看報紙：雙手在胸前（前後手都往前抬），低頭
+  const sr = charState(m, 'a', rd.t + 1.5);
+  assert.ok(sr.pose.armF[0] > 0.4 && sr.pose.armB[0] > 0.4 && sr.pose.head > 0.1);
+  // 呼拉圈：相位一直轉、腰前後扭，雙手舉高
+  const h1 = charState(m, 'b', hu.t + 1.5), h2 = charState(m, 'b', hu.t + 1.65);
+  assert.ok(h1.pose.hula != null && h2.pose.hula > h1.pose.hula && h1.pose.hipX !== h2.pose.hipX && h1.pose.armF[0] > 1.5);
+  // 坐在椅子上看報紙：下半身坐著，手照樣拿報紙
+  const sc = charState(m, 'c', rc.t + 1.5);
+  assert.ok(sc.act === 'sit' && sc.seatedAct === 'read' && sc.hold?.kind === 'newspaper');
+});

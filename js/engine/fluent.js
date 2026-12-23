@@ -33,6 +33,8 @@ export const EXTRA_PROPS = {
   cart: ['shopping-cart', '購物車', ['購物推車', '手推車', '推車', '賣場推車', 'shopping cart', 'trolley', 'shopping_cart'], 300, 1, 4, true],
   package: ['package', '紙箱', ['包裹', '紙盒', 'parcel', 'cardboard box', 'cardboard'], 260, 1, 4, true],
   wateringcan: ['watering-can', '澆水壺', ['灑水壺', '花灑', 'watering can', 'watering_can'], 56, 1, 4],
+  newspaper: ['newspaper', '報紙', ['報', '報章', '早報', '晚報', '雜誌', 'paper', 'magazine'], 66, 0.5, 0],
+  hulahoop: ['hula-hoop', '呼拉圈', ['呼啦圈', '呼拉圈圈', 'hula hoop', 'hula_hoop', 'hoola hoop'], 110, 1, 4],
   popper: ['party-popper', '拉炮', ['party popper', '彩炮'], 56, 1, 4], lantern: ['red-paper-lantern', '燈籠', [], 74, 1, 4],
   skateboard: ['skateboard', '滑板', [], 70, 1, 4],
   // 3D 用 Ultimate Food Pack 的模型（汽水、蘑菇、起司、荷包蛋、餐具、辣椒、罐子、瓶子、南瓜）
@@ -66,7 +68,7 @@ const PROPS = Object.values(EXTRA_PROPS).map((e) => e[0]);
 import { hash } from './core.js';
 
 /** Fluent Emoji 沒有的道具，本專案自己畫的圖（vendor/props/，CC0） */
-const OWN = new Set(['watering-can']);
+const OWN = new Set(['watering-can', 'hula-hoop']);
 /** 道具圖在 vendor/ 底下的路徑 */
 export const artFile = (n) => (OWN.has(n) ? `props/${n}.svg` : `fluent/${n}.svg`);
 // 圖：flat 平面版（SVG）

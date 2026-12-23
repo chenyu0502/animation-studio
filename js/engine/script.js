@@ -132,6 +132,8 @@ export const ACTIONS = {
   plant: ['播種、種東西（蹲下把種子、幼苗放進土裡）', 2.8, false],
   harvest: ['採收（摘菜、拔蘿蔔、摘水果：彎腰從地上拔起來）', 2.5, false],
   phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機，只在講電話時拿出來；要說的話另外寫 talk）', 3, false],
+  read: ['看報紙、看書（雙手在胸前拿著攤開，低頭看，偶爾翻頁；可以坐著看；沒寫 prop 會自動拿一份報紙（寫看書、讀書時是一本書），只在看的時候拿出來）', 3, false],
+  hula: ['玩呼拉圈（呼拉圈套在腰上，一直扭腰讓圈轉，雙手舉高；沒寫 prop 會自動拿一個呼拉圈，只在玩的時候出現）', 3, false],
   push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）。購物車（cart）裡可以放東西：道具寫 in 填購物車的 id，推的時候跟著車一起走', 2.6, false],
 };
 
@@ -231,10 +233,12 @@ export function colorOf(v, fallback) {
 }
 
 /** 做這個動作時手上拿的工具（沒寫 prop 就自動給一個，只在做動作時拿出來） */
-export const TOOL_OF = { phone: 'phone', water: 'wateringcan' };
+export const TOOL_OF = { phone: 'phone', water: 'wateringcan', read: 'newspaper', hula: 'hulahoop' };
 /** 動作的近義詞（AI 常寫的別名） */
 export const ACTION_ALIASES = {
-  // 日常動作（澆水、播種、採收、講電話、推）
+  // 日常動作（澆水、播種、採收、講電話、推、看報紙、玩呼拉圈）
+  看報紙: 'read', 看報: 'read', 讀報: 'read', 讀報紙: 'read', 翻報紙: 'read', 看雜誌: 'read', 看書: 'read', 讀書: 'read', 唸書: 'read', 念書: 'read', 閱讀: 'read', 看繪本: 'read', 看故事書: 'read', 看小說: 'read', reading: 'read', 'read newspaper': 'read', read_newspaper: 'read', 'read book': 'read',
+  呼拉圈: 'hula', 呼啦圈: 'hula', 玩呼拉圈: 'hula', 玩呼啦圈: 'hula', 轉呼拉圈: 'hula', 轉呼啦圈: 'hula', 搖呼拉圈: 'hula', 搖呼啦圈: 'hula', 扭呼拉圈: 'hula', 甩呼拉圈: 'hula', hulahoop: 'hula', 'hula hoop': 'hula', hula_hoop: 'hula', hooping: 'hula',
   澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
   採收: 'harvest', 收成: 'harvest', 摘菜: 'harvest', 摘水果: 'harvest', 拔蘿蔔: 'harvest', 拔菜: 'harvest', 摘: 'harvest', pick: 'harvest', reap: 'harvest',
   講電話: 'phone', 打電話: 'phone', 接電話: 'phone', 講手機: 'phone', 打手機: 'phone', 通電話: 'phone', call: 'phone', telephone: 'phone', 推: 'push', 推車: 'push', 推購物車: 'push', 推手推車: 'push', 推推車: 'push', 推箱子: 'push', 推門: 'push', 推動: 'push', shove: 'push', pushing: 'push',
@@ -1190,7 +1194,12 @@ export function normalizeScript(raw) {
         est[who] = typeof out.to === 'number' ? Math.min(95, Math.max(5, out.to)) : props.find((x) => x.id === p).x;
       }
     }
-    const tool = TOOL_OF[act];
+    // 看書、讀書：拿一本書；劇本寫了要看的東西（書、信、報紙）就看那個
+    let tool = TOOL_OF[act];
+    if (act === 'read') {
+      const given = props.find((x) => x.id === propRef(a?.prop, who))?.kind;
+      tool = ['book', 'letter', 'newspaper'].includes(given) ? given : /書|book|小說|繪本|課本|讀書|念書|唸書/i.test(str(a?.do, 20)) ? 'book' : 'newspaper';
+    }
     if (tool) {
       let p = propRef(a?.prop, who);
       if (!p || props.find((x) => x.id === p)?.kind !== tool) p = props.find((x) => x.kind === tool && x.holder === who)?.id ?? null;

@@ -1,12 +1,12 @@
 // 程式產生的低多邊形道具（沒有授權可用的現成模型）：氣球、禮物、雨傘、風箏、吉他、滑板、泰迪熊、貝殼，
-// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、向日葵、玫瑰、花束、滑板車、聖誕樹。
+// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、報紙、呼拉圈、向日葵、玫瑰、花束、滑板車、聖誕樹。
 // 每個道具做成一個 THREE.Group：原點在底部中央、+y 朝上、正面朝 +z（鏡頭），大小隨意（props3d 會把最長邊縮放到 2D 圖的高度）。
 // anim3d（three3d.js）和 3D 電影風、真實 3D（render3d.js）共用
 
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
 export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
   strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
-  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', package: '#c98f4e', cart: '#d63a3a',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 export function makeToy3d(THREE, kind, color) {
@@ -264,6 +264,25 @@ export function makeToy3d(THREE, kind, color) {
       sp.position.set(0.17 + Math.sin(0.95) * 0.21, 0.08 + Math.cos(0.95) * 0.21, 0);
       add(new THREE.CylinderGeometry(0.06, 0.03, 0.06, 10), M('#f2c230', { metalness: 0.3 }), 0.17 + Math.sin(0.95) * 0.44, 0.08 + Math.cos(0.95) * 0.44, 0, 0, 0, -0.95);
       add(new THREE.TorusGeometry(0.13, 0.022, 6, 14, Math.PI), M('#2a8a57'), -0.02, 0.3, 0);
+    },
+    newspaper() {
+      // 攤開的報紙：左右兩頁（中間對摺處微微往後凹），頁面上方一條粗標題、左頁一張灰色照片和幾行細字；正面朝鏡頭
+      const paper = M(col, { side: THREE.DoubleSide, roughness: 0.95 }), ink = M('#8e8598'), dark = M('#5c5466');
+      for (const sd of [-1, 1]) {
+        // 每一頁繞中間的摺線轉一點：頁面的中心在摺線外 0.18
+        const page = new THREE.Group(); page.rotation.y = sd * 0.18; g.add(page);
+        const put = (w, h, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.004), mat); m.position.set(sd * 0.18 + x, y, z); page.add(m); };
+        put(0.36, 0.5, paper, 0, 0.25, 0);
+        put(0.3, 0.045, dark, 0, 0.44, 0.004);
+        if (sd < 0) put(0.15, 0.12, ink, -0.065, 0.325, 0.004);
+        for (let i = 0; i < 7; i++) { const short = i < 3 && sd < 0; put(short ? 0.12 : 0.3, 0.012, ink, short ? 0.08 : 0, 0.36 - i * 0.045, 0.004); }
+      }
+      g.rotation.x = -0.15;
+    },
+    hulahoop() {
+      // 呼拉圈：12 段粉紅、黃色相間的圓環，立著
+      for (let i = 0; i < 12; i++) add(new THREE.TorusGeometry(0.5, 0.02, 6, 6, Math.PI / 6), M(i % 2 ? '#f2c230' : col, { roughness: 0.45 }), 0, 0.5, 0, 0, 0, (i * Math.PI) / 6);
+      g.rotation.y = 0.5;
     },
     cart() {
       // 購物推車：銀色金屬籃子（底板、四面細格子）、底盤、四個小輪子；把手在後面（-x）上方，握把是紅色；車頭朝 +x

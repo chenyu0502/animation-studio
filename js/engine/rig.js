@@ -33,6 +33,8 @@ export function reachArmF(p, fx, fy) {
   return [th - Math.atan2(44 * Math.sin(b), 46 + 44 * Math.cos(b)), b];
 }
 
+/** 呼拉圈每秒轉幾圈（2D、3D 一樣） */
+export const HULA_SPIN = 1.8;
 export function idlePose(time = 0) {
   return {
     bodyY: Math.sin(time * 2.2) * 2, lean: 0, rot: 0, head: Math.sin(time * 1.3) * 0.03,
@@ -463,6 +465,22 @@ export function personPose(act, tau, u, ctx) {
       p.legF = [0.35 + 0.15 * s(ph), Math.max(0, -s(ph)) * 0.35]; p.legB = [-0.35 - 0.15 * s(ph), Math.max(0, s(ph)) * 0.35];
       p.bodyY = -6; p.expr = 'focus'; p.mouth = 0.2; break;
     }
+    case 'read': {
+      // 看報紙、看書：雙手在胸前拿著攤開，低頭看，頭跟著一行一行輕輕移動；每 2.8 秒翻一頁（前手往前翻過去再收回來）
+      const k = EZ.o(seg(u, 0, 0.12)), pg = (tau % 2.8) / 2.8, flip = tau > 1 && pg > 0.76 ? s(seg(pg, 0.76, 1) * Math.PI) : 0;
+      p.armF = [lerp(0.14, 0.62 + 0.45 * flip, k), lerp(0.2, 1.35 - 0.35 * flip, k)];
+      p.armB = [lerp(-0.12, 0.5, k), lerp(0.2, 1.45, k)];
+      p.head = lerp(p.head, 0.22 + 0.04 * s(tau * 1.6), k); p.expr = 'neutral'; p.mouth = 0; break;
+    }
+    case 'hula': {
+      // 玩呼拉圈：腰一前一後扭（呼拉圈繞著腰轉一圈扭一下），上身反方向微微擺，雙手往前後張開、手肘往上彎保持平衡，膝蓋微彎；
+      // hula 是呼拉圈的相位（drawPerson 照這個畫圈），hipX 是腰往前（＋）後（－）的位移，腿的角度補回來，腳不動
+      const k = EZ.o(seg(u, 0, 0.1)), ph = tau * HULA_SPIN * TAU, hx = -6 * c(ph) * k;
+      p.hula = ph; p.hipX = hx; p.lean = 0.05 * c(ph) * k;
+      p.legF = [0.06 - hx / 106, 0.12 * k]; p.legB = [-0.06 - hx / 106, 0.12 * k]; p.bodyY = -2 * k;
+      p.armF = [lerp(0.14, 1.75 + 0.06 * s(ph), k), lerp(0.2, 0.7, k)]; p.armB = [lerp(-0.12, -1.75 - 0.06 * s(ph), k), lerp(0.2, -0.7, k)];
+      p.head = -0.05 * k; p.expr = 'happy'; p.mouth = 0.25; break;
+    }
     default: break;
   }
   return p;
@@ -715,6 +733,16 @@ function drawCritter(pt, ch, st, drawProp) {
   return { head, hand: mouth, top: base - H, scale: S, mouth };
 }
 
+/**
+ * 呼拉圈的前後半圈（局部座標，面向右）：圈在腰的高度，從側面斜斜往下看是一個扁橢圓；
+ * 圈繞著腰轉，圈心在腰的相反邊（腰往前頂時圈往後甩），前後轉時跟著上下歪一點
+ */
+function hulaRing(hip, neck, S, ph) {
+  const w = [lerp(hip[0], neck[0], 0.3), lerp(hip[1], neck[1], 0.3)], rx = 64 * S, ry = 17 * S, off = 24 * S;
+  const cx = w[0] + off * Math.cos(ph), cy = w[1] + 4 * S, tilt = 0.12 * Math.sin(ph);
+  const pts = (a0, a1) => { const P = []; for (let i = 0; i <= 18; i++) { const a = a0 + ((a1 - a0) * i) / 18, x = Math.cos(a) * rx, y = Math.sin(a) * ry; P.push([cx + x, cy + y + x * tilt]); } return P; };
+  return { back: pts(Math.PI, Math.PI * 2), front: pts(0, Math.PI) };
+}
 function drawPerson(pt, ch, st, drawProp) {
   const S = sizeK(ch) * CHAR_SCALE, f = st.facing, p = st.pose, key = ch.id;
   const thigh = 54 * S, shin = 52 * S, torso = 92 * S;
@@ -741,8 +769,8 @@ function drawPerson(pt, ch, st, drawProp) {
     return [X + lx, ly];
   };
   const T = (P) => P.map(tr);
-  const hip = [X, hipY];
-  const neck = [X + Math.sin(p.lean) * torso, hipY - Math.cos(p.lean) * torso];
+  const hip = [X + (p.hipX ?? 0) * S, hipY];
+  const neck = [hip[0] + Math.sin(p.lean) * torso, hipY - Math.cos(p.lean) * torso];
   const sh = [lerp(hip[0], neck[0], 0.86), lerp(hip[1], neck[1], 0.86)];
   const limb = (o, a, l1, l2, bendSign) => {
     const d1 = dir(a[0]), e = [o[0] + d1[0] * l1, o[1] + d1[1] * l1];
@@ -765,6 +793,16 @@ function drawPerson(pt, ch, st, drawProp) {
   // 泳裝：男生打赤膊（身體膚色、大腿是泳褲），女生連身泳衣（大腿露出來）
   const male = ch.look?.gender !== 'female', top = kit?.swim && male ? SKIN : outfit, legUp = kit?.swim && !male ? SKIN : null;
 
+  // 呼拉圈：套在腰上繞著轉；後半圈畫在身體後面、前半圈畫在身體前面（手上不再畫）
+  const hoop = st.hold?.kind === 'hulahoop' && p.hula != null ? hulaRing(hip, neck, S, p.hula) : null;
+  const ringCol = st.hold?.color ?? '#f04f8a';
+  const drawRing = (half) => {
+    const P = hoop[half];
+    pt.line(T(P), ringCol, 9 * S, { key: key + 'hoop' + half });
+    // 條紋：每隔一段蓋一小段黃色
+    for (let i = 1; i + 2 < P.length; i += 4) pt.line(T(P.slice(i, i + 2)), '#f2c230', 8 * S, { key: key + 'hoopS' + half + i, outline: false });
+  };
+  if (hoop) drawRing('back');
   // 後方四肢
   pt.fill(T(capsulePts(...shB, ...elB, armW)), armUp === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB1', z: 'back' });
   pt.fill(T(capsulePts(...elB, ...handB, armW * 0.92)), armLo === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB2', z: 'back' });
@@ -843,6 +881,7 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T([[hip[0] - w0, top], [hip[0] + w0, top], ...hem]), col, { key: key + 'skirt', role: 'outfit' });
     if (hasEx('apron')) pt.fill(T([[hip[0] + w0 * 0.2, top + 2 * S], [hip[0] + w0 + 2 * S, top + 2 * S], [hip[0] + w1 + 2 * S, bot - 8 * S], [hip[0] + w1 * 0.1, bot - 8 * S]]), hasEx('apron'), { key: key + 'apron', role: 'outfit' });
   }
+  if (hoop) drawRing('front');
 
   // 頭
   const hc = [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86];
@@ -858,7 +897,7 @@ function drawPerson(pt, ch, st, drawProp) {
   pt.fill(T(capsulePts(...shF, ...elF, armW)), armUp, { key: key + 'aF1' });
   pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), armLo, { key: key + 'aF2' });
   const hand = tr(p.kiteB ? handB : handF); // 放風箏而風箏在身後：用後手拉線
-  if (st.hold && drawProp) drawProp(st.hold, hand[0], hand[1], S, f);
+  if (st.hold && drawProp && !hoop) drawProp(st.hold, hand[0], hand[1], S, f);
   // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上
   if ((acc = accOf('handbag')) && !st.hold) drawHandbag(pt, T, handF, S, acc.color, key);
   drawHand(handF, elF, 12 * S, SKIN, 'hF');
