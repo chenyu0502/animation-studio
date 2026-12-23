@@ -1144,7 +1144,7 @@ function hulaHips(inst, ph, k, hoop, color) {
   if (!inst.hoop) {
     const g = new THREE.Group(), n = 12;
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 6, 6, (Math.PI * 2) / n), new THREE.MeshStandardMaterial({ color: i % 2 ? '#f2c230' : color ?? '#f04f8a', roughness: 0.45 }));
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, HOOP_LOOK.tube, 8, 6, (Math.PI * 2) / n), new THREE.MeshStandardMaterial({ color: i % 2 ? '#ffd23c' : color ?? '#ff4f93', roughness: 0.4, emissive: i % 2 ? '#3a2c00' : '#3a0a1e' }));
       m.rotation.z = (i * Math.PI * 2) / n; g.add(m);
     }
     g.rotation.x = Math.PI / 2; // 圓環本來立在 xy 平面，轉平
@@ -1154,11 +1154,17 @@ function hulaHips(inst, ph, k, hoop, color) {
   // 大小、位置用模型座標：頭的高度當身高，圈的半徑約身高的 0.28，在腰（骨盆上面一點）的高度
   inst.root.updateMatrixWorld(true);
   const v = new THREE.Vector3(), hip = inst.root.worldToLocal(B.Hips.getWorldPosition(v).clone()), H = B.Head ? inst.root.worldToLocal(B.Head.getWorldPosition(v)).y : hip.y * 1.9;
-  const R = 0.28 * H, off = 0.12 * H, hp = inst.hoop;
+  const L = HOOP_LOOK, R = L.r * H, off = 0.12 * H, hp = inst.hoop;
   hp.visible = true; hp.scale.setScalar(R);
   hp.position.set(hip.x + off * Math.cos(ph), hip.y + 0.1 * H, hip.z + off * Math.sin(ph));
-  hp.rotation.set(0.18 * Math.sin(ph), 0, -0.18 * Math.cos(ph));
+  // 鏡頭和腰差不多高，平放的圈只看得到一條線：整個圈往鏡頭那邊傾（遠的那邊抬高），看得到圈面；再加上跟著轉的晃動
+  const q = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const cam = new THREE.Vector3(0, 0, 1).applyQuaternion(q); cam.y = 0; cam.normalize();
+  const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), cam).normalize();
+  hp.quaternion.setFromAxisAngle(axis, L.tilt).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15 * Math.sin(ph), 0, -0.15 * Math.cos(ph))));
 }
+/** 3D 呼拉圈的樣子：r 半徑（身高的倍數）、tube 管子粗細（半徑的倍數）、tilt 往鏡頭傾的角度 */
+export const HOOP_LOOK = { r: 0.3, tube: 0.085, tilt: 0.38 };
 /** 看報紙：上臂往前下、手肘彎，前臂往前往內，兩手在胸前拿著攤開的報紙 */
 export const READ_AIM = { up: [0.2, -0.75, 0.6], lo: [-0.45, 0.3, 0.85] };
 /** 玩呼拉圈：雙手往兩側張開、稍微抬高，手肘往上彎（保持平衡） */
