@@ -1730,6 +1730,8 @@ export function charState(model, id, t) {
     }
   }
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
+  // 看報紙翻頁：手上的報紙跟著翻（3D 的報紙模型把右頁翻到左邊）
+  if (hold && cur?.act === 'read' && pose?.pageFlip != null) hold = { ...hold, flip: pose.pageFlip };
   const anim = { tau: 0, dur: 1, dist, prevAct: null, prevTau: 0, prevDur: 1 };
   if (seat) {
     // 3D：坐著做的動作，骨架維持坐下的動畫

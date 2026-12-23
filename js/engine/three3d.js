@@ -15,7 +15,7 @@ import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
 import { PROPS3D } from './cinema/props3d.js';
-import { makeToy3d } from './cinema/toys3d.js';
+import { makeToy3d, turnPage } from './cinema/toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './cinema/balls3d.js';
 import { EXTRA_PROPS } from './fluent.js';
 import { makeBeachMat, makeSandcastle, makeSnowman, setSandcastle } from './cinema/world.js';
@@ -1167,13 +1167,15 @@ function hulaHips(inst, ph, k, hoop, color) {
 export const HOOP_LOOK = { r: 0.3, tube: 0.085, tilt: 0.38 };
 /** 看報紙：上臂往前下、手肘彎，前臂往前往內，兩手在胸前拿著攤開的報紙 */
 export const READ_AIM = { up: [0.2, -0.75, 0.6], lo: [-0.45, 0.3, 0.85] };
+/** 看報紙翻頁：左手往身體中間、往前伸到右頁的邊上 */
+export const READ_FLIP_AIM = { up: [-0.15, -0.55, 0.8], lo: [-0.85, 0.2, 0.5] };
 /** 玩呼拉圈：雙手往兩側張開、稍微抬高，手肘往上彎（保持平衡） */
 export const HULA_AIM = { up: [0.9, 0.25, 0.1], lo: [0.8, 0.5, 0.2] };
-function aimArms(inst, A, k) {
+function aimArms(inst, A, k, sides = ['L', 'R']) {
   if (!k) return;
   const B = inst.bones, { THREE } = T, v = new THREE.Vector3();
   inst.root.updateMatrixWorld(true);
-  for (const s of ['L', 'R']) {
+  for (const s of sides) {
     const up = B['UpperArm' + s], lo = B['LowerArm' + s];
     if (!up || !lo) continue;
     const side = Math.sign(inst.root.worldToLocal(up.getWorldPosition(v)).x) || (s === 'L' ? 1 : -1);
@@ -1270,7 +1272,13 @@ export function applyPose(inst, st, t, height) {
       if (B.Head) turnBone(inst, B.Head, 0, 0, 1, 0.3 * k);
     }
     // 看報紙：低頭看胸前的報紙
-    if (C.read) { const k = EZ.io(clamp(tau / 0.35)); aimArms(inst, READ_AIM, k); if (B.Head) turnSide(inst, B.Head, 0.4 * k); }
+    if (C.read) {
+      const k = EZ.io(clamp(tau / 0.35)), fl = Math.sin(clamp(st.hold?.flip ?? 0) * Math.PI);
+      aimArms(inst, READ_AIM, k);
+      // 翻頁：沒拿報紙的那隻手（左手）伸到右頁的邊上，把頁面翻過來
+      if (fl > 0) aimArms(inst, READ_FLIP_AIM, fl * k, ['L']);
+      if (B.Head) turnSide(inst, B.Head, 0.4 * k);
+    }
     if (C.hula && st.pose?.hula != null) { const k = EZ.o(clamp(tau / 0.3)); aimArms(inst, HULA_AIM, k); hulaHips(inst, st.pose.hula, k, st.hold?.kind === 'hulahoop', st.hold?.color); }
     if (C.camera) cameraArms(inst, EZ.io(clamp(tau / 0.35)) * (1 - EZ.io(clamp((tau - dur + 0.3) / 0.3))));
     // 看著說話的對象（lookTargets）：頭轉六成、上身轉四成；對方在背後時轉多一點。繞模型的上下軸轉，兩種骨架都一樣
@@ -1607,6 +1615,7 @@ function propObject(kind, color) {
   const inner = new THREE.Group(); inner.add(src);
   inner.scale.setScalar(1 / (P.hM ? size.y : Math.max(size.x, size.y, size.z))); inner.rotation.set(P.tilt ?? 0, P.yaw ?? 0, 0);
   const o = new THREE.Group(); o.add(inner);
+  if (src.userData.page) o.userData.page = src.userData.page; // 報紙：翻頁那一張
   if (P.lid) { // 寶箱：記下箱蓋（畫的時候依 p.open 掀開），箱子裡一盞金色的燈
     o.userData.lid = src.getObjectByName(P.lid);
     const l = new THREE.PointLight('#ffd060', 0, 2.5, 1.5); l.position.set(0, size.y * 0.9, 0.1); inner.add(l); o.userData.glow = l;
@@ -1646,6 +1655,7 @@ export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'gr
   // 方向：車這類有車頭的照行進方向（模型車頭預設朝右，nose：-1 朝左）；拿在手上的跟著角色面向
   const f = mode === 'ground' ? (p.facing ? p.facing * (P.nose ?? 1) : 1) : facing;
   if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
+  turnPage(o, p.flip ?? 0);
   const g = propGL.holder;
   g.clear(); g.add(o);
   // 長長的東西（釣竿、吉他）拿在手上時往面向的方向斜舉

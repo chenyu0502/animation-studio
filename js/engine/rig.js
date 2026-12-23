@@ -467,7 +467,9 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'read': {
       // 看報紙、看書：雙手在胸前拿著攤開，低頭看，頭跟著一行一行輕輕移動；每 2.8 秒翻一頁（前手往前翻過去再收回來）
-      const k = EZ.o(seg(u, 0, 0.12)), pg = (tau % 2.8) / 2.8, flip = tau > 1 && pg > 0.76 ? s(seg(pg, 0.76, 1) * Math.PI) : 0;
+      // pageFlip：這一頁翻到哪裡（0 還沒翻、1 翻完；3D 的報紙照這個把右頁翻到左邊）
+      const k = EZ.o(seg(u, 0, 0.12)), pg = (tau % 2.8) / 2.8, fp = tau > 1 && pg > 0.76 ? seg(pg, 0.76, 1) : 0, flip = s(fp * Math.PI);
+      p.pageFlip = EZ.io(fp);
       p.armF = [lerp(0.14, 0.62 + 0.45 * flip, k), lerp(0.2, 1.35 - 0.35 * flip, k)];
       p.armB = [lerp(-0.12, 0.5, k), lerp(0.2, 1.45, k)];
       p.head = lerp(p.head, 0.22 + 0.04 * s(tau * 1.6), k); p.expr = 'neutral'; p.mouth = 0; break;

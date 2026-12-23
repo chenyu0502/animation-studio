@@ -9,6 +9,19 @@ export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6
   drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
+/** 報紙兩頁攤開的角度（每一頁繞摺線往後轉多少）；翻頁時那一張從 PAGE_OPEN 轉到 -(π + PAGE_OPEN) */
+export const PAGE_OPEN = 0.18;
+/**
+ * 報紙翻頁：flip 0～1，翻頁那張繞摺線從右頁轉到左頁。往鏡頭這邊翻（翻到一半時頁面朝著鏡頭立起來，看得出在翻），
+ * 快翻完時藏起來，不和左頁疊在一起閃
+ */
+export function turnPage(o, flip = 0) {
+  const pg = o.userData.page;
+  if (!pg) return;
+  pg.rotation.y = PAGE_OPEN - (Math.PI + 2 * PAGE_OPEN) * flip;
+  pg.position.z = 0.01 * Math.sin(flip * Math.PI);
+  pg.visible = flip < 0.97;
+}
 export function makeToy3d(THREE, kind, color) {
   const col = color ?? TOY_COLORS[kind];
   const mats = new Map();
@@ -270,12 +283,20 @@ export function makeToy3d(THREE, kind, color) {
       const paper = M(col, { side: THREE.DoubleSide, roughness: 0.95 }), ink = M('#8e8598'), dark = M('#5c5466');
       for (const sd of [-1, 1]) {
         // 每一頁繞中間的摺線轉一點：頁面的中心在摺線外 0.18
-        const page = new THREE.Group(); page.rotation.y = sd * 0.18; g.add(page);
+        const page = new THREE.Group(); page.rotation.y = sd * PAGE_OPEN; g.add(page);
         const put = (w, h, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.004), mat); m.position.set(sd * 0.18 + x, y, z); page.add(m); };
         put(0.36, 0.5, paper, 0, 0.25, 0);
         put(0.3, 0.045, dark, 0, 0.44, 0.004);
         if (sd < 0) put(0.15, 0.12, ink, -0.065, 0.325, 0.004);
         for (let i = 0; i < 7; i++) { const short = i < 3 && sd < 0; put(short ? 0.12 : 0.3, 0.012, ink, short ? 0.08 : 0, 0.36 - i * 0.045, 0.004); }
+      }
+      // 翻頁用的一張：疊在右頁前面，兩面都有字；繞中間的摺線轉（userData.page，rotation.y 從 PAGE_OPEN 轉到 -(π + PAGE_OPEN) 就翻到左邊）
+      const turn = new THREE.Group(); turn.rotation.y = PAGE_OPEN; g.add(turn); g.userData.page = turn;
+      const putT = (w, h, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.004), mat); m.position.set(0.18 + x, y, z); turn.add(m); };
+      putT(0.36, 0.5, paper, 0, 0.25, 0.012);
+      for (const z of [0.016, 0.008]) {
+        putT(0.3, 0.045, dark, 0, 0.44, z);
+        for (let i = 0; i < 7; i++) putT(0.3, 0.012, ink, 0, 0.36 - i * 0.045, z);
       }
       g.rotation.x = -0.15;
     },

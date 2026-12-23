@@ -11,7 +11,7 @@ import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, props3dFiles } from './props3d.js';
-import { makeToy3d } from './toys3d.js';
+import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
 import { CREATURES } from '../creatures3d.js';
 import { EXTRA_PROPS } from '../fluent.js';
@@ -643,6 +643,7 @@ function prop3d(key, p, mult) {
       src.traverse((m) => { for (const t of [m.material].flat()) if (t?.name === P.glow && t.emissive) { t.emissive.copy(t.color); t.emissiveIntensity = 1.6; } });
       const l = new THREE.PointLight('#ffa040', 8, 7, 1.5); l.position.set(0, 0.6, 0.3); g.add(l);
     }
+    if (src.userData.page) g.userData.page = src.userData.page; // 報紙：翻頁那一張
     if (P.lid) { // 寶箱：記下箱蓋，箱子裡放一盞金色的燈（打開時才亮）
       g.userData.lid = src.getObjectByName(P.lid);
       const l = new THREE.PointLight('#ffd060', 0, 2.5, 1.5); l.position.set(0, size.y * 0.9, 0.1); inner.add(l); g.userData.glow = l;
@@ -650,6 +651,7 @@ function prop3d(key, p, mult) {
     return g;
   });
   if (o.userData.lid) { const k = clamp(p.open ?? 0); o.userData.lid.rotation.x = -1.95 * k; o.userData.glow.intensity = 2 * k; }
+  turnPage(o, p.flip ?? 0);
   // 有真實大小（propsize.js）的道具：最長邊 ＝ 真實公尺 × mult（拿著的人的大小、飛行的遠近），和人物身高同一把尺
   const real = propM3d(p.kind);
   o.scale.setScalar(P.hM ?? (real ? real * mult : (artH(p.kind) * CHAR_SCALE) / U * mult * (P.k ?? 1)) * (1 - 0.65 * clamp(p.eatK ?? 0)));
