@@ -208,7 +208,7 @@ export function guessVoice(c) {
   return female ? 'woman' : 'man';
 }
 
-export const LIMITS = { minDur: 5, maxDur: 20, maxChars: 8, maxProps: 12, maxActions: 60 };
+export const LIMITS = { minDur: 5, maxDur: 30, maxChars: 8, maxProps: 12, maxActions: 90 };
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const str = (v, max = 60) => String(v ?? '').trim().slice(0, max);

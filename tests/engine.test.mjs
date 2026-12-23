@@ -2220,3 +2220,13 @@ test('每個動作都可以帶台詞：做動作時冒出對話框（太短的�
   assert.equal(s2.actions.find((x) => x.do === 'jump').dur, jump.dur);
   assert.ok(s2.actions.find((x) => x.do === 'talk').dur > 3);
 });
+
+test('片長最多 30 秒（超過截成 30），動作最多 90 個', () => {
+  const chars = [{ id: 'a', name: '小明', kind: 'person' }];
+  assert.equal(normalizeScript({ duration: 30, characters: chars, actions: [] }).script.duration, 30);
+  assert.equal(normalizeScript({ duration: 45, characters: chars, actions: [] }).script.duration, 30);
+  const many = Array.from({ length: 100 }, (_, i) => ({ t: i * 0.29, who: 'a', do: 'wave' }));
+  const { script } = normalizeScript({ duration: 30, characters: chars, actions: many });
+  assert.ok(script.actions.filter((x) => !x.gen && x.do === 'wave').length <= 90);
+  assert.ok(script.actions.some((x) => x.t > 20));
+});

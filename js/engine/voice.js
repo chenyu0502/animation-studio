@@ -7,7 +7,7 @@ export const MAX_VOICE_LINES = 12;
 /** 語音開始比說話動作晚一點點，嘴巴先動、聲音再出來比較自然 */
 export const VOICE_DELAY = 0.08;
 /** 配音後動畫最長幾秒 */
-const MAX_DURATION = 30;
+const MAX_DURATION = 40;
 
 /** 劇本裡要配音的台詞（依時間排序）：{ index（actions 的位置）, t, text, speaker, voice } */
 export function voiceLines(script) {
