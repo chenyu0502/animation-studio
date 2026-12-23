@@ -1,12 +1,12 @@
 // 程式產生的低多邊形道具（沒有授權可用的現成模型）：氣球、禮物、雨傘、風箏、吉他、滑板、泰迪熊、貝殼，
-// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、報紙、攤開的書、呼拉圈、向日葵、玫瑰、花束、滑板車、聖誕樹。
+// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、報紙、攤開的書、考卷、呼拉圈、向日葵、玫瑰、花束、滑板車、聖誕樹。
 // 每個道具做成一個 THREE.Group：原點在底部中央、+y 朝上、正面朝 +z（鏡頭），大小隨意（props3d 會把最長邊縮放到 2D 圖的高度）。
 // anim3d（three3d.js）和 3D 電影風、真實 3D（render3d.js）共用
 
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
 export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
   strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
-  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', openbook: '#3b6fd4', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', exam: '#fbfaf6', openbook: '#3b6fd4', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 /** 報紙兩頁攤開的角度（每一頁繞摺線往後轉多少）；翻頁時那一張從 PAGE_OPEN 轉到 -(π + PAGE_OPEN) */
@@ -299,6 +299,18 @@ export function makeToy3d(THREE, kind, color) {
         for (let i = 0; i < 7; i++) putT(0.3, 0.012, ink, 0, 0.36 - i * 0.045, z);
       }
       g.rotation.x = -0.15;
+    },
+    exam() {
+      // 考卷：直式 A4 紙（21×29.7），上面標題、姓名欄，一題一題的題目，右邊紅筆打勾，右上角紅色的分數圈；正面朝鏡頭、往鏡頭斜一點
+      const paper = M(col, { side: THREE.DoubleSide, roughness: 0.95 }), ink = M('#998ea4'), dark = M('#6f6580'), red = M('#e0473c', { roughness: 0.5 });
+      const box = (w, h, mat, x, y, z = 0.004) => add(new THREE.BoxGeometry(w, h, 0.002), mat, x, y, z);
+      add(new THREE.BoxGeometry(0.21, 0.297, 0.003), paper, 0, 0.1485, 0);
+      box(0.09, 0.014, dark, -0.035, 0.27);
+      box(0.06, 0.003, ink, -0.03, 0.247);
+      for (let i = 0; i < 7; i++) box(i % 2 ? 0.08 : 0.11, 0.008, ink, i % 2 ? -0.04 : -0.025, 0.215 - i * 0.027);
+      for (let i = 0; i < 3; i++) { const y = 0.21 - i * 0.054; add(new THREE.BoxGeometry(0.012, 0.004, 0.002), red, 0.062, y, 0.004, 0, 0, -0.8); add(new THREE.BoxGeometry(0.022, 0.004, 0.002), red, 0.074, y + 0.005, 0.004, 0, 0, 0.9); }
+      add(new THREE.TorusGeometry(0.022, 0.0025, 4, 18), red, 0.065, 0.265, 0.004);
+      g.rotation.set(-0.12, 0.1, 0);
     },
     openbook() {
       // 攤開的書：硬殼封面（主色）在後面，左右兩疊書頁（米白色，往中間的書背微微凹成 V 字），頁面上幾行字、左頁一張小插圖；

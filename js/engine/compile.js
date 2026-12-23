@@ -1283,7 +1283,7 @@ export function compile(script) {
     if (c?.kind === 'gift') propEvents[cid].push({ t, type: 'gone' });
   }
   // 相機、手機、澆水壺：只在拍照、講電話、澆水時拿在手上（拿出來、做完收起來）；劇本另外有用到這個道具就照劇本
-  const TOOL_ACT = { camera: 'photo', phone: 'phone', wateringcan: 'water', newspaper: 'read', book: 'read', letter: 'read', hulahoop: 'hula' };
+  const TOOL_ACT = { camera: 'photo', phone: 'phone', wateringcan: 'water', newspaper: 'read', book: 'read', letter: 'read', exam: 'read', hulahoop: 'hula' };
   for (const p of script.props) {
     if (!TOOL_ACT[p.kind]) continue;
     const uses = script.actions.filter((a) => a.prop === p.id || a.targetProp === p.id);

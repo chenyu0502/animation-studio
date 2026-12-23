@@ -1198,7 +1198,7 @@ export function normalizeScript(raw) {
     let tool = TOOL_OF[act];
     if (act === 'read') {
       const given = props.find((x) => x.id === propRef(a?.prop, who))?.kind;
-      tool = ['book', 'letter', 'newspaper'].includes(given) ? given : /書|book|小說|繪本|課本|讀書|念書|唸書/i.test(str(a?.do, 20)) ? 'book' : 'newspaper';
+      tool = ['book', 'letter', 'newspaper', 'exam'].includes(given) ? given : /書|book|小說|繪本|課本|讀書|念書|唸書/i.test(str(a?.do, 20)) ? 'book' : 'newspaper';
     }
     if (tool) {
       let p = propRef(a?.prop, who);

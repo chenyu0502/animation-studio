@@ -475,13 +475,16 @@ export function personPose(act, tau, u, ctx) {
       p.head = lerp(p.head, 0.22 + 0.04 * s(tau * 1.6), k); p.expr = 'neutral'; p.mouth = 0; break;
     }
     case 'hula': {
-      // 玩呼拉圈：腰一前一後扭（呼拉圈繞著腰轉一圈扭一下），上身反方向微微擺，雙手往前後張開、手肘往上彎保持平衡，膝蓋微彎；
-      // hula 是呼拉圈的相位（drawPerson 照這個畫圈），hipX 是腰往前（＋）後（－）的位移，腿的角度補回來，腳不動
-      const k = EZ.o(seg(u, 0, 0.1)), ph = tau * HULA_SPIN * TAU, hx = -6 * c(ph) * k;
-      p.hula = ph; p.hipX = hx; p.lean = 0.05 * c(ph) * k;
-      p.legF = [0.06 - hx / 106, 0.12 * k]; p.legB = [-0.06 - hx / 106, 0.12 * k]; p.bodyY = -2 * k;
-      p.armF = [lerp(0.14, 1.75 + 0.06 * s(ph), k), lerp(0.2, 0.7, k)]; p.armB = [lerp(-0.12, -1.75 - 0.06 * s(ph), k), lerp(0.2, -0.7, k)];
-      p.head = -0.05 * k; p.expr = 'happy'; p.mouth = 0.25; break;
+      // 玩呼拉圈：腰繞圈（側面看是一前一後推，呼拉圈繞著腰轉一圈推一下），腿照腰的位移補回來、腳踩在原地；
+      // 膝蓋微彎，兩腳一前一後站穩，跟著扭腰交替出力，身體一圈上下起伏兩次；上身和頭往反方向擺一點，看起來是腰在動、頭不動；
+      // 雙手往前平舉、手肘微彎保持平衡（在臉的下面，不擋到臉），跟著扭腰輕輕晃
+      // hula 是呼拉圈的相位（drawPerson 照這個畫圈），hipX 是腰往前（＋）後（－）的位移
+      const k = EZ.o(seg(u, 0, 0.1)), ph = tau * HULA_SPIN * TAU, hx = -7 * c(ph) * k, alt = 0.09 * s(ph) * k;
+      p.hula = ph; p.hipX = hx; p.lean = 0.07 * c(ph) * k; p.head = -0.06 * c(ph) * k;
+      p.bodyY = (-4 + 1.5 * c(2 * ph)) * k;
+      p.legF = [0.12 * k - hx / 106 + alt * 0.4, (0.12 + alt) * k + 0.001]; p.legB = [-0.1 * k - hx / 106 - alt * 0.4, (0.12 - alt) * k + 0.001];
+      p.armF = [lerp(0.14, 1.45 + 0.05 * s(ph), k), lerp(0.2, 0.35, k)]; p.armB = [lerp(-0.12, 1.2 + 0.05 * s(ph + 1), k), lerp(0.2, 0.5, k)];
+      p.expr = 'happy'; p.mouth = 0.2; break;
     }
     default: break;
   }

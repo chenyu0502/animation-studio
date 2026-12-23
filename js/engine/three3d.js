@@ -1134,11 +1134,19 @@ function cameraArms(inst, k) {
  * hoop 時在腰上放一個 3D 呼拉圈（12 段粉紅、黃色相間的圓環），圈心繞著腰轉、和腰貼著的那邊相反
  */
 function hulaHips(inst, ph, k, hoop, color) {
-  const B = inst.bones, { THREE } = T, a = 0.12 * Math.cos(ph) * k, r = 0.06 * Math.sin(ph) * k;
+  const B = inst.bones, { THREE } = T, a = 0.05 * Math.cos(ph) * k, r = 0.07 * Math.sin(ph) * k;
+  // 腰繞圈：整個人往前（後）推 d（nudge，定好位置後才加，見 applyNudge），大腿往反方向轉回來，腳踩在原地不動；
+  // 骨盆再跟著圈前後傾、左右歪一點，上身反方向擺，頭和肩膀幾乎不動
+  inst.root.updateMatrixWorld(true);
+  const hipY = B.Hips ? inst.root.worldToLocal(B.Hips.getWorldPosition(new THREE.Vector3())).y : 1;
+  const d = HULA_SWAY * hipY * Math.cos(ph) * k;
+  inst.nudge = new THREE.Vector3(0, 0, d);
   if (B.Hips) { turnSide(inst, B.Hips, a); turnSide(inst, B.Hips, r, [0, 0, 1]); }
-  turnHip(inst, 'R', -a); turnHip(inst, 'L', -a);
+  // 膝蓋微彎，左右腳跟著扭腰一前一後交替出力
+  const kn = 0.22 * k, alt = 0.1 * Math.sin(ph) * k;
+  for (const [sd, s] of [['R', 1], ['L', -1]]) { turnHip(inst, sd, -a - d / hipY + kn * 0.5 + alt * s * 0.5); turnKnee(inst, sd, -kn - alt * s); }
   const torso = B.Torso ?? B.Chest ?? B.Spine;
-  if (torso) { turnSide(inst, torso, -a * 1.3); turnSide(inst, torso, -r * 1.3, [0, 0, 1]); }
+  if (torso) { turnSide(inst, torso, -a * 1.5 - (d / hipY) * 0.9); turnSide(inst, torso, -r * 1.4, [0, 0, 1]); }
   fixShoes(inst);
   if (!hoop || !B.Hips) return;
   if (!inst.hoop) {
@@ -1163,6 +1171,16 @@ function hulaHips(inst, ph, k, hoop, color) {
   const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), cam).normalize();
   hp.quaternion.setFromAxisAngle(axis, L.tilt).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15 * Math.sin(ph), 0, -0.15 * Math.cos(ph))));
 }
+/** 玩呼拉圈時腰前後推多遠（骨盆高度的倍數） */
+const HULA_SWAY = 0.05;
+/** 程式補的整個人位移（玩呼拉圈的腰前後推）：模型座標的向量，renderer 定好根節點的位置之後加上 */
+export function applyNudge(inst) {
+  const n = inst.nudge;
+  if (!n) return;
+  inst.nudge = null;
+  const w = n.clone().multiply(inst.root.scale).applyQuaternion(inst.root.quaternion);
+  inst.root.position.add(w);
+}
 /** 3D 呼拉圈的樣子：r 半徑（身高的倍數）、tube 管子粗細（半徑的倍數）、tilt 往鏡頭傾的角度 */
 export const HOOP_LOOK = { r: 0.3, tube: 0.085, tilt: 0.38 };
 /** 看報紙：上臂往前下、手肘彎，前臂往前往內，兩手在胸前拿著攤開的報紙 */
@@ -1170,7 +1188,7 @@ export const READ_AIM = { up: [0.2, -0.75, 0.6], lo: [-0.45, 0.3, 0.85] };
 /** 看報紙翻頁：左手往身體中間、往前伸到右頁的邊上 */
 export const READ_FLIP_AIM = { up: [-0.15, -0.55, 0.8], lo: [-0.85, 0.2, 0.5] };
 /** 玩呼拉圈：雙手往兩側張開、稍微抬高，手肘往上彎（保持平衡） */
-export const HULA_AIM = { up: [0.9, 0.25, 0.1], lo: [0.8, 0.5, 0.2] };
+export const HULA_AIM = { up: [0.95, 0.1, 0.15], lo: [0.75, 0.55, 0.25] };
 function aimArms(inst, A, k, sides = ['L', 'R']) {
   if (!k) return;
   const B = inst.bones, { THREE } = T, v = new THREE.Vector3();
@@ -1193,6 +1211,7 @@ function undoTurns(inst) {
 
 export function applyPose(inst, st, t, height) {
     if (inst.hoop) inst.hoop.visible = false;
+    inst.nudge = null;
     // 動畫：目前動作與前一個動作交叉淡入
     let tau = st.tau ?? 0;
     const dist = st.dist ?? 0;
@@ -1579,6 +1598,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
+    applyNudge(inst);
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);
     const head = B.Head ? world(B.Head) : [st.x, GROUND - height * 0.8];

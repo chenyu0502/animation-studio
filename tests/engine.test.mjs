@@ -2259,10 +2259,23 @@ test('看報紙、看書、玩呼拉圈：自動拿道具，只在做的時候�
   const bh = charState(m, 'a', bk.t + 1.5).hold;
   assert.equal(heldProp(bh).kind, 'openbook');
   assert.equal(heldProp({ id: 'x', kind: 'book' }).kind, 'book');
-  // 呼拉圈：相位一直轉、腰前後扭，雙手舉高
+  // 呼拉圈：相位一直轉、腰前後扭，雙手往前平舉
   const h1 = charState(m, 'b', hu.t + 1.5), h2 = charState(m, 'b', hu.t + 1.65);
-  assert.ok(h1.pose.hula != null && h2.pose.hula > h1.pose.hula && h1.pose.hipX !== h2.pose.hipX && h1.pose.armF[0] > 1.5);
+  assert.ok(h1.pose.hula != null && h2.pose.hula > h1.pose.hula && h1.pose.hipX !== h2.pose.hipX && h1.pose.armF[0] > 1.2);
   // 坐在椅子上看報紙：下半身坐著，手照樣拿報紙
   const sc = charState(m, 'c', rc.t + 1.5);
   assert.ok(sc.act === 'sit' && sc.seatedAct === 'read' && sc.hold?.kind === 'newspaper');
+});
+
+test('考卷：考卷、試卷、作業單、一張紙都認得，大小像一張 A4 紙，看考卷只在看的時候拿出來', async () => {
+  const { propM } = await import('../js/engine/propsize.js');
+  const { script, notes } = normalizeScript({ duration: 8, scene: 'room', characters: [{ id: 'a', name: '小明' }],
+    props: [{ id: 'p1', kind: '考卷', x: 50, holder: 'a' }, { id: 'p2', kind: '試卷', x: 40 }, { id: 'p3', kind: 'worksheet', x: 60 }],
+    actions: [{ t: 1, who: 'a', do: 'read', prop: 'p1', dur: 3 }] });
+  assert.ok(!(notes ?? []).some((n) => /省略/.test(n)), String(notes));
+  assert.deepEqual(script.props.map((p) => p.kind), ['exam', 'exam', 'exam']);
+  assert.ok(propM('exam') > propM('letter') * 2, '比信封大很多');
+  const m = compile(script);
+  assert.equal(charState(m, 'a', 2.5).hold?.id, 'p1');
+  assert.ok(!charState(m, 'a', 0.5).hold && !charState(m, 'a', 5).hold);
 });

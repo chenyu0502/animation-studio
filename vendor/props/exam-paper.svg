@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 考卷（本專案自己畫的，CC0）：直式 A4 紙，上面標題、姓名欄，下面一題一題的題目和打勾，右上角紅筆的分數 -->
+  <rect x="5.5" y="1.5" width="21" height="29" rx="1.2" fill="#b4acbc"/>
+  <rect x="6.5" y="2.5" width="19" height="27" rx="0.8" fill="#fbfaf6"/>
+  <rect x="9" y="4.4" width="9" height="1.6" rx="0.8" fill="#6f6580"/>
+  <rect x="9" y="7.4" width="2.6" height="0.9" rx="0.45" fill="#998ea4"/>
+  <rect x="12" y="8.1" width="6.5" height="0.35" fill="#998ea4"/>
+  <g fill="#998ea4">
+    <rect x="9" y="11" width="11" height="0.9" rx="0.45"/><rect x="9" y="13" width="8" height="0.9" rx="0.45"/>
+    <rect x="9" y="16" width="11" height="0.9" rx="0.45"/><rect x="9" y="18" width="7" height="0.9" rx="0.45"/>
+    <rect x="9" y="21" width="11" height="0.9" rx="0.45"/><rect x="9" y="23" width="9" height="0.9" rx="0.45"/>
+    <rect x="9" y="26" width="10" height="0.9" rx="0.45"/>
+  </g>
+  <g fill="none" stroke="#e0473c" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 12.2l1 1 1.8-2.2"/><path d="M21 17.2l1 1 1.8-2.2"/><path d="M21 22.2l1 1 1.8-2.2"/>
+    <ellipse cx="22" cy="6.2" rx="2.9" ry="2.3" transform="rotate(-12 22 6.2)"/>
+  </g>
+  <text x="22" y="7.3" font-family="Arial, sans-serif" font-size="3" font-weight="bold" fill="#e0473c" text-anchor="middle">100</text>
+</svg>

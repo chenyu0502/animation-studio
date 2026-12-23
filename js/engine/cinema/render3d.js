@@ -9,7 +9,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -923,6 +923,7 @@ export function renderCinema(ctx, model, style, tReal) {
         const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + (st.pose?.seatH ?? SEAT_H * CHAR_SCALE) / U, SEAT_Z + 0.08 + (SEAT3D[propKindOf(st.seat)]?.fz ?? 0) * SEAT_TOP);
         inst.root.position.add(want.sub(now).multiplyScalar(sk));
       }
+      applyNudge(inst);
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);
       const B = inst.bones;

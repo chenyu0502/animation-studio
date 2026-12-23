@@ -1,3 +1,4 @@
 本資料夾的道具圖是本專案自己畫的（沒有授權可用的現成圖時才做），以 CC0 1.0 釋出。
 - watering-can.svg：澆水壺（Fluent Emoji 沒有澆水壺；風格比照 Fluent 的平面版，32×32 viewBox）
 - hula-hoop.svg：呼拉圈（Fluent Emoji 沒有呼拉圈；風格比照 Fluent 的平面版，32×32 viewBox）
+- exam-paper.svg：考卷（Fluent Emoji 沒有考卷；直式 A4 紙、題目、紅筆打勾和分數，風格比照 Fluent 的平面版，32×32 viewBox）
