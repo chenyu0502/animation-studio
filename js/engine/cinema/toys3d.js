@@ -1,12 +1,12 @@
 // 程式產生的低多邊形道具（沒有授權可用的現成模型）：氣球、禮物、雨傘、風箏、吉他、滑板、泰迪熊、貝殼，
-// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、報紙、呼拉圈、向日葵、玫瑰、花束、滑板車、聖誕樹。
+// 草莓、葡萄、棒棒糖、糖果、飯糰、餃子、牛奶、熱飲、鼓、蠟筆、鉛筆、魔法棒、信、拉炮、燈籠、報紙、攤開的書、呼拉圈、向日葵、玫瑰、花束、滑板車、聖誕樹。
 // 每個道具做成一個 THREE.Group：原點在底部中央、+y 朝上、正面朝 +z（鏡頭），大小隨意（props3d 會把最長邊縮放到 2D 圖的高度）。
 // anim3d（three3d.js）和 3D 電影風、真實 3D（render3d.js）共用
 
 /** 這些道具的預設顏色（劇本的 color 會換掉主色） */
 export const TOY_COLORS = { balloon: '#e0473c', gift: '#e0473c', umbrella: '#3b6fd4', kite: '#e0473c', guitar: '#c8843a', skateboard: '#3b8fe0', teddy: '#b07a4a', shell: '#f3cdb4',
   strawberry: '#e0303c', grapes: '#7b3fa0', lollipop: '#f04f8a', candy: '#f2a03a', riceball: '#fbfaf5', dumpling: '#f4ead2', milk: '#3b8fe0', drink: '#f7f5ee',
-  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
+  drum: '#d63a3a', crayon: '#3b8fe0', pencil: '#f2c230', wand: '#f2c230', letter: '#e0473c', popper: '#9b6fd4', lantern: '#d82c2c', wateringcan: '#3fb574', newspaper: '#f3eef8', openbook: '#3b6fd4', hulahoop: '#f04f8a', package: '#c98f4e', cart: '#d63a3a',
   sunflower: '#f6c21c', rose: '#d6283c', bouquet: '#f6b8cf', scooter: '#3bb3a0', xmastree: '#2f8a4a' };
 
 /** 報紙兩頁攤開的角度（每一頁繞摺線往後轉多少）；翻頁時那一張從 PAGE_OPEN 轉到 -(π + PAGE_OPEN) */
@@ -299,6 +299,25 @@ export function makeToy3d(THREE, kind, color) {
         for (let i = 0; i < 7; i++) putT(0.3, 0.012, ink, 0, 0.36 - i * 0.045, z);
       }
       g.rotation.x = -0.15;
+    },
+    openbook() {
+      // 攤開的書：硬殼封面（主色）在後面，左右兩疊書頁（米白色，往中間的書背微微凹成 V 字），頁面上幾行字、左頁一張小插圖；
+      // 再疊一張翻頁用的（userData.page，和報紙一樣用 turnPage 翻）；正面朝鏡頭
+      const cover = M(col, { roughness: 0.6 }), paper = M('#fbf6e8', { side: THREE.DoubleSide, roughness: 0.95 }), ink = M('#9a8f80'), pic = M('#7fb0d8');
+      const half = (rot) => { const gp = new THREE.Group(); gp.rotation.y = rot; g.add(gp); return gp; };
+      const box = (gp, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); gp.add(m); return m; };
+      for (const sd of [-1, 1]) {
+        const gp = half(sd * PAGE_OPEN);
+        box(gp, 0.34, 0.46, 0.012, cover, sd * 0.17, 0.23, -0.02);
+        box(gp, 0.31, 0.42, 0.022, paper, sd * 0.16, 0.23, 0);
+        if (sd < 0) box(gp, 0.12, 0.1, 0.002, pic, -0.16, 0.34, 0.012);
+        for (let i = sd < 0 ? 3 : 0; i < 7; i++) box(gp, 0.24, 0.01, 0.002, ink, sd * 0.16, 0.38 - i * 0.05, 0.012); // 左頁上面是插圖
+      }
+      box(g, 0.03, 0.46, 0.03, cover, 0, 0.23, -0.025); // 書背
+      const turn = new THREE.Group(); turn.rotation.y = PAGE_OPEN; g.add(turn); g.userData.page = turn;
+      box(turn, 0.31, 0.42, 0.003, paper, 0.16, 0.23, 0.014);
+      for (const z of [0.017, 0.011]) for (let i = 0; i < 6; i++) box(turn, 0.24, 0.01, 0.002, ink, 0.16, 0.38 - i * 0.05, z);
+      g.rotation.x = -0.2;
     },
     hulahoop() {
       // 呼拉圈：12 段粉紅、黃色相間的圓環，立著

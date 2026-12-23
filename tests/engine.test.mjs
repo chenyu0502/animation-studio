@@ -6,6 +6,7 @@ import { buildK, compile, charState, flying, groundProps, halfWidth, minGap, rea
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
 import { sceneLayers, skyColors } from '../js/engine/scene.js';
+import { heldProp } from '../js/engine/cinema/props3d.js';
 import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
@@ -2254,6 +2255,10 @@ test('看報紙、看書、玩呼拉圈：自動拿道具，只在做的時候�
   // 翻頁：每 2.8 秒翻一頁，手上的報紙帶著翻到哪裡（3D 的報紙照這個翻）
   const flips = Array.from({ length: 40 }, (_, i) => charState(m, 'a', rd.t + 1 + i * 0.07).hold?.flip ?? 0);
   assert.ok(flips.some((f) => f > 0.3 && f < 0.7) && flips.some((f) => f === 0));
+  // 看書：3D 換成攤開、會翻頁的書；平常拿著的書照舊是闔起來的
+  const bh = charState(m, 'a', bk.t + 1.5).hold;
+  assert.equal(heldProp(bh).kind, 'openbook');
+  assert.equal(heldProp({ id: 'x', kind: 'book' }).kind, 'book');
   // 呼拉圈：相位一直轉、腰前後扭，雙手舉高
   const h1 = charState(m, 'b', hu.t + 1.5), h2 = charState(m, 'b', hu.t + 1.65);
   assert.ok(h1.pose.hula != null && h2.pose.hula > h1.pose.hula && h1.pose.hipX !== h2.pose.hipX && h1.pose.armF[0] > 1.5);

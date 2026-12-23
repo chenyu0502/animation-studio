@@ -14,7 +14,7 @@ import { CRITTERS } from './critters.js';
 import { BEASTS, beastOf, makeBeast } from './cinema/beasts3d.js';
 import { makeCat } from './cinema/cat3d.js';
 import { SPECIES } from './species.js';
-import { PROPS3D } from './cinema/props3d.js';
+import { PROPS3D, heldProp } from './cinema/props3d.js';
 import { makeToy3d, turnPage } from './cinema/toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './cinema/balls3d.js';
 import { EXTRA_PROPS } from './fluent.js';
@@ -1638,6 +1638,7 @@ export async function prepareProps3d(props = []) {
  */
 export function drawProp3d(ctx, p, x, y, s = 1, facing = 1, spin = 0, mode = 'ground') {
   if (!T) return false;
+  p = heldProp(p); // 看書：換成攤開、會翻頁的書
   if (SOLIDS[p.kind]) return drawSolid(ctx, p, x, y, s, facing, spin, mode);
   if (BALLS3D.has(p.kind)) return drawBall(ctx, p, x, y, s, spin);
   const P = PROPS3D[p.kind];

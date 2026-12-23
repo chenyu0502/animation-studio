@@ -10,7 +10,7 @@ import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js'
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
 import { ANIMALS, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
-import { PROPS3D, props3dFiles } from './props3d.js';
+import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
 import { CREATURES } from '../creatures3d.js';
@@ -970,9 +970,11 @@ export function renderCinema(ctx, model, style, tReal) {
       o.position.copy(h.at).add(new THREE.Vector3(h.facing * (0.02 + o.userData.r * 0.5), o.userData.dy, 0.12));
       continue;
     }
-    const o3 = prop3d('hold:' + h.hold.id, h.hold, propM(h.hold.kind) ? h.k : 0.7 * h.k * (PROPS3D[h.hold.kind]?.holdK ?? 1));
+    // 看書：換成攤開、會翻頁的書（快取的 key 分開，闔起來的書不會被換掉）
+    const hp = heldProp(h.hold), hk = hp.kind;
+    const o3 = prop3d('hold:' + h.hold.id + (hp !== h.hold ? ':open' : ''), hp, propM(hk) ? h.k : 0.7 * h.k * (PROPS3D[hk]?.holdK ?? 1));
     if (o3) { // 立體道具：拿在手上，底部稍微低於手
-      o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * (PROPS3D[h.hold.kind].grip ?? 0.3), 0.1));
+      o3.position.copy(h.at).add(new THREE.Vector3(h.facing * 0.04, -o3.scale.y * (PROPS3D[hk].grip ?? 0.3), 0.1));
       o3.rotation.y = h.facing < 0 ? Math.PI : 0;
       // 長長的東西（釣竿）：往面向的方向斜舉，握在下端（模型原點在底部，往下移一小段當握把）
       const L = PROPS3D[h.hold.kind]?.lean;
