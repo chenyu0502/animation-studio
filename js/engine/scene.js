@@ -447,11 +447,13 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       pt.fill(rectPts(-300, 567, W + 600, 10), dim('#6f9c7c', 0.4), { key: 'dadoT', outline: false });
       pt.fill(rectPts(-300, 772, W + 600, 20), dim('#7b8f7f', 0.4), { key: 'skirt', outline: false });
     });
-    mid((pt) => {
-      const sky = skyColors('park', time);
+    mid((pt, t) => {
+      // 下雨、下雪時窗外是陰天的顏色，雨雪畫在玻璃裡
+      const sky = skyColors('park', time, weather);
       for (const [i, x] of [[0, 130], [1, 1560]]) {
         pt.fill(roundRectPts(x, 210, 330, 290, 8), '#ffffff', { key: 'winF' + i });
-        pt.fill(rectPts(x + 16, 226, 298, 258), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG' + i, outline: false });
+        pt.fill(rectPts(x + 16, 226, 298, 258), overcast ? (night ? sky.top : mix(sky.top, '#6f7f96', 0.35)) : night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG' + i, outline: false });
+        windowWeather(pt, weather, t, x + 16, 226, 298, 258, 'ww' + i);
         pt.fill(rectPts(x + 160, 226, 10, 258), '#ffffff', { key: 'winM' + i, outline: false });
         pt.fill(rectPts(x + 16, 350, 298, 8), '#ffffff', { key: 'winH' + i, outline: false });
       }
@@ -543,6 +545,20 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
     if (scene === 'beach') for (let i = 0; i < 6; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), 18, 10, R.r(0, 3), 10), '#f7f0e0', { key: 'shell' + i });
   });
   return layers;
+}
+
+/** 窗外的雨絲、雪花：只畫在玻璃 (x, y, w, h) 裡面，超出玻璃的部分裁掉；畫在窗格前面、玻璃後面 */
+function windowWeather(pt, weather, t, x, y, w, h, key) {
+  const R = RNG('window', key);
+  if (weather === 'rain') for (let i = 0; i < 24; i++) {
+    const len = R.r(26, 42), slant = len * 0.2, x0 = x + slant + 3 + R.r(0, w - slant - 6), y0 = y + ((R.r(0, h + len) + t * R.r(620, 780)) % (h + len)) - len;
+    const a = Math.max(y0, y + 2), b = Math.min(y0 + len, y + h - 2);
+    if (b - a > 3) pt.line([[x0 - (slant * (a - y0)) / len, a], [x0 - (slant * (b - y0)) / len, b]], '#eef4ff', 3, { key: key + 'r' + i, alpha: 0.75 });
+  }
+  if (weather === 'snow') for (let i = 0; i < 26; i++) {
+    const r = R.r(3, 5.5), m = r + 6, fy = y + r + ((R.r(0, h) + t * R.r(28, 60)) % (h - r * 2));
+    pt.fill(circlePts(x + m + R.r(0, w - m * 2) + Math.sin(t * 0.8 + i) * 5, fy, r, 8), '#ffffff', { key: key + 's' + i, outline: false, alpha: 0.95 });
+  }
 }
 
 /** 天氣粒子（螢幕座標，畫在最上層） */

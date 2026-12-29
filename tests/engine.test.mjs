@@ -2294,3 +2294,15 @@ test('教室場景：別名、坐椅子、雨雪只在窗外', () => {
   assert.ok(!script.props.some((p) => p.kind === 'bench'));
   assert.notEqual(script.characters[0].outfit, 'puffer');
 });
+
+test('2D 教室：雨雪畫在窗戶玻璃裡，不超出窗框', () => {
+  const inGlass = ([x, y]) => y >= 226 && y <= 484 && ((x >= 146 && x <= 444) || (x >= 1576 && x <= 1874));
+  for (const weather of ['none', 'rain', 'snow']) for (const t of [0, 1.7, 5.3]) {
+    const pts = [];
+    const add = (P, o) => { if (/^ww/.test(o?.key ?? '')) pts.push(...P); };
+    const pt = { fill: (P, c, o) => add(P, o), line: (P, c, w, o) => add(P, o) };
+    for (const L of sceneLayers('classroom', 'day', '', weather)) L.draw(pt, t);
+    assert.equal(pts.length > 0, weather !== 'none', weather);
+    assert.ok(pts.every(inGlass), `${weather} ${t}`);
+  }
+});
