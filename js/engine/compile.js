@@ -931,7 +931,7 @@ export function compile(script) {
         sfx.push({ t: t0 + 0.2, kind: 'munch', pan: panOf(here.x) });
       }
       if (pushGap !== null) {
-        propEvents[pid].push({ t: t0, type: 'push', who: a.who, gap: pushGap, d2: push2d(propById[pid].kind) });
+        propEvents[pid].push({ t: t0, type: 'push', who: a.who, dir: facing, gap: pushGap, d2: push2d(propById[pid].kind) });
         propEvents[pid].push({ t: t1, type: 'drop', x: x1 + facing * pushGap, x2d: x1 + facing * (pushGap + push2d(propById[pid].kind)), lane: a.who, ...(propById[pid].kind in TALL_PUSH ? { facing } : {}) });
         for (let t = t0 + 0.3; t < t1 - 0.1; t += 0.55) sfx.push({ t, kind: 'step', soft: true, pan: panOf(lerp(here.x, x1, (t - t0) / Math.max(0.01, t1 - t0))) });
       }
@@ -1877,6 +1877,8 @@ export function groundProps(model, t) {
       if (e.type === 'land' || e.type === 'drop') { state = 'ground'; x = e.x; holder = null; lane = e.lane ?? null; x2d = e.x2d ?? null; face = e.facing ?? face; }
       if (e.type === 'gone') state = 'gone';
     }
+    // 推車沒寫方向：還沒推之前，車頭就先朝著第一次要推的方向（把手朝著推的人），開始推時才不會突然翻面
+    if (state === 'ground' && !face && !p.facing && p.kind in TALL_PUSH) face = model.propEvents[p.id].find((e) => e.type === 'push')?.dir ?? null;
     const scale = propScale(model, p.id, t);
     if (state === 'push') {
       // 滾雪球：在推的人腳前面，跟著滾動轉。推箱子、推車：貼在推的人手前面一起往前移（3D 裡慢慢移到推的人那一排）

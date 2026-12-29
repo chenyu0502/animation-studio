@@ -2317,3 +2317,11 @@ test('超市場景：別名、室內規則', () => {
   const { script } = normalizeScript({ scene: '超市', weather: 'snow', duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [] });
   assert.notEqual(script.characters[0].outfit, 'puffer');
 });
+
+test('購物車沒寫方向：開始推之前車頭就朝著要推的方向，不會突然翻面', () => {
+  for (const [x, cx, to, dir] of [[15, 24, 60, 1], [85, 76, 30, -1]]) {
+    const { script } = normalizeScript({ duration: 8, scene: 'supermarket', characters: [{ id: 'a', name: '小明', x }], props: [{ id: 'c', kind: 'cart', x: cx }], actions: [{ t: 1, who: 'a', do: 'push', prop: 'c', to, dur: 4 }] });
+    const m = compile(script);
+    for (const t of [0, 0.9, 3, 7]) assert.equal(groundProps(m, t).find((p) => p.id === 'c').facing, dir, `${t}`);
+  }
+});

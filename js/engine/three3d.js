@@ -48,6 +48,11 @@ const ROLES = [
 const CASUAL = { m: ['casual_male', 'casual2_male', 'casual3_male'], f: ['casual_female', 'casual2_female', 'casual3_female'] };
 const ELDER = { m: ['oldclassy_male', 'doctor_male_old'], f: ['oldclassy_female', 'doctor_female_old'] };
 
+/** 蔬果模型原本顏色很深（蘋果像咖啡豆）：依材質名稱換成鮮豔的蔬果色。只換整顆的蔬果，牛排、香腸這些照原本的顏色。有換回傳 true */
+const PRODUCE = new Set(['apple', 'apple_green', 'orange', 'tomato', 'lettuce_whole', 'pumpkin', 'carrot', 'eggplant', 'pepper_red', 'pepper_green', 'broccoli'].map((n) => 'food/' + n));
+const PRODUCE_COL = { DarkRed: '#d8342c', Orange: '#f08a2c', PaleGreen: '#8cc84b', LightGreen: '#6fbf3f', Green: '#4fa53a', DarkGreen: '#3f8a3a', DarkBrown: '#7a5232', Brown: '#7a5232', Purple: '#6d45b0' };
+export const brightFood = (file, m) => PRODUCE.has(file) && !!PRODUCE_COL[m.name] && !!m.color.set(PRODUCE_COL[m.name]);
+
 // 王室：模型包沒有王室服裝（原本拿騎士盔甲代替，會戴著頭盔），改成自動套一套外觀：
 // 國王、王子穿王袍（長袍＋披風），公主、皇后、女王穿蓬蓬長裙，都戴皇冠
 const ROYAL = /國王|王子|公主|皇后|女王|王妃|皇帝|king|prince|princess|queen|emperor/i;
@@ -336,7 +341,7 @@ export function want(file, look) {
     for (const a of g.animations) clips[fbx ? clipKey(a.name) : a.name] = a;
     // 植物、作物、街道、建築的 FBX 顏色偏暗（漫射色乘了 0.64）：調亮，和 render3d.js 的場景模型一樣
     const dim = /^(nature|crops|streets|buildings)\/|^items\/(?!cake|cookie)/.test(file), seen = new Set();
-    if (fbx || dim || /^(food|items)\//.test(file)) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.metalness = 0; m.roughness = 0.7; if (dim) m.color.multiplyScalar(1.45); } });
+    if (fbx || dim || /^(food|items)\//.test(file)) g.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.metalness = 0; m.roughness = 0.7; if (dim) m.color.multiplyScalar(1.45); else brightFood(file, m); } });
     lib.models[file] = { scene: g.scene, clips: file.startsWith('people/') ? lib.clips : clips };
     onModel?.();
     return true;

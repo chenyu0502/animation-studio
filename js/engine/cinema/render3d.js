@@ -9,7 +9,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyNudge, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -98,8 +98,6 @@ export const SCENERY = [
 /** 模型檔：oga/ 開頭的在 vendor/oga/（OpenGameArt），其他在 vendor/quaternius/；YAW：正面不是朝 +z 的先轉正 */
 export const sceneryUrl = (n) => VENDOR + (n.startsWith('oga/') ? `${n}.glb` : `quaternius/${n}.glb`);
 const SCENERY_YAW = { 'oga/bench': Math.PI / 2 };
-/** 蔬果攤的模型原本顏色很深，縮小擺遠了像一堆咖啡豆：依材質名稱換成鮮豔的蔬果色 */
-const FOOD_COL = { DarkRed: '#d8342c', Orange: '#f08a2c', PaleGreen: '#8cc84b', DarkGreen: '#3f8a3a', DarkBrown: '#7a5232', Brown: '#7a5232' };
 const scenery = new Map();
 async function loadScenery() {
   const { THREE, loader } = three();
@@ -113,7 +111,7 @@ async function loadScenery() {
     o.traverse((m) => {
       if (!m.isMesh) return;
       m.userData.shared = true; m.castShadow = true; m.receiveShadow = true;
-      for (const t of [m.material].flat()) if (t && !seen.has(t)) { seen.add(t); if (FOOD_COL[t.name] && n.startsWith('food/')) t.color.set(FOOD_COL[t.name]); else if (!n.startsWith('oga/')) t.color?.multiplyScalar(1.45); t.metalness = 0; t.roughness = 0.9; t.flatShading = true; t.needsUpdate = true; }
+      for (const t of [m.material].flat()) if (t && !seen.has(t)) { seen.add(t); if (!brightFood(n, t) && !n.startsWith('oga/')) t.color?.multiplyScalar(1.45); t.metalness = 0; t.roughness = 0.9; t.flatShading = true; t.needsUpdate = true; }
     });
     o.userData.h = box.max.y - box.min.y;
     scenery.set(n.split('/')[1], o);
