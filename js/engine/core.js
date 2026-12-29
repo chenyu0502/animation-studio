@@ -153,3 +153,6 @@ export function shootArms(u) {
   const f = (a, b, c2, d) => lerp(lerp(lerp(lerp(0.15, a, c), b, set), c2, rel), d, down);
   return { up: f(1.1, 2.45, 2.45, 0.15), bend: f(1.5, 0.95, 0.05, 0.2), gUp: f(1.0, 2.0, 1.85, 0.12), gBend: f(1.5, 1.3, 0.9, 0.2) };
 }
+
+/** 室內場景（家裡客廳、教室）：沒有天空、太陽，雨雪只在窗外 */
+export const isIndoor = (scene) => scene === 'room' || scene === 'classroom';

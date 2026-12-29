@@ -60,7 +60,7 @@ export async function createPostFx(source) {
     canvas: app.canvas,
     render(model, styleId, t) {
       const s = model.script, overcast = s.weather === 'rain' || s.weather === 'snow';
-      const sunset = s.time === 'sunset' && !overcast && s.scene !== 'room';
+      const sunset = s.time === 'sunset' && !overcast && s.scene !== 'room' && s.scene !== 'classroom';
       grade.saturation = s.weather === 'rain' ? 0.85 : styleId === 'pixel' ? 1.15 : 1.1;
       grade.contrast = 1.05;
       rays.time = t * 0.25;

@@ -1,6 +1,6 @@
 // 六個場景。每個場景分成遠景、中景、地面三層（鏡頭移動時遠景移得慢，有景深感）。
 // 只描述「有什麼形狀、什麼顏色」，怎麼上色、要不要描邊交給畫風。
-import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
+import { GROUND, RNG, W, H, circlePts, ellipsePts, hash, isIndoor, rectPts, roundRectPts, mix, shade, TAU } from './core.js';
 
 /**
  * 畫風提供背景圖（style.bgArt）時，樹、雲、房子等改貼圖片；目前只有像素風提供（Kenney 像素零件），沒有對應圖片的照樣用程式畫。
@@ -42,13 +42,29 @@ function band(pt, name, x0, x1, y, h, tint) {
   return true;
 }
 
+/** 黑板上的粉筆算式：1 + 2 = 3（用筆畫線畫，不靠字型） */
+const STROKES = { 1: [[[0.3, 0.2], [0.5, 0], [0.5, 1]]], 2: [[[0.1, 0.2], [0.35, 0], [0.7, 0.15], [0.7, 0.4], [0.1, 1], [0.85, 1]]], 3: [[[0.1, 0], [0.75, 0], [0.4, 0.4], [0.75, 0.65], [0.6, 0.95], [0.1, 1]]],
+  '+': [[[0.5, 0.2], [0.5, 0.8]], [[0.2, 0.5], [0.8, 0.5]]], '=': [[[0.2, 0.38], [0.8, 0.38]], [[0.2, 0.62], [0.8, 0.62]]] };
+function chalkMath(pt, x, y, s, c) {
+  [...'1+2=3'].forEach((ch, i) => STROKES[ch].forEach((P, j) => pt.line(P.map(([px, py]) => [x + i * s * 1.15 + px * s, y - s / 2 + py * s]), c, s * 0.09, { key: 'cm' + i + j, outline: false })));
+}
+/** 黑板右邊的粉筆塗鴉：太陽、小房子、一排波浪線 */
+function chalkDoodle(pt, x, y, c) {
+  const L = (P, k, w = 5) => pt.line(P, c, w, { key: 'cd' + k, outline: false });
+  L(circlePts(x, y - 50, 26, 20).concat([[x + 26, y - 50]]), 'sun');
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; L([[x + Math.cos(a) * 36, y - 50 + Math.sin(a) * 36], [x + Math.cos(a) * 52, y - 50 + Math.sin(a) * 52]], 'ray' + i, 4); }
+  L([[x + 90, y + 40], [x + 90, y - 20], [x + 140, y - 70], [x + 190, y - 20], [x + 190, y + 40], [x + 90, y + 40]], 'house');
+  L([[x + 130, y + 40], [x + 130, y + 5], [x + 152, y + 5], [x + 152, y + 40]], 'door', 4);
+  for (let r = 0; r < 3; r++) L(Array.from({ length: 13 }, (_, i) => [x - 560 + i * 32, y + 70 + r * 34 + (i % 2 ? 6 : -6)]), 'wav' + r, 4);
+}
+
 /** 下雨或下雪時是陰天：不畫太陽、月亮，天空偏灰 */
 export const isOvercast = (weather) => weather === 'rain' || weather === 'snow';
 
 /** 天空與整體色調 */
 export function skyColors(scene, time, weather = 'none') {
   const clear = clearSky(scene, time);
-  if (scene === 'room' || scene === 'sea' || !isOvercast(weather)) return clear;
+  if (isIndoor(scene) || scene === 'sea' || !isOvercast(weather)) return clear;
   // 雨天：整片灰藍、色調壓暗；雪天：灰白但明亮
   if (weather === 'rain') {
     if (time === 'night') return { top: '#141b2c', bottom: '#2c3548', tint: ['#1c2338', 0.36] };
@@ -59,6 +75,7 @@ export function skyColors(scene, time, weather = 'none') {
 }
 
 function clearSky(scene, time) {
+  if (scene === 'classroom') return { top: '#e9efe4', bottom: '#e9efe4', tint: time === 'night' ? ['#1c2350', 0.28] : time === 'sunset' ? ['#ff9a5a', 0.1] : null };
   if (scene === 'room') return { top: '#f3e6d4', bottom: '#f3e6d4', tint: time === 'night' ? ['#1c2350', 0.28] : time === 'sunset' ? ['#ff9a5a', 0.1] : null };
   // 海底：上面靠近水面比較亮，越深越暗
   if (scene === 'sea') return time === 'night' ? { top: '#123a63', bottom: '#061a33', tint: ['#0a1840', 0.25] }
@@ -193,7 +210,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       pt.fill(ellipsePts(x, y, 90, 7, 0, 14), '#ffffff', { key: 'glint' + i, outline: false, flat: true, alpha: night ? 0.08 : 0.25 });
     }
   });
-  if (scene !== 'room' && scene !== 'sea') skyL((pt, t) => {
+  if (!isIndoor(scene) && scene !== 'sea') skyL((pt, t) => {
     const R = fresh('sky');
     if (overcast) { /* 陰天看不到太陽和月亮 */ }
     else if (night) { if (!stamp(pt, 'moonFull', 1500, 190, 150, { ay: 0.5 })) pt.fill(circlePts(1500, 190, 62, 36), '#fff4c8', { key: 'moon', outline: false, glow: true }); }
@@ -422,6 +439,47 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       for (const x of [1250, 1900]) cane(pt, x, 830, 260, 'cn' + x, dim);
       [[640, 80], [1120, 70], [1600, 90], [330, 60]].forEach(([x, h], i) => gumdrop(pt, x, 832, h, i, 'gd' + x, dim));
     });
+  } else if (scene === 'classroom') {
+    // 教室：米白牆、下半截刷綠漆；中間大黑板（粉筆字、板擦、粉筆），上面時鐘，兩邊窗戶；角色後面一排學生課桌椅
+    far((pt) => {
+      pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f6ebcb', 0.4), { key: 'wall', outline: false });
+      pt.fill(rectPts(-300, 575, W + 600, 215), dim('#9cc4a6', 0.4), { key: 'dado', outline: false });
+      pt.fill(rectPts(-300, 567, W + 600, 10), dim('#6f9c7c', 0.4), { key: 'dadoT', outline: false });
+      pt.fill(rectPts(-300, 772, W + 600, 20), dim('#7b8f7f', 0.4), { key: 'skirt', outline: false });
+    });
+    mid((pt) => {
+      const sky = skyColors('park', time);
+      for (const [i, x] of [[0, 130], [1, 1560]]) {
+        pt.fill(roundRectPts(x, 210, 330, 290, 8), '#ffffff', { key: 'winF' + i });
+        pt.fill(rectPts(x + 16, 226, 298, 258), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG' + i, outline: false });
+        pt.fill(rectPts(x + 160, 226, 10, 258), '#ffffff', { key: 'winM' + i, outline: false });
+        pt.fill(rectPts(x + 16, 350, 298, 8), '#ffffff', { key: 'winH' + i, outline: false });
+      }
+      // 黑板：木框、深綠板面、粉筆溝
+      pt.fill(roundRectPts(545, 150, 930, 370, 8), dim('#b07a45', 0.3), { key: 'bbF' });
+      pt.fill(rectPts(563, 168, 894, 334), dim('#2f6b52', 0.3), { key: 'bb', outline: false });
+      pt.fill(roundRectPts(560, 512, 900, 16, 4), dim('#c9925c', 0.3), { key: 'bbT', outline: false });
+      pt.fill(roundRectPts(600, 500, 70, 16, 4), dim('#4a4f58', 0.3), { key: 'bbE', outline: false });
+      [['#ffffff', 690], ['#ffe27a', 726], ['#ff9fb0', 762]].forEach(([c, x], i) => pt.fill(roundRectPts(x, 506, 28, 8, 3), c, { key: 'chalk' + i, outline: false }));
+      chalkMath(pt, 700, 300, 62, '#f3f7f2');
+      chalkDoodle(pt, 1210, 300, '#f3f7f2');
+      // 時鐘
+      pt.fill(circlePts(1010, 84, 46, 30), '#ffffff', { key: 'clk' });
+      pt.fill(circlePts(1010, 84, 5, 10), '#3a3f47', { key: 'clkC', outline: false });
+      pt.line([[1010, 84], [990, 66]], '#3a3f47', 6, { key: 'clkH', outline: false });
+      pt.line([[1010, 84], [1036, 66]], '#3a3f47', 4, { key: 'clkM', outline: false });
+      // 學生的課桌椅（一排，角色後面）
+      [190, 540, 890, 1240, 1590].forEach((x, i) => {
+        const wood = dim('#d9a869', 0.3), metal = dim('#8b95a1', 0.3), k = 'dk' + i;
+        pt.fill(roundRectPts(x + 44, 612, 96, 78, 10), dim('#c98f52', 0.3), { key: k + 'cb' });
+        pt.fill(rectPts(x + 50, 690, 7, 96), metal, { key: k + 'c1', outline: false }); pt.fill(rectPts(x + 127, 690, 7, 96), metal, { key: k + 'c2', outline: false });
+        pt.fill(roundRectPts(x, 684, 184, 18, 5), wood, { key: k + 't' });
+        pt.fill(rectPts(x + 14, 702, 156, 26), shade(wood, -0.15), { key: k + 'd', outline: false });
+        pt.fill(rectPts(x + 10, 702, 9, 86), metal, { key: k + 'l1', outline: false }); pt.fill(rectPts(x + 165, 702, 9, 86), metal, { key: k + 'l2', outline: false });
+        if (i % 2 === 0) { pt.fill(roundRectPts(x + 104, 668, 56, 14, 3), dim(['#e0473c', '#3b8fe0', '#f2c230'][i / 2], 0.3), { key: k + 'b' }); }
+        else pt.fill(roundRectPts(x + 28, 674, 60, 10, 4), dim('#4fa35a', 0.3), { key: k + 'p' });
+      });
+    });
   } else if (scene === 'room') {
     far((pt) => {
       pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f3e2c8', 0.4), { key: 'wall', outline: false });
@@ -458,9 +516,9 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', classroom: '#c99a68', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
-    if (scene === 'room') for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
+    if (isIndoor(scene)) for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
     // 城市：角色站的人行道在前面，後面是馬路（車子開在這裡，CITY_ROAD_Y），再後面是對面的人行道與建築
     if (scene === 'city') {
       pt.fill([[-400, 812], [W + 400, 812], [W + 400, 880], [-400, 880]], dim('#6f727c', 0.3), { key: 'road', outline: false, flat: true });
@@ -489,7 +547,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
 
 /** 天氣粒子（螢幕座標，畫在最上層） */
 export function weatherParticles(pt, weather, t, scene) {
-  if (weather === 'none' || scene === 'sea' || (scene === 'room' && weather !== 'stars')) return; // 海底沒有天氣
+  if (weather === 'none' || scene === 'sea' || (isIndoor(scene) && weather !== 'stars')) return; // 海底沒有天氣；室內只看得到窗外（星星照畫）
   const R = RNG('weather', weather);
   if (weather === 'snow') for (let i = 0; i < 90; i++) {
     const sp = R.r(40, 110), x = (R.r(0, W) + Math.sin(t * 0.8 + i) * 30 + 2000) % W, y = (R.r(0, H) + t * sp) % (H + 20) - 10;

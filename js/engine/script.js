@@ -6,7 +6,7 @@
 import { SPECIES } from './species.js';
 import { CRITTERS, critterOf } from './critters.js';
 import { EXTRA_PROPS } from './fluent.js';
-import { CHAR_SCALE, clamp, hash } from './core.js';
+import { CHAR_SCALE, clamp, hash, isIndoor } from './core.js';
 import { applyLook, normalizeAccessories, normalizeLook, VOICE_PRESETS, OUTFITS, outfitName } from './looks.js';
 
 /** 揹在身上的東西：書包、背包（書包一律揹在背上，不拿在手上）。預設顏色是紅色書包 */
@@ -55,6 +55,7 @@ export const SCENES = {
   forest: '森林',
   park: '草地公園',
   room: '家裡客廳',
+  classroom: '教室',
   sea: '海底',
   desert: '沙漠',
   mushroom: '蘑菇森林',
@@ -164,7 +165,7 @@ const seatCap = (kind) => (SEATS[kind].full ?? SEATS[kind].slots).length;
 /** 椅面高度（2D 像素，乘上 CHAR_SCALE）：大人坐下時大腿水平、小腿垂直，腳剛好踩在地上 */
 export const SEAT_H = 56;
 /** 這個場景自動放的座位 */
-export const seatKindFor = (scene) => (scene === 'room' ? 'sofa' : scene === 'beach' ? 'beachmat' : 'bench');
+export const seatKindFor = (scene) => (scene === 'room' ? 'sofa' : scene === 'classroom' ? 'chair' : scene === 'beach' ? 'beachmat' : 'bench');
 /** 自動放的沙灘墊放在背景遮陽傘的位置（2D 背景的洋傘在 x≈72），劇本有沙灘墊時背景就不畫原本的洋傘 */
 export const BEACHMAT_X = 72;
 
@@ -432,7 +433,7 @@ function dressUp(chars, props, actions, scene, weather) {
       else if (plays('basketball', ['dribble', 'shoot']) || mine.some((a) => a.do === 'guard' || a.do === 'rebound' || a.do === 'block' || a.do === 'steal' || a.do === 'boxout' || a.do === 'screen') || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
       else if (plays('soccer', ['kick', 'trick', 'dribble'])) outfit = 'soccer';
       else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
-      else if (scene !== 'room' && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
+      else if (!isIndoor(scene) && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
     }
     // 班底（角色建立時選好服裝的）：配合活動的服裝照樣換（海邊換泳裝…），其他時候維持原本的服裝
     // 潛水（海底場景游泳也是）：戴蛙鏡和呼吸管（換掉眼鏡、墨鏡）
@@ -822,7 +823,8 @@ export function normalizeScript(raw) {
   const alike = /海底|海裡|海里|水底|水裡|海中|underwater|undersea|ocean floor|seabed|reef|珊瑚/i.test(sc) ? 'sea'
     : /沙漠|荒漠|desert|dune|沙丘/i.test(sc) ? 'desert'
     : /蘑菇|香菇|菇|mushroom|fairy|精靈|童話森林/i.test(sc) ? 'mushroom'
-    : /糖果|甜點|點心|零食|candy|sweet|dessert|lollipop|棒棒糖|餅乾|巧克力/i.test(sc) ? 'candy' : null;
+    : /糖果|甜點|點心|零食|candy|sweet|dessert|lollipop|棒棒糖|餅乾|巧克力/i.test(sc) ? 'candy'
+    : /教室|學校|課堂|上課|校園|補習班|classroom|school|class/i.test(sc) ? 'classroom' : null;
   const scene = pickKey(r.scene, SCENES, null) ?? alike ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');
   const time = pickKey(r.time, TIMES, 'day');
   const defaultWeather = scene === 'sea' ? 'none' : scene === 'snow' ? 'snow' : scene === 'forest' ? 'leaves' : time === 'night' ? 'stars' : 'none';

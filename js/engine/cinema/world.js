@@ -2,6 +2,8 @@
 // 單位是公尺。角色沿 x 軸（z ≈ 0）走動，舞台寬約 15 公尺；鏡頭在 z > 0 那一側，所以前景（z > 1）不放會擋住角色的東西。
 // 同一份劇本每次產生的世界都一樣（固定亂數種子）；會動的東西（水波、海草、雪、雨）只看時間 t。
 
+import { isIndoor } from '../core.js';
+
 /** 時段的天空與光 */
 const TIME_LOOK = {
   day: { top: '#5d9de0', hor: '#d6ebf7', fog: '#cfe2f0', sun: '#fff1da', sunI: 3.0, sunPos: [6, 12, 5], hemi: ['#d8e8ff', '#6f8f4c', 1.35], exp: 1.0 },
@@ -121,9 +123,10 @@ export function buildWorld(THREE, script, kit = {}) {
     sea: { ground: ['#b9b08a', '#a49a74'], path: null },
     city: { ground: ['#9aa0a8', '#8a9098'], path: null },
     room: { ground: ['#c9925a', '#b37c48'], path: null },
+    classroom: { ground: ['#c9925a', '#b37c48'], path: null },
   }[sceneId] ?? { ground: ['#7fb24a', '#5d9a3d'], path: '#d9b483' };
   // 室內：燈光主要來自屋內，晚上也要看得清楚
-  if (sceneId === 'room') Object.assign(look, { hemi: ['#fff1de', '#8a6a4a', night ? 1.5 : 1.7], sunI: night ? 0.9 : 2.2, sun: night ? '#ffd9a0' : look.sun, sunPos: [4, 10, 7], exp: night ? 1.15 : 1.05 });
+  if (isIndoor(sceneId)) Object.assign(look, { hemi: ['#fff1de', '#8a6a4a', night ? 1.5 : 1.7], sunI: night ? 0.9 : 2.2, sun: night ? '#ffd9a0' : look.sun, sunPos: [4, 10, 7], exp: night ? 1.15 : 1.05 });
   if (sceneId === 'sea') Object.assign(look, { top: '#0f5a92', hor: '#2f8fc4', fog: '#1f78ad', sun: '#cdeeff', sunI: 2.0, sunPos: [3, 14, 2], hemi: ['#8fd0ff', '#1f4a6a', 1.2], exp: 0.95 });
   if (sceneId === 'candy' && time === 'day') Object.assign(look, { top: '#ff9fcf', hor: '#fff0f7', fog: '#ffd9ec' });
   if (sceneId === 'desert' && time === 'day') Object.assign(look, { top: '#4f9be3', hor: '#fbe7c2', fog: '#f5dcb2' });
@@ -131,7 +134,7 @@ export function buildWorld(THREE, script, kit = {}) {
 
   // 地形：舞台平坦，後面慢慢升高成小丘；沙漠是沙丘
   const heightAt = (x, z) => {
-    if (sceneId === 'room' || sceneId === 'city') return 0;
+    if (isIndoor(sceneId) || sceneId === 'city') return 0;
     const stage = Math.abs(z) < 2.6 ? 0 : 1;
     let h = stage * 0.12 * Math.sin(x * 0.35 + z * 0.2) * Math.cos(z * 0.3);
     if (z < -9) h += (-z - 9) * (sceneId === 'desert' ? 0.12 : 0.16);
@@ -142,7 +145,7 @@ export function buildWorld(THREE, script, kit = {}) {
   };
 
   // ---------------------------------------------------------------- 地面
-  if (sceneId !== 'room') {
+  if (!isIndoor(sceneId)) {
     const g = new THREE.PlaneGeometry(160, 160, 128, 128);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position, col = [];
@@ -165,7 +168,7 @@ export function buildWorld(THREE, script, kit = {}) {
 
   // ---------------------------------------------------------------- 天空
   const sunDir = new THREE.Vector3(...look.sunPos).normalize();
-  if (sceneId !== 'room') {
+  if (!isIndoor(sceneId)) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { top: { value: new THREE.Color(look.top) }, hor: { value: new THREE.Color(look.hor) }, sun: { value: sunDir }, glow: { value: sceneId === 'sea' ? 0 : night ? 0.35 : 1 } },
@@ -468,6 +471,72 @@ export function buildWorld(THREE, script, kit = {}) {
       for (const lx of [-10, -2.5, 5, 12]) lamp(lx, -6.0, night);
       for (const tx of [-6.5, 8.5]) { const t = tree(tx, -6.2, 0.9); t.rotation.y = 0; }
     },
+    classroom() {
+      // 教室：木地板、米白牆（下半截刷綠漆）、大黑板（粉筆字、板擦、粉筆）、時鐘、窗戶、講桌、一排排學生課桌椅、書櫃
+      const plank = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); for (let i = 0; i < 8; i++) { g.fillStyle = pick(['#cfa06a', '#c4935c', '#d8ab76', '#c99963']); g.fillRect(0, i * 32, 256, 32); g.fillStyle = 'rgba(90,55,20,.25)'; g.fillRect(0, i * 32, 256, 1.5); g.fillRect(rr(20, 236), i * 32, 1.5, 32); } const x = new THREE.CanvasTexture(c); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(10, 6); x.colorSpace = THREE.SRGBColorSpace; return x; })();
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 24), new THREE.MeshStandardMaterial({ map: plank, roughness: 0.7 })); floor.rotation.x = -Math.PI / 2; floor.position.z = 4; floor.receiveShadow = true; root.add(floor);
+      const wallM = mat('#f1efe2', { flatShading: false }), green = mat('#93bd9f', { flatShading: false }), trim = mat('#ffffff'), wood = mat('#a9743f'), metal = mat('#8b95a1', { metalness: 0.4, roughness: 0.5 });
+      mesh(new THREE.BoxGeometry(40, 7, 0.3), wallM, 0, 3.5, -4);
+      mesh(new THREE.BoxGeometry(40, 1.3, 0.04), green, 0, 0.65, -3.83);
+      mesh(new THREE.BoxGeometry(40, 0.06, 0.06), mat('#6f9c7c'), 0, 1.32, -3.82);
+      for (const sx of [-14, 14]) { mesh(new THREE.BoxGeometry(0.3, 7, 20), wallM, sx, 3.5, 6); mesh(new THREE.BoxGeometry(0.04, 1.3, 20), green, sx - Math.sign(sx) * 0.17, 0.65, 6); }
+      // 窗：和客廳同一個位置（窗外的雨、雪照那裡畫）
+      const winMat = new THREE.MeshBasicMaterial({ color: night ? '#1b2c58' : weather === 'rain' || weather === 'snow' ? '#a7b2bf' : time === 'sunset' ? '#ffb784' : '#bfe3ff' });
+      for (const wx of [4.5, 9.2]) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), winMat); win.position.set(wx, 3.2, -3.83); root.add(win);
+        for (const [w, h, x, y] of [[3.8, 0.12, 0, 4.46], [3.8, 0.12, 0, 1.94], [0.12, 2.6, -1.9, 3.2], [0.12, 2.6, 1.9, 3.2], [0.08, 2.4, 0, 3.2], [3.6, 0.08, 0, 3.2]]) mesh(new THREE.BoxGeometry(w, h, 0.08), trim, wx + x, y, -3.78);
+      }
+      // 黑板：粉筆算式和塗鴉畫在一張貼圖上
+      const bw = 6.2, bh = 2.2, bx = -2.9, by = 2.75;
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 364; const g = c.getContext('2d');
+      g.fillStyle = '#2f6b52'; g.fillRect(0, 0, 1024, 364);
+      for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(255,255,255,${rr(0.01, 0.04)})`; g.fillRect(rr(0, 1000), rr(0, 350), rr(60, 200), rr(4, 14)); } // 擦過的粉筆痕
+      g.strokeStyle = 'rgba(245,250,245,.92)'; g.fillStyle = 'rgba(245,250,245,.92)'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.font = 'bold 96px "Comic Sans MS", "Chalkboard SE", Arial, sans-serif'; g.fillText('1 + 2 = 3', 70, 150);
+      const wavy = (x, y, n) => { g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(x + i * 26, y + (i % 2 ? 7 : -7)); g.stroke(); };
+      g.lineWidth = 5; wavy(80, 225, 16); wavy(80, 270, 13); wavy(80, 315, 15);
+      g.beginPath(); g.arc(720, 105, 36, 0, Math.PI * 2); g.stroke();
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.beginPath(); g.moveTo(720 + Math.cos(a) * 48, 105 + Math.sin(a) * 48); g.lineTo(720 + Math.cos(a) * 66, 105 + Math.sin(a) * 66); g.stroke(); }
+      g.strokeRect(810, 200, 120, 100); g.beginPath(); g.moveTo(795, 205); g.lineTo(870, 140); g.lineTo(945, 205); g.stroke(); g.strokeRect(850, 245, 34, 55);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      mesh(new THREE.BoxGeometry(bw + 0.24, bh + 0.24, 0.07), wood, bx, by, -3.8);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })); board.position.set(bx, by, -3.755); board.receiveShadow = true; root.add(board);
+      mesh(new THREE.BoxGeometry(bw + 0.24, 0.05, 0.16), wood, bx, by - bh / 2 - 0.12, -3.7);
+      mesh(new THREE.BoxGeometry(0.34, 0.09, 0.1), mat('#4a4f58'), bx - 2.5, by - bh / 2 - 0.05, -3.68);
+      for (const [cx, cc] of [[-1.9, '#ffffff'], [-1.7, '#ffe27a'], [-1.5, '#ff9fb0']]) { const ch = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8), mat(cc), bx + cx, by - bh / 2 - 0.07, -3.68); ch.rotation.z = Math.PI / 2; }
+      // 時鐘（10:10）
+      const clock = new THREE.Group(); clock.position.set(1.55, 3.95, -3.8); root.add(clock);
+      const rim = mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 32), mat('#3a3f47'), 0, 0, 0, clock); rim.rotation.x = Math.PI / 2;
+      const face = mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.07, 32), mat('#ffffff'), 0, 0, 0.005, clock); face.rotation.x = Math.PI / 2;
+      for (const [len, w, a] of [[0.2, 0.035, 1.05], [0.28, 0.025, -1.05]]) { const hd = mesh(new THREE.BoxGeometry(w, len, 0.01), mat('#3a3f47'), Math.sin(-a) * len / 2, Math.cos(a) * len / 2, 0.05, clock); hd.rotation.z = a; }
+      const F = kit.interior;
+      const furn = (name, x, z, ry = 0, k = 0.72, y = 0) => { const src = F?.get(name); if (!src) return null; const o = src.clone(); o.scale.setScalar(k); o.position.set(x, y, z); o.rotation.y = ry; root.add(o); return o; };
+      // 學生課桌椅：面向黑板，椅背朝鏡頭；在舞台後面，不擋到角色
+      const deskTop = mat('#d9a869'), drawer = mat('#c08c50');
+      const desk = (x, z, i) => {
+        const d = new THREE.Group(); d.position.set(x, 0, z); root.add(d);
+        mesh(new THREE.BoxGeometry(0.8, 0.045, 0.5), deskTop, 0, 0.74, 0, d);
+        mesh(new THREE.BoxGeometry(0.7, 0.12, 0.42), drawer, 0, 0.66, 0, d);
+        for (const lx of [-0.35, 0.35]) for (const lz of [-0.2, 0.2]) mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 8), metal, lx, 0.36, lz, d);
+        if (i % 2 === 0) mesh(new THREE.BoxGeometry(0.24, 0.05, 0.18), mat(pick(['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a'])), 0.18, 0.79, 0, d);
+        else { mesh(new THREE.BoxGeometry(0.21, 0.004, 0.297), mat('#fbfaf6'), -0.15, 0.765, 0.02, d); mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), mat('#f2c230'), 0.1, 0.77, 0.05, d).rotation.z = Math.PI / 2; }
+        // 椅子（面向黑板，椅背朝鏡頭）
+        mesh(new THREE.BoxGeometry(0.42, 0.04, 0.42), deskTop, 0, 0.45, 0.62, d); mesh(new THREE.BoxGeometry(0.42, 0.26, 0.03), deskTop, 0, 0.78, 0.82, d);
+        for (const lx of [-0.18, 0.18]) { mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.45, 8), metal, lx, 0.225, 0.44, d); mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.88, 8), metal, lx, 0.44, 0.8, d); }
+      };
+      let di = 0;
+      for (const x of [-8.6, -6.2, -3.8, -1.4, 1.0, 3.4, 5.8, 8.2]) desk(x, -2.85, di++);
+      for (const x of [-12, 11.8]) desk(x, -1.2, di++);
+      // 講桌（黑板右前方）
+      const lect = new THREE.Group(); lect.position.set(1.9, 0, -3.45); root.add(lect);
+      mesh(new THREE.BoxGeometry(0.9, 0.95, 0.5), wood, 0, 0.475, 0, lect); mesh(new THREE.BoxGeometry(1.0, 0.05, 0.6), mat('#c9925c'), 0, 0.975, 0, lect);
+      mesh(new THREE.BoxGeometry(0.3, 0.04, 0.22), mat('#3b6fd4'), -0.2, 1.02, 0, lect);
+      const shelf = furn('bookshelf', 12.6, -3.45, 0, 0.62);
+      if (shelf) { shelf.traverse((m) => { if (m.isMesh) m.material = mat('#9a6a3f'); }); for (const r of [1, 3, 5]) for (let k = 0; k < 7; k++) mesh(new THREE.BoxGeometry(0.13, rr(0.24, 0.3), 0.3), mat(pick(['#e0473c', '#3b6fd4', '#4fa35a', '#f2c230', '#8a5cc7'])), 12.6 - 0.5 + k * 0.16, (2.75 * r) / 8 + 0.16, -3.45); }
+      furn('door_1', -11.8, -3.7, 0, 0.75);
+      furn('trashcan_small1', -10.4, -3.5, 0, 1.1);
+      const lamp = new THREE.PointLight('#fff4de', night ? 14 : 5, 16, 1.5); lamp.position.set(-1, 4.8, 1.5); root.add(lamp);
+    },
     room() {
       // 客廳：木地板、牆、窗戶、沙發、檯燈、地毯、畫、盆栽
       const plank = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); for (let i = 0; i < 8; i++) { g.fillStyle = pick(['#c48a52', '#b97f49', '#cf9660', '#be854e']); g.fillRect(0, i * 32, 256, 32); g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(0, i * 32, 256, 2); g.fillRect(rr(0, 256), i * 32, 2, 32); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 6); t.colorSpace = THREE.SRGBColorSpace; return t; })();
@@ -554,8 +623,8 @@ export function buildWorld(THREE, script, kit = {}) {
 
   // ---------------------------------------------------------------- 天氣（會跟著時間動）
   const wrap = (v, a, b) => a + ((((v - a) % (b - a)) + (b - a)) % (b - a));
-  // 室內（客廳）不下雨、不下雪：只在窗外看得到（窗框裡的雨絲、雪花）
-  const indoor = sceneId === 'room';
+  // 室內（客廳、教室，窗戶的位置一樣）不下雨、不下雪：只在窗外看得到（窗框裡的雨絲、雪花）
+  const indoor = isIndoor(sceneId);
   if (indoor && (weather === 'rain' || weather === 'snow')) {
     const rain = weather === 'rain', n = rain ? 70 : 50, pos = new Float32Array(n * 6), base = [];
     for (let i = 0; i < n; i++) base.push([rr(2.75, 6.25), rr(2.05, 4.35)]);
@@ -596,7 +665,7 @@ export function buildWorld(THREE, script, kit = {}) {
   root.add(fill);
   // 晚上的人物主光：月光從背後打，臉和衣服都暗成剪影、看不清楚。
   // 從鏡頭這一側補一盞偏暖的柔光（像路燈、店家招牌照到人），不投影，地面只稍微亮一點。
-  if (night && sceneId !== 'room') {
+  if (night && !isIndoor(sceneId)) {
     const key = new THREE.DirectionalLight('#ffe2bf', 1.3);
     key.position.set(3, 4, 14);
     root.add(key);
@@ -604,11 +673,11 @@ export function buildWorld(THREE, script, kit = {}) {
     rim.position.set(-4, 6, -10);
     root.add(rim);
   }
-  const fog = new THREE.Fog(look.fog, sceneId === 'sea' ? 3 : sceneId === 'room' ? 30 : 28, sceneId === 'sea' ? 30 : sceneId === 'room' ? 80 : 110);
+  const fog = new THREE.Fog(look.fog, sceneId === 'sea' ? 3 : indoor ? 30 : 28, sceneId === 'sea' ? 30 : indoor ? 80 : 110);
 
   return {
     root, fog, heightAt, exposure: look.exp,
-    background: new THREE.Color(sceneId === 'room' ? '#f3e6d2' : sceneId === 'sea' ? look.fog : look.hor),
+    background: new THREE.Color(sceneId === 'classroom' ? '#f1efe2' : sceneId === 'room' ? '#f3e6d2' : sceneId === 'sea' ? look.fog : look.hor),
     bloom: night ? 0.5 : 0.18,
     update: (t) => { for (const u of updaters) u(t); },
   };

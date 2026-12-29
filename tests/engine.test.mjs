@@ -718,6 +718,8 @@ test('環境音：依場景、時間、天氣挑錄音，ambience: none 不放',
   assert.deepEqual(names({ scene: 'city', weather: 'rain' }), ['rain', 'city']);
   assert.deepEqual(names({ scene: 'room' }), []);
   assert.deepEqual(names({ scene: 'room', weather: 'rain' }), ['rain']);
+  assert.deepEqual(names({ scene: 'classroom' }), []);
+  assert.deepEqual(names({ scene: 'classroom', weather: 'rain' }), ['rain']);
   assert.deepEqual(names({ scene: 'snow' }), ['wind']);
   assert.deepEqual(names({ scene: 'park', ambience: 'none' }), []);
   for (const scene of ['snow', 'beach', 'city', 'forest', 'park', 'room', 'sea', 'desert', 'mushroom', 'candy'])
@@ -735,6 +737,7 @@ test('RPG 音效：客廳進出開關門、坐下、拿書；錄音檔都在', a
     return compile(s).sfx.map((e) => e.kind).filter((k) => k !== 'step');
   };
   assert.deepEqual(mk('room'), ['door-open', 'creak', 'book', 'door-close']);
+  assert.deepEqual(mk('classroom'), ['door-open', 'creak', 'book', 'door-close']);
   assert.deepEqual(mk('park'), ['creak', 'book'], '公園坐在長椅上也是吱嘎聲');
 });
 
@@ -2278,4 +2281,16 @@ test('考卷：考卷、試卷、作業單、一張紙都認得，大小像一�
   const m = compile(script);
   assert.equal(charState(m, 'a', 2.5).hold?.id, 'p1');
   assert.ok(!charState(m, 'a', 0.5).hold && !charState(m, 'a', 5).hold);
+});
+
+test('教室場景：別名、坐椅子、雨雪只在窗外', () => {
+  for (const w of ['classroom', '教室', '學校', 'school']) {
+    const { script, notes } = normalizeScript({ scene: w, duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [] });
+    assert.equal(script.scene, 'classroom', w);
+    assert.equal(notes.length, 0, w);
+  }
+  const { script } = normalizeScript({ scene: 'classroom', weather: 'snow', duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [{ t: 0.3, who: 'a', do: 'sit' }] });
+  assert.ok(script.props.some((p) => p.kind === 'chair'));
+  assert.ok(!script.props.some((p) => p.kind === 'bench'));
+  assert.notEqual(script.characters[0].outfit, 'puffer');
 });

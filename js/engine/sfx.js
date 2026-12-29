@@ -1,7 +1,7 @@
 // Kenney「Impact Sounds」「Interface Sounds」「RPG Audio」的音效（CC0，vendor/kenney/sfx/License.txt），轉成單聲道 MP3。
 // music.js 的 buildScore 有對應的錄音就用錄音，沒有（載入失敗、Node 測試）就用原本合成的音效。
 // 每種音效有 2～3 個版本，依時間固定挑一個，連續的腳步聲、撞擊聲不會一模一樣。
-import { hash } from './core.js';
+import { hash, isIndoor } from './core.js';
 
 export const FILES = {
   'step-grass': 3, 'step-snow': 3, 'step-wood': 3, 'step-concrete': 3, 'step-carpet': 3,
@@ -15,7 +15,7 @@ export const OGA_FILES = { 'roar-big': 3, 'roar-small': 3, stomp: 3, whoosh: 3, 
 // 動物叫聲 voice-*、交通工具（引擎、喇叭、鳴笛、公車煞車、電車鈴）、人的反應聲（笑、驚呼、尖叫、歡呼、哭、嘆氣、嗯、哈欠、打呼、拍手）
 export const FS_FILES = { 'voice-cat': 2, 'voice-dog': 2, 'voice-bird': 2, 'voice-duck': 2, 'voice-chicken': 2, 'voice-rooster': 2, 'voice-cow': 2, 'voice-pig': 2, 'voice-growl': 2, 'voice-horse': 2, 'voice-goat': 2, 'voice-frog': 2, 'voice-owl': 1, 'voice-elephant': 2, 'voice-monkey': 2, 'voice-mouse': 2, 'voice-bee': 2, 'voice-snake': 2, 'voice-dolphin': 2, engine: 2, horn: 2, siren: 2, 'bus-brake': 2, bell: 2, laugh: 2, gasp: 2, scream: 2, cheer: 2, cry: 2, sigh: 2, hmm: 2, yawn: 2, snore: 2, clap: 1 };
 /** 各場景的地面 → 腳步聲 */
-export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
+export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', classroom: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
 
 const clips = {};
 let started = null;
@@ -125,12 +125,12 @@ export function pickAmbience(script) {
   const L = [], add = (name, vol = 1) => L.push({ name, vol: vol * (AMB_GAIN[name] ?? 1) });
   if (scene === 'sea') { add('bubbles'); return L; }
   if (weather === 'rain') {
-    add('rain', scene === 'room' ? 0.45 : 1); // 室內聽到的是窗外的雨
+    add('rain', isIndoor(scene) ? 0.45 : 1); // 室內聽到的是窗外的雨
     if (scene === 'city') add('city', 0.5);
     if (scene === 'beach') add('waves', 0.6);
     return L;
   }
-  if (scene === 'room') return L;
+  if (isIndoor(scene)) return L;
   if (scene === 'beach') add('waves');
   else if (scene === 'city') add('city', night ? 0.6 : 1);
   else if (scene === 'snow' || scene === 'desert') add('wind');
