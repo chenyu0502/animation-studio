@@ -1509,6 +1509,8 @@ function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
  * 量的時候會動到骨架與根節點，要在這一格擺姿勢、定位置之前呼叫。
  */
 /** 盪鞦韆、溜滑梯、爬梯子的手腳（compile.js 的 st.play），疊在坐姿、站姿上 */
+/** 坐在攀爬架頂端歡呼：雙手往前上方舉，從側面看手在臉的前方，不會擋到臉 */
+const TOP_AIM = { up: [0.45, 0.3, 0.9], lo: [0.3, 0.75, 0.7] };
 const GRIP_AIM = { up: [0.4, -0.6, 0.7], lo: [-0.15, -0.1, 1] };
 const ROPE_AIM = { up: [0.85, -0.5, 0.12], lo: [0.02, 0.98, 0.1] }, SLIDE_AIM = { up: [0.55, -0.45, 0.7], lo: [0.1, 0.1, 1] }, WHEE_AIM = { up: [0.5, 0.85, 0.2], lo: [0.2, 1, 0.1] };
 function playPose(inst, st) {
@@ -1537,8 +1539,8 @@ function playPose(inst, st) {
     for (const [sd, d] of [['R', 1], ['L', -1]]) turnSide(inst, B['UpperArm' + sd], 0.6 * Math.max(0, Math.sin(pl.tau * 7) * d) * pl.k);
   } else if (pl.kind === 'dome' && pl.phase !== 'climb') {
     // 坐在攀爬架頂端：雙手舉高搖一搖，小腿輕輕晃
-    aimArms(inst, WHEE_AIM, pl.wave * pl.k);
-    for (const [sd, d] of [['R', 1], ['L', -1]]) { turnHip(inst, sd, -0.2 * pl.k); turnKnee(inst, sd, 0.22 * d * pl.sway * pl.k); if (pl.wave) turnSide(inst, B['UpperArm' + sd], 0.14 * d * Math.sin(pl.tau * 7) * pl.wave); }
+    aimArms(inst, TOP_AIM, pl.wave * pl.k);
+    for (const [sd, d] of [['R', 1], ['L', -1]]) { turnHip(inst, sd, -0.2 * pl.k); turnKnee(inst, sd, 0.22 * d * pl.sway * pl.k); if (pl.wave) turnSide(inst, B['UpperArm' + sd], 0.16 * d * Math.sin(pl.tau * 7) * pl.wave); }
     fixShoes(inst);
   } else if (pl.phase === 'climb') {
     const w = Math.sin(pl.rungs * Math.PI), k = 1 - pl.step;
