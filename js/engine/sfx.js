@@ -15,7 +15,7 @@ export const OGA_FILES = { 'roar-big': 3, 'roar-small': 3, stomp: 3, whoosh: 3, 
 // 動物叫聲 voice-*、交通工具（引擎、喇叭、鳴笛、公車煞車、電車鈴）、人的反應聲（笑、驚呼、尖叫、歡呼、哭、嘆氣、嗯、哈欠、打呼、拍手）
 export const FS_FILES = { 'voice-cat': 2, 'voice-dog': 2, 'voice-bird': 2, 'voice-duck': 2, 'voice-chicken': 2, 'voice-rooster': 2, 'voice-cow': 2, 'voice-pig': 2, 'voice-growl': 2, 'voice-horse': 2, 'voice-goat': 2, 'voice-frog': 2, 'voice-owl': 1, 'voice-elephant': 2, 'voice-monkey': 2, 'voice-mouse': 2, 'voice-bee': 2, 'voice-snake': 2, 'voice-dolphin': 2, engine: 2, horn: 2, siren: 2, 'bus-brake': 2, bell: 2, laugh: 2, gasp: 2, scream: 2, cheer: 2, cry: 2, sigh: 2, hmm: 2, yawn: 2, snore: 2, clap: 1 };
 /** 各場景的地面 → 腳步聲 */
-export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', classroom: 'wood', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
+export const STEP_SURFACE = { park: 'grass', forest: 'grass', snow: 'snow', room: 'wood', classroom: 'wood', supermarket: 'concrete', city: 'concrete', beach: 'carpet', sea: 'carpet', desert: 'carpet', mushroom: 'grass', candy: 'carpet' };
 
 const clips = {};
 let started = null;

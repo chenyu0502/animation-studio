@@ -48,6 +48,85 @@ const STROKES = { 1: [[[0.3, 0.2], [0.5, 0], [0.5, 1]]], 2: [[[0.1, 0.2], [0.35,
 function chalkMath(pt, x, y, s, c) {
   [...'1+2=3'].forEach((ch, i) => STROKES[ch].forEach((P, j) => pt.line(P.map(([px, py]) => [x + i * s * 1.15 + px * s, y - s / 2 + py * s]), c, s * 0.09, { key: 'cm' + i + j, outline: false })));
 }
+/** 招牌上的 MARKET（用筆畫線畫，不靠字型） */
+const LETTERS = { M: [[[0, 1], [0, 0], [0.4, 0.6], [0.8, 0], [0.8, 1]]], A: [[[0, 1], [0.4, 0], [0.8, 1]], [[0.15, 0.65], [0.65, 0.65]]], R: [[[0, 1], [0, 0], [0.6, 0], [0.7, 0.25], [0.6, 0.5], [0, 0.5]], [[0.35, 0.5], [0.75, 1]]],
+  K: [[[0, 0], [0, 1]], [[0.7, 0], [0, 0.55]], [[0.2, 0.42], [0.75, 1]]], E: [[[0.7, 0], [0, 0], [0, 1], [0.7, 1]], [[0, 0.5], [0.6, 0.5]]], T: [[[0, 0], [0.8, 0]], [[0.4, 0], [0.4, 1]]] };
+function signMarket(pt, x, y, s, c) {
+  [...'MARKET'].forEach((ch, i) => LETTERS[ch].forEach((P, j) => pt.line(P.map(([px, py]) => [x + (i * 1.12 + px) * s, y + py * s]), c, s * 0.17, { key: 'sg' + i + j, outline: false })));
+}
+const GOODS = ['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a', '#f08a2c', '#8a5cc7', '#f08bb0', '#45b8b0'];
+/** 超市貨架：三層，每一層放同一種形狀（盒子、罐頭、瓶子）的商品，前緣有價格條 */
+function shopShelf(pt, R, x, w, key, dim) {
+  const top = 385, bot = 790, step = 130;
+  pt.fill(roundRectPts(x, top, w, bot - top, 6), dim('#c9d1d4', 0.3), { key: key + 'b' });
+  pt.fill(rectPts(x + 10, top + 10, w - 20, bot - top - 24), dim('#8f9ba1', 0.3), { key: key + 'i', outline: false });
+  for (let r = 0; r < 3; r++) {
+    const base = top + 128 + r * step, kind = (r + hash(key)) % 3, n = 6, gw = (w - 32) / n;
+    for (let k = 0; k < n; k++) {
+      const c = dim(GOODS[(hash(key) + r * 3 + (k >> 1)) % GOODS.length], 0.3), gx = x + 16 + k * gw, g = key + r + k;
+      if (kind === 0) { const h = R.r(66, 84); pt.fill(rectPts(gx + 3, base - h, gw - 6, h), c, { key: g }); pt.fill(rectPts(gx + 8, base - h * 0.62, gw - 16, h * 0.26), dim('#ffffff', 0.3), { key: g + 'l', outline: false }); }
+      else if (kind === 1) { pt.fill(roundRectPts(gx + 5, base - 58, gw - 10, 58, 7), c, { key: g }); pt.fill(rectPts(gx + 5, base - 42, gw - 10, 18), dim('#fff6dc', 0.3), { key: g + 'l', outline: false }); }
+      else { const m = gx + gw / 2; pt.fill([[m - 5, base - 84], [m + 5, base - 84], [m + 6, base - 64], [m + 16, base - 50], [m + 16, base], [m - 16, base], [m - 16, base - 50], [m - 6, base - 64]], c, { key: g }); pt.fill(rectPts(m - 6, base - 90, 12, 10), dim('#ffffff', 0.3), { key: g + 'l', outline: false }); }
+    }
+    pt.fill(rectPts(x + 4, base, w - 8, 13), dim('#fff3c4', 0.3), { key: key + 'p' + r, outline: false });
+    for (let k = 0; k < 3; k++) pt.fill(rectPts(x + 24 + k * (w - 40) / 3, base + 2, 30, 9), dim('#e0473c', 0.3), { key: key + 'pt' + r + k, outline: false });
+  }
+}
+/** 飲料冰箱：玻璃門後面一瓶瓶飲料，裡面有燈 */
+function shopFridge(pt, x, w, key, dim) {
+  pt.fill(roundRectPts(x, 365, w, 425, 10), dim('#f4f7f8', 0.3), { key: key + 'b' });
+  pt.fill(rectPts(x + 14, 378, w - 28, 26), dim('#3b8fe0', 0.2), { key: key + 't', outline: false });
+  pt.fill(rectPts(x + 14, 414, w - 28, 346), '#d6f1fa', { key: key + 'g', outline: false });
+  for (let r = 0; r < 3; r++) {
+    const base = 522 + r * 114;
+    for (let k = 0; k < 7; k++) {
+      const m = x + 38 + k * (w - 76) / 6, c = GOODS[(r * 2 + (k >> 1) + hash(key)) % GOODS.length];
+      pt.fill([[m - 5, base - 78], [m + 5, base - 78], [m + 6, base - 60], [m + 13, base - 48], [m + 13, base], [m - 13, base], [m - 13, base - 48], [m - 6, base - 60]], c, { key: key + r + k, outline: false });
+      pt.fill(rectPts(m - 13, base - 34, 26, 14), '#ffffff', { key: key + r + k + 'l', outline: false });
+    }
+    pt.fill(rectPts(x + 14, base, w - 28, 7), '#9fb4bd', { key: key + 's' + r, outline: false });
+  }
+  pt.fill(rectPts(x + w / 2 - 6, 408, 12, 356), dim('#f4f7f8', 0.3), { key: key + 'm', outline: false });
+  for (const s of [-1, 1]) {
+    pt.fill(roundRectPts(x + w / 2 + s * 16 - 4, 540, 8, 90, 4), dim('#7d8a92', 0.3), { key: key + 'h' + s, outline: false });
+    const gx = x + w / 2 + s * w * 0.24; pt.fill([[gx - 30, 760], [gx + 30, 414], [gx + 52, 414], [gx - 8, 760]], '#ffffff', { key: key + 'r' + s, outline: false, alpha: 0.28 });
+  }
+}
+/** 蔬果攤：木頭階梯架，三層各兩籃，籃子裡堆水果 */
+function shopProduce(pt, x, w, key, dim) {
+  const FR = [['#e0473c', '#f0902c'], ['#7cc04a', '#f2c230'], ['#e8583c', '#8a5cc7']];
+  FR.forEach((cols, r) => {
+    const y = 560 + r * 84;
+    cols.forEach((c, j) => {
+      const bw = w / 2 - 6, bx = x + j * (w / 2) + 3;
+      for (let row = 1; row >= 0; row--) for (let k = 0; k < 5 - row; k++) {
+        const fx = bx + bw / 2 + (k - (4 - row) / 2) * bw * 0.185, fy = y - 4 - row * 24;
+        pt.fill(circlePts(fx, fy, 17, 16), dim(c, 0.3), { key: `${key}${r}${j}${row}${k}` });
+        pt.fill(ellipsePts(fx + 3, fy - 16, 6, 3, -0.4, 8), dim('#4f9a4a', 0.3), { key: `${key}${r}${j}${row}${k}l`, outline: false });
+      }
+      pt.fill(roundRectPts(bx, y, bw, r === 2 ? 62 : 54, 5), dim(j ? '#c08c50' : '#cc9858', 0.3), { key: `${key}c${r}${j}` });
+      pt.fill(roundRectPts(bx + bw / 2 - 26, y + 12, 52, 28, 4), dim('#ffffff', 0.3), { key: `${key}t${r}${j}`, outline: false });
+      pt.fill(rectPts(bx + bw / 2 - 16, y + 22, 32, 7), dim('#e0473c', 0.3), { key: `${key}u${r}${j}`, outline: false });
+    });
+  });
+}
+/** 收銀台：櫃台、輸送帶（上面有商品）、收銀機、號碼燈 */
+function shopCheckout(pt, x, dim, night) {
+  pt.fill(rectPts(x + 318, 420, 10, 250), dim('#8b95a1', 0.3), { key: 'ckP', outline: false });
+  pt.fill(circlePts(x + 323, 408, 36, 24), night ? '#ffe08a' : dim('#f2c230', 0.3), { key: 'ckN', glow: night });
+  pt.line([[x + 314, 398], [x + 324, 388], [x + 324, 428]], '#6a4a14', 7, { key: 'ckN1', outline: false });
+  pt.fill(roundRectPts(x, 660, 380, 130, 8), dim('#3f9c74', 0.3), { key: 'ckB' });
+  pt.fill(rectPts(x + 14, 716, 352, 16), dim('#fff3c4', 0.3), { key: 'ckS', outline: false });
+  pt.fill(roundRectPts(x - 8, 642, 396, 24, 6), dim('#e8ecec', 0.3), { key: 'ckT' });
+  pt.fill(rectPts(x + 10, 640, 220, 10), dim('#3a3f47', 0.3), { key: 'ckV', outline: false });
+  pt.fill(rectPts(x + 34, 576, 44, 64), dim('#f08a2c', 0.3), { key: 'ck1' });
+  pt.fill(roundRectPts(x + 96, 594, 38, 46, 6), dim('#e0473c', 0.3), { key: 'ck2' });
+  pt.fill(circlePts(x + 166, 622, 18, 16), dim('#7cc04a', 0.3), { key: 'ck3' });
+  pt.fill(roundRectPts(x + 244, 596, 84, 46, 6), dim('#5a636e', 0.3), { key: 'ckR' });
+  pt.fill([[x + 250, 548], [x + 318, 540], [x + 324, 590], [x + 256, 598]], dim('#3a3f47', 0.3), { key: 'ckM' });
+  pt.fill([[x + 257, 555], [x + 312, 548], [x + 317, 584], [x + 262, 591]], '#8fe0d0', { key: 'ckMs', outline: false });
+}
+
 /** 黑板右邊的粉筆塗鴉：太陽、小房子、一排波浪線 */
 function chalkDoodle(pt, x, y, c) {
   const L = (P, k, w = 5) => pt.line(P, c, w, { key: 'cd' + k, outline: false });
@@ -75,6 +154,7 @@ export function skyColors(scene, time, weather = 'none') {
 }
 
 function clearSky(scene, time) {
+  if (scene === 'supermarket') return { top: '#eef3f2', bottom: '#eef3f2', tint: time === 'night' ? ['#1c2350', 0.16] : time === 'sunset' ? ['#ff9a5a', 0.08] : null };
   if (scene === 'classroom') return { top: '#e9efe4', bottom: '#e9efe4', tint: time === 'night' ? ['#1c2350', 0.28] : time === 'sunset' ? ['#ff9a5a', 0.1] : null };
   if (scene === 'room') return { top: '#f3e6d4', bottom: '#f3e6d4', tint: time === 'night' ? ['#1c2350', 0.28] : time === 'sunset' ? ['#ff9a5a', 0.1] : null };
   // 海底：上面靠近水面比較亮，越深越暗
@@ -439,6 +519,38 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       for (const x of [1250, 1900]) cane(pt, x, 830, 260, 'cn' + x, dim);
       [[640, 80], [1120, 70], [1600, 90], [330, 60]].forEach(([x, h], i) => gumdrop(pt, x, 832, h, i, 'gd' + x, dim));
     });
+  } else if (scene === 'supermarket') {
+    // 超市：招牌、窗戶在上半部，下面一排是飲料冰箱、貨架、蔬果攤、收銀台；左右多放一座貨架給鏡頭平移
+    far((pt) => {
+      pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f6ebcb', 0.3), { key: 'wall', outline: false });
+      pt.fill(rectPts(-300, 335, W + 600, 14), dim('#3f9c74', 0.3), { key: 'stripe', outline: false });
+      pt.fill(rectPts(-300, 772, W + 600, 20), dim('#a9b4b3', 0.3), { key: 'skirt', outline: false });
+    });
+    mid((pt, t) => {
+      const R = fresh('goods'), sky = skyColors('park', time, weather);
+      for (const [i, x] of [[0, 130], [1, 1460]]) {
+        pt.fill(roundRectPts(x, 110, 330, 200, 8), '#ffffff', { key: 'winF' + i });
+        pt.fill(rectPts(x + 16, 126, 298, 168), windowSky(sky, time, overcast), { key: 'winG' + i, outline: false });
+        windowWeather(pt, weather, t, x + 16, 126, 298, 168, 'ww' + i);
+        pt.fill(rectPts(x + 160, 126, 10, 168), '#ffffff', { key: 'winM' + i, outline: false });
+      }
+      // 招牌：從天花板吊下來
+      for (const x of [700, 1220]) pt.fill(rectPts(x - 3, -200, 6, 320), dim('#8b95a1', 0.3), { key: 'sgW' + x, outline: false });
+      pt.fill(roundRectPts(600, 110, 720, 170, 18), dim('#3f9c74', 0.15), { key: 'sgB', glow: night });
+      pt.fill(roundRectPts(612, 122, 696, 146, 12), dim('#2f8a63', 0.15), { key: 'sgI', outline: false });
+      signMarket(pt, 742, 160, 72, '#ffffff');
+      for (const [i, x, c] of [[0, 672, '#ef5a4a'], [1, 1262, '#f6a03a']]) {
+        pt.fill(circlePts(x, 202, 28, 24), c, { key: 'sgA' + i, outline: false });
+        pt.fill(ellipsePts(x + 9, 168, 13, 6, -0.5, 12), '#b6e07a', { key: 'sgL' + i, outline: false });
+      }
+      shopShelf(pt, R, -290, 300, 'sA', dim);
+      shopFridge(pt, 40, 340, 'fA', dim);
+      shopShelf(pt, R, 410, 310, 'sB', dim);
+      shopProduce(pt, 745, 390, 'pA', dim);
+      shopShelf(pt, R, 1160, 310, 'sC', dim);
+      shopCheckout(pt, 1510, dim, night);
+      shopShelf(pt, R, 1930, 300, 'sD', dim);
+    });
   } else if (scene === 'classroom') {
     // 教室：米白牆、下半截刷綠漆；中間大黑板（粉筆字、板擦、粉筆），上面時鐘，兩邊窗戶；角色後面一排學生課桌椅
     far((pt) => {
@@ -519,9 +631,14 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', classroom: '#c99a68', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', classroom: '#c99a68', supermarket: '#dfe3e2', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
-    if (isIndoor(scene)) for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
+    if (scene === 'supermarket') for (let r = 0; r < 3; r++) { // 磁磚：越近越大
+      const y0 = GROUND - 6 + [0, 44, 108][r], y1 = GROUND - 6 + [44, 108, 194][r];
+      const at = (k, y) => W / 2 + (k - 8) * (190 + (y - GROUND) * 0.5);
+      for (let k = (r % 2); k < 16; k += 2) pt.fill([[at(k, y0), y0], [at(k + 1, y0), y0], [at(k + 1, y1), y1], [at(k, y1), y1]], dim('#cbd3d2', 0.3), { key: 'tile' + r + k, outline: false, flat: true });
+    }
+    else if (isIndoor(scene)) for (let i = 0; i < 12; i++) pt.fill(rectPts(-200 + i * 200, GROUND - 6, 3, 400), dim(shade(g, -0.15), 0.3), { key: 'board' + i, outline: false });
     // 城市：角色站的人行道在前面，後面是馬路（車子開在這裡，CITY_ROAD_Y），再後面是對面的人行道與建築
     if (scene === 'city') {
       pt.fill([[-400, 812], [W + 400, 812], [W + 400, 880], [-400, 880]], dim('#6f727c', 0.3), { key: 'road', outline: false, flat: true });

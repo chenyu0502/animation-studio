@@ -124,6 +124,7 @@ export function buildWorld(THREE, script, kit = {}) {
     city: { ground: ['#9aa0a8', '#8a9098'], path: null },
     room: { ground: ['#c9925a', '#b37c48'], path: null },
     classroom: { ground: ['#c9925a', '#b37c48'], path: null },
+    supermarket: { ground: ['#e6eae9', '#cfd6d5'], path: null },
   }[sceneId] ?? { ground: ['#7fb24a', '#5d9a3d'], path: '#d9b483' };
   // 室內：燈光主要來自屋內，晚上也要看得清楚
   if (isIndoor(sceneId)) Object.assign(look, { hemi: ['#fff1de', '#8a6a4a', night ? 1.5 : 1.7], sunI: night ? 0.9 : 2.2, sun: night ? '#ffd9a0' : look.sun, sunPos: [4, 10, 7], exp: night ? 1.15 : 1.05 });
@@ -471,6 +472,100 @@ export function buildWorld(THREE, script, kit = {}) {
       for (const lx of [-10, -2.5, 5, 12]) lamp(lx, -6.0, night);
       for (const tx of [-6.5, 8.5]) { const t = tree(tx, -6.2, 0.9); t.rotation.y = 0; }
     },
+    supermarket() {
+      // 超市：磁磚地、牆、招牌、窗戶；靠牆一排貨架、飲料冰箱、蔬果攤（Quaternius 食物模型）、收銀台
+      const tile = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#eceeec'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#d3dbd9'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); g.strokeStyle = 'rgba(120,130,130,.35)'; g.lineWidth = 1.5; g.strokeRect(0, 0, 64, 64); g.strokeRect(64, 64, 64, 64); const x = new THREE.CanvasTexture(c); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(25, 15); x.anisotropy = 8; x.colorSpace = THREE.SRGBColorSpace; return x; })();
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 24), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.45 })); floor.rotation.x = -Math.PI / 2; floor.position.z = 4; floor.receiveShadow = true; root.add(floor);
+      const wallM = mat('#f4f0e2', { flatShading: false }), trim = mat('#ffffff'), green = mat('#3f9c74'), steel = mat('#c9d1d4'), dark = mat('#8f9ba1');
+      mesh(new THREE.BoxGeometry(40, 7, 0.3), wallM, 0, 3.5, -4);
+      mesh(new THREE.BoxGeometry(40, 0.14, 0.05), green, 0, 4.75, -3.82);
+      for (const sx of [-14, 14]) mesh(new THREE.BoxGeometry(0.3, 7, 20), wallM, sx, 3.5, 6);
+      // 窗：和客廳同一個位置（窗外的雨、雪照那裡畫），下緣剛好在貨架上面
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), new THREE.MeshBasicMaterial({ color: night ? '#1b2c58' : weather === 'rain' || weather === 'snow' ? '#a7b2bf' : time === 'sunset' ? '#ffb784' : '#bfe3ff' })); win.position.set(4.5, 3.2, -3.83); root.add(win);
+      for (const [w, h, x, y] of [[3.8, 0.12, 0, 4.46], [3.8, 0.12, 0, 1.94], [0.12, 2.6, -1.9, 3.2], [0.12, 2.6, 1.9, 3.2], [0.08, 2.4, 0, 3.2]]) mesh(new THREE.BoxGeometry(w, h, 0.08), trim, 4.5 + x, y, -3.78);
+      // 招牌
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 224; const g = c.getContext('2d');
+      g.fillStyle = '#2f8a63'; g.fillRect(0, 0, 1024, 224); g.strokeStyle = '#ffffff'; g.lineWidth = 8; g.strokeRect(16, 16, 992, 192);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 120px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; g.fillText('超市 MARKET', 512, 118);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      mesh(new THREE.BoxGeometry(5.2, 1.2, 0.12), green, -2.9, 3.3, -3.78);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.05, 1.1), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: night ? 0.12 : 0.1, roughness: 0.8 })); sign.position.set(-2.9, 3.3, -3.71); root.add(sign);
+      // 商品：數量多，同一種形狀用 InstancedMesh 一次畫
+      const GOODS = ['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a', '#f08a2c', '#8a5cc7', '#f08bb0', '#45b8b0'].map((v) => new THREE.Color(v)), white = new THREE.Color('#fbf6e6');
+      const boxes = [], cans = [], cones = [];
+      const put = (list, x, y, z, sx, sy, sz, col) => list.push([x, y, z, sx, sy, sz, col]);
+      const item = (kind, x, y, z, w, col) => {
+        if (kind === 0) { const h = rr(0.26, 0.34); put(boxes, x, y + h / 2, z, w * 0.88, h, 0.22, col); put(boxes, x, y + h * 0.5, z + 0.112, w * 0.66, h * 0.28, 0.004, white); }
+        else if (kind === 1) { put(cans, x, y + 0.1, z, w * 0.42, 0.2, w * 0.42, col); put(cans, x, y + 0.1, z, w * 0.43, 0.08, w * 0.43, white); }
+        else { const r = Math.min(0.065, w * 0.4); put(cans, x, y + 0.1, z, r, 0.2, r, col); put(cones, x, y + 0.25, z, r, 0.1, r, col); put(cans, x, y + 0.31, z, r * 0.4, 0.06, r * 0.4, white); }
+      };
+      const Z = -3.52;
+      const shelf = (x, w = 2.1) => {
+        mesh(new THREE.BoxGeometry(w, 1.85, 0.06), dark, x, 0.925, Z - 0.26);
+        for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.05, 1.85, 0.56), steel, x + (s * w) / 2, 0.925, Z);
+        [0.12, 0.56, 1.0, 1.44].forEach((y, r) => {
+          mesh(new THREE.BoxGeometry(w, 0.04, 0.54), steel, x, y, Z);
+          mesh(new THREE.BoxGeometry(w - 0.04, 0.07, 0.02), mat('#fff0b8'), x, y, Z + 0.28);
+          const kind = Math.floor(rnd() * 3), n = kind === 0 ? 8 : 11, gw = (w - 0.14) / n, c0 = Math.floor(rnd() * 8);
+          for (let k = 0; k < n; k++) item(kind, x - w / 2 + 0.07 + gw * (k + 0.5), y + 0.02, Z + 0.1, gw, GOODS[(c0 + Math.floor(k / 3)) % 8]);
+          for (let k = 0; k < 4; k++) mesh(new THREE.BoxGeometry(0.13, 0.05, 0.01), mat('#e0473c'), x - w / 2 + 0.3 + k * 0.5, y, Z + 0.292);
+        });
+      };
+      const fridge = (x, w = 2.1) => {
+        const body = mat('#f4f7f8');
+        mesh(new THREE.BoxGeometry(w, 1.88, 0.06), glow('#dff4fb', night ? 0.6 : 0.35), x, 0.94, Z - 0.26);
+        for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.08, 1.88, 0.62), body, x + (s * w) / 2, 0.94, Z);
+        mesh(new THREE.BoxGeometry(w + 0.08, 0.2, 0.64), mat('#3b8fe0'), x, 1.8, Z); mesh(new THREE.BoxGeometry(w + 0.08, 0.18, 0.64), body, x, 0.09, Z);
+        for (const y of [0.18, 0.7, 1.22]) {
+          mesh(new THREE.BoxGeometry(w - 0.08, 0.025, 0.46), steel, x, y, Z);
+          const c0 = Math.floor(rnd() * 8);
+          for (let k = 0; k < 12; k++) item(2, x - w / 2 + 0.16 + ((w - 0.32) * k) / 11, y + 0.013, Z + 0.1, 0.15, GOODS[(c0 + Math.floor(k / 3)) % 8]);
+        }
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.06, 1.52), new THREE.MeshStandardMaterial({ color: '#cfeefa', transparent: true, opacity: 0.16, roughness: 0.1, depthWrite: false })); glass.position.set(x, 0.94, Z + 0.3); root.add(glass);
+        for (const dx of [-w / 2 + 0.06, 0, w / 2 - 0.06]) mesh(new THREE.BoxGeometry(0.05, 1.52, 0.04), body, x + dx, 0.94, Z + 0.3);
+        for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.025, 0.4, 0.05), dark, x + s * 0.09, 0.95, Z + 0.34);
+      };
+      // 蔬果攤：三層階梯，每層四籃
+      const produce = (x) => {
+        const F = [['apple', 'orange', 'tomato', 'apple_green'], ['lettuce_whole', 'apple', 'pumpkin', 'orange'], ['tomato', 'apple_green', 'orange', 'lettuce_whole']];
+        const COL = { apple: '#d8342c', orange: '#f08a2c', tomato: '#e0473c', apple_green: '#8cc84b', lettuce_whole: '#6fb84a', pumpkin: '#ee8a2a' };
+        F.forEach((row, r) => {
+          const y = 0.5 + r * 0.3, z = -2.85 - r * 0.38;
+          mesh(new THREE.BoxGeometry(2.4, y - 0.04, 0.37), mat('#a9743f'), x, (y - 0.04) / 2, z);
+          row.forEach((n, j) => {
+            const cx = x - 0.9 + j * 0.6, big = n === 'lettuce_whole' || n === 'pumpkin', h = big ? 0.2 : 0.13;
+            for (const [w, d, dx, dz] of [[0.57, 0.025, 0, 0.17], [0.57, 0.025, 0, -0.17], [0.025, 0.36, 0.28, 0], [0.025, 0.36, -0.28, 0]]) mesh(new THREE.BoxGeometry(w, 0.15, d), mat('#d3a262'), cx + dx, y + 0.03, z + dz);
+            mesh(new THREE.BoxGeometry(0.15, 0.08, 0.01), trim, cx, y + 0.03, z + 0.19); mesh(new THREE.BoxGeometry(0.09, 0.025, 0.012), mat('#e0473c'), cx, y + 0.03, z + 0.191);
+            const at = big ? [[-0.14, 0, 0], [0.13, 0, 0.02]] : [[-0.19, 0, 0.07], [-0.06, 0, 0.08], [0.07, 0, 0.07], [0.2, 0, 0.08], [-0.13, 0, -0.07], [0.01, 0, -0.08], [0.15, 0, -0.07], [-0.07, 0.09, 0], [0.08, 0.09, 0.01]];
+            for (const [dx, dy, dz] of at) {
+              const src = kit.scenery?.get(n);
+              if (src) { const o = src.clone(); o.scale.setScalar(h / (src.userData.h || 1)); o.position.set(cx + dx, y + 0.03 + dy, z + dz); o.rotation.y = rr(0, 6.28); root.add(o); }
+              else mesh(new THREE.IcosahedronGeometry(h / 2, 1), mat(COL[n]), cx + dx, y + 0.03 + h / 2 + dy, z + dz);
+            }
+          });
+        });
+      };
+      for (const x of [-12.6, -10.3, -5.4, 0.1, 4.8]) shelf(x);
+      fridge(-7.9); fridge(2.45); produce(-2.7); shelf(12.6);
+      // 收銀台：櫃台、輸送帶、收銀機、號碼燈
+      const ck = new THREE.Group(); ck.position.set(8.6, 0, -2.9); root.add(ck);
+      mesh(new THREE.BoxGeometry(2.8, 0.82, 0.7), green, 0, 0.41, 0, ck); mesh(new THREE.BoxGeometry(2.82, 0.1, 0.02), mat('#fff0b8'), 0, 0.5, 0.36, ck);
+      mesh(new THREE.BoxGeometry(2.95, 0.06, 0.8), mat('#e8ecec'), 0, 0.85, 0, ck); mesh(new THREE.BoxGeometry(1.7, 0.02, 0.5), mat('#3a3f47'), -0.5, 0.89, 0, ck);
+      mesh(new THREE.BoxGeometry(0.18, 0.28, 0.1), mat('#f08a2c'), -1.0, 1.04, 0, ck); mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 12), mat('#e0473c'), -0.65, 0.98, 0.05, ck); mesh(new THREE.BoxGeometry(0.26, 0.1, 0.16), mat('#3b8fe0'), -0.25, 0.95, 0, ck);
+      mesh(new THREE.BoxGeometry(0.44, 0.16, 0.4), mat('#5a636e'), 0.85, 0.96, 0, ck);
+      const mon = mesh(new THREE.BoxGeometry(0.42, 0.3, 0.04), mat('#3a3f47'), 0.85, 1.24, -0.02, ck); mon.rotation.x = -0.15;
+      const scr = mesh(new THREE.BoxGeometry(0.36, 0.24, 0.01), glow('#8fe0d0', 0.5), 0, 0, 0.022, mon); scr.castShadow = false;
+      mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 8), dark, 1.3, 1.45, -0.2, ck); mesh(new THREE.SphereGeometry(0.17, 16, 12), glow('#ffd25a', night ? 1.4 : 0.4), 1.3, 2.15, -0.2, ck);
+      // 疊起來的購物籃
+      for (let k = 0; k < 5; k++) mesh(new THREE.BoxGeometry(0.46, 0.09, 0.32), mat(k % 2 ? '#c93a30' : '#e0473c'), 6.55, 0.05 + k * 0.1, -3.2);
+      const d = new THREE.Object3D();
+      for (const [geo, list] of [[new THREE.BoxGeometry(1, 1, 1), boxes], [new THREE.CylinderGeometry(1, 1, 1, 12), cans], [new THREE.CylinderGeometry(0.4, 1, 1, 12), cones]]) {
+        const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }), list.length);
+        list.forEach(([x, y, z, sx, sy, sz, col], i) => { d.position.set(x, y, z); d.scale.set(sx, sy, sz); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col); });
+        m.frustumCulled = false; root.add(m);
+      }
+      const lamp = new THREE.PointLight('#f6fbff', night ? 14 : 5, 16, 1.5); lamp.position.set(-1, 4.8, 1.5); root.add(lamp);
+    },
     classroom() {
       // 教室：木地板、米白牆（下半截刷綠漆）、大黑板（粉筆字、板擦、粉筆）、時鐘、窗戶、講桌、一排排學生課桌椅、書櫃
       const plank = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); for (let i = 0; i < 8; i++) { g.fillStyle = pick(['#cfa06a', '#c4935c', '#d8ab76', '#c99963']); g.fillRect(0, i * 32, 256, 32); g.fillStyle = 'rgba(90,55,20,.25)'; g.fillRect(0, i * 32, 256, 1.5); g.fillRect(rr(20, 236), i * 32, 1.5, 32); } const x = new THREE.CanvasTexture(c); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(10, 6); x.colorSpace = THREE.SRGBColorSpace; return x; })();
@@ -623,7 +718,7 @@ export function buildWorld(THREE, script, kit = {}) {
 
   // ---------------------------------------------------------------- 天氣（會跟著時間動）
   const wrap = (v, a, b) => a + ((((v - a) % (b - a)) + (b - a)) % (b - a));
-  // 室內（客廳、教室，窗戶的位置一樣）不下雨、不下雪：只在窗外看得到（窗框裡的雨絲、雪花）
+  // 室內（客廳、教室、超市，窗戶的位置一樣）不下雨、不下雪：只在窗外看得到（窗框裡的雨絲、雪花）
   const indoor = isIndoor(sceneId);
   if (indoor && (weather === 'rain' || weather === 'snow')) {
     const rain = weather === 'rain', n = rain ? 70 : 50, pos = new Float32Array(n * 6), base = [];
@@ -677,7 +772,7 @@ export function buildWorld(THREE, script, kit = {}) {
 
   return {
     root, fog, heightAt, exposure: look.exp,
-    background: new THREE.Color(sceneId === 'classroom' ? '#f1efe2' : sceneId === 'room' ? '#f3e6d2' : sceneId === 'sea' ? look.fog : look.hor),
+    background: new THREE.Color(sceneId === 'classroom' || sceneId === 'supermarket' ? '#f1efe2' : sceneId === 'room' ? '#f3e6d2' : sceneId === 'sea' ? look.fog : look.hor),
     bloom: night ? 0.5 : 0.18,
     update: (t) => { for (const u of updaters) u(t); },
   };

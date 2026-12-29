@@ -10,6 +10,7 @@
 //
 // 兩個函式庫約 1.1 MB，第一次畫完之後才在背景載入；不支援 WebGL 或載入失敗時回傳 null，動畫照常播放。
 // 授權：vendor/pixi.js.LICENSE、vendor/pixi-filters.LICENSE（MIT）。
+import { isIndoor } from './engine/core.js';
 
 /** 太陽在畫面上的位置（黃昏，scene.js 的天空層幾乎不隨鏡頭移動） */
 const SUNSET_SUN = [1380, 520];
@@ -60,7 +61,7 @@ export async function createPostFx(source) {
     canvas: app.canvas,
     render(model, styleId, t) {
       const s = model.script, overcast = s.weather === 'rain' || s.weather === 'snow';
-      const sunset = s.time === 'sunset' && !overcast && s.scene !== 'room' && s.scene !== 'classroom';
+      const sunset = s.time === 'sunset' && !overcast && !isIndoor(s.scene);
       grade.saturation = s.weather === 'rain' ? 0.85 : styleId === 'pixel' ? 1.15 : 1.1;
       grade.contrast = 1.05;
       rays.time = t * 0.25;

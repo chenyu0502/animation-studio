@@ -2295,8 +2295,8 @@ test('教室場景：別名、坐椅子、雨雪只在窗外', () => {
   assert.notEqual(script.characters[0].outfit, 'puffer');
 });
 
-test('2D 教室、客廳：雨雪畫在窗戶玻璃裡，不超出窗框', () => {
-  const GLASS = { classroom: [[146, 226, 444, 484], [1576, 226, 1874, 484]], room: [[280, 240, 620, 500]] };
+test('2D 教室、客廳、超市：雨雪畫在窗戶玻璃裡，不超出窗框', () => {
+  const GLASS = { classroom: [[146, 226, 444, 484], [1576, 226, 1874, 484]], room: [[280, 240, 620, 500]], supermarket: [[146, 126, 444, 294], [1476, 126, 1774, 294]] };
   for (const [scene, panes] of Object.entries(GLASS)) for (const weather of ['none', 'rain', 'snow']) for (const t of [0, 1.7, 5.3]) {
     const pts = [];
     const add = (P, o) => { if (/^ww/.test(o?.key ?? '')) pts.push(...P); };
@@ -2305,4 +2305,15 @@ test('2D 教室、客廳：雨雪畫在窗戶玻璃裡，不超出窗框', () =>
     assert.equal(pts.length > 0, weather !== 'none', `${scene} ${weather}`);
     assert.ok(pts.every(([x, y]) => panes.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)), `${scene} ${weather} ${t}`);
   }
+});
+
+test('超市場景：別名、室內規則', () => {
+  for (const w of ['supermarket', '超市', '便利商店', '大賣場', 'grocery store']) {
+    const { script, notes } = normalizeScript({ scene: w, duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [] });
+    assert.equal(script.scene, 'supermarket', w);
+    assert.equal(notes.length, 0, w);
+  }
+  assert.equal(normalizeScript({ scene: '糖果店', duration: 4, characters: [{ id: 'a' }] }).script.scene, 'candy');
+  const { script } = normalizeScript({ scene: '超市', weather: 'snow', duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [] });
+  assert.notEqual(script.characters[0].outfit, 'puffer');
 });
