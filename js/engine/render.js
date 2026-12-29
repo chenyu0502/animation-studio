@@ -1,4 +1,5 @@
 // 一格畫面：鏡頭 → 場景三層 → 地上的道具 → 角色 → 飛行的道具 → 特效 → 天氣 → 色調 → 對話框與字幕 → 畫風的後製。
+import { RIDES } from './rides.js';
 import { critterLift } from './critters.js';
 import { dinoSize, drawDinos, ownsDino } from './dino2d.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from './core.js';
@@ -52,10 +53,11 @@ export function cameraAt(model, t, style = null) {
       const st = charState(model, shot.on, tt);
       const rot = Math.abs(st.pose.rot ?? 0);
       // 頭的高度：躺下（rot）時頭貼近地面
-      const headY = GROUND - tall * Math.cos(rot) - (st.pose.bodyY ?? 0) * S - 20;
+      const lift = st.lift ?? 0;
+      const headY = GROUND - lift - tall * Math.cos(rot) - (st.pose.bodyY ?? 0) * S - 20;
       const x = st.x + Math.sin(rot) * tall * 0.8 * -st.facing * EZ.io(clamp((rot - 0.1) / 0.4));
       if (real) {
-        const head = GROUND - tall * 0.88 * Math.cos(rot) - (st.pose.bodyY ?? 0) * S;
+        const head = GROUND - lift - tall * 0.88 * Math.cos(rot) - (st.pose.bodyY ?? 0) * S;
         return [x, shot.shot === 'close' ? head + 150 / z : lerp(head, GROUND - 40, 0.5)];
       }
       return [x, shot.shot === 'close' ? headY + 40 : lerp(headY, GROUND - 60, 0.5)];
@@ -127,9 +129,9 @@ export function renderFrame(ctx, model, style, tReal) {
   const env = { t, frame, boil: Math.floor(frame / (style.boilEvery ?? 2)) };
   const s = model.script;
   // 劇本有沙發、長椅道具時，背景不畫原本那張（不然會有兩張）
-  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench'), beachmat = s.props.some((p) => p.kind === 'beachmat');
-  const key = s.scene + s.time + s.weather + s.title + sofa + bench + beachmat;
-  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench, beachmat })); }
+  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench'), beachmat = s.props.some((p) => p.kind === 'beachmat'), swing = s.props.some((p) => p.kind === 'swing'), slide = s.props.some((p) => p.kind === 'slide');
+  const key = s.scene + s.time + s.weather + s.title + sofa + bench + beachmat + swing + slide;
+  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench, beachmat, swing, slide })); }
   const layers = layerCache.get(key);
   const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };
@@ -179,7 +181,7 @@ export function renderFrame(ctx, model, style, tReal) {
   for (const { ch, st } of boarding) anchors[ch.id] = drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'));
   for (const p of groundProps(model, t)) prop(p, p.wx2d ?? p.wx, roadY(p) - (p.bob ?? 0), worldSized(p) ? CHAR_SCALE : 1, p.facing ? p.facing * (NOSE[p.kind] ?? 1) : 1, 0, 'ground');
   // 角色（影子先畫）
-  for (const { ch, st } of states.filter((o) => !boarding.includes(o) && !o.st.swim && !o.st.back)) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE, env);
+  for (const { ch, st } of states.filter((o) => !boarding.includes(o) && !o.st.swim && !o.st.back)) style.shadow?.(c, st.x, GROUND, (ch.kind === 'person' ? 62 : 64 * ANIMAL_SCALE) * CHAR_SCALE * sizeK(ch), ((st.pose.bodyY ?? 0) + (ch.critter ? critterLift(ch.critter) + (ch.swimY ?? 0) : 0)) * CHAR_SCALE + (st.lift ?? 0), env);
   // 畫風可以自己畫某些角色（3D 動畫風用 three.js 畫人）：其他角色先用 2D 畫，再整批畫畫風自己的
   const cast = s.characters;
   // 2D 畫風的恐龍用 3D 模型算圖（dino2d.js）
@@ -200,7 +202,7 @@ export function renderFrame(ctx, model, style, tReal) {
     if (owns(ch) || boarding.includes(o)) continue;
     anchors[ch.id] = inSea(c, st, () => {
       const S = sizeK(ch) * CHAR_SCALE;
-      const an = onBoard(c, st, S, ch, () => drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold')), 'all', t);
+      const an = onBoard(c, st, S, ch, () => mounted(c, st, () => drawCharacter(pt, ch, { ...st, t }, (hold, x, y, S, f) => prop(hold, x, y, S, f, 0, 'hold'))), 'all', t);
       if (st.back && !st.surf) drawSwimWater(c, st, S, t, true);
       if (st.surf) drawSurfWater(c, st, S, t, !!st.back);
       return an;
@@ -271,7 +273,7 @@ export function renderFrame(ctx, model, style, tReal) {
 export { W, H, FPS };
 
 /** 雪人、帽子、滾大的雪球用世界尺寸畫（跟角色一樣大小比例），其他小道具維持原本的大小 */
-const worldSized = (p) => p.kind === 'chest' || p.kind === 'sandcastle' || p.kind === 'hoop' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
+const worldSized = (p) => p.kind === 'chest' || p.kind === 'sandcastle' || p.kind === 'hoop' || p.kind === 'snowman' || p.kind === 'snowhat' || p.kind === 'dock' || p.kind === 'boat' || RIDES.has(p.kind) || SEATS[p.kind] || (p.scale ?? 1) > 1.05;
 
 /**
  * 海邊游泳：走進背景的海裡時，以腳底為中心縮小（SEA_K）並往上移到海面（SEA_Y）。fn 裡畫的東西都跟著變換；
@@ -329,6 +331,19 @@ function drawKiteString(c, [hx, hy], k, sk) {
   c.strokeStyle = 'rgba(60,60,60,0.85)'; c.lineWidth = 2.2 * Math.max(0.7, sk); c.lineCap = 'round';
   c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(mx, my, tx, ty); c.stroke();
   c.restore();
+}
+
+/** 盪鞦韆、溜滑梯：整個人抬高 lift、繞屁股轉 tilt；回傳的錨點（頭、手）換算回畫面座標 */
+function mounted(c, st, draw) {
+  if (!st.lift && !st.tilt) return draw();
+  const a = (st.tilt ?? 0) * st.facing, h = st.pose?.seatH ?? 0, px = st.x, py = GROUND - h, up = st.lift ?? 0, cs = Math.cos(a), sn = Math.sin(a);
+  c.save();
+  c.translate(px, py - up); c.rotate(a); c.translate(-px, -py);
+  const an = draw();
+  c.restore();
+  if (!an) return an;
+  const P = (q) => (Array.isArray(q) ? [px + (q[0] - px) * cs - (q[1] - py) * sn, py - up + (q[0] - px) * sn + (q[1] - py) * cs] : q);
+  return { ...an, head: P(an.head), hand: P(an.hand), mouth: P(an.mouth), hands: an.hands?.map(P), top: typeof an.top === 'number' ? an.top - up : an.top };
 }
 
 /** 衝浪板的顏色：每個人一塊，依角色 id 挑 */

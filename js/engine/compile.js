@@ -6,6 +6,7 @@ import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 import { propPx2d } from './propsize.js';
+import { HIP_UP, RIDES, SLIDE, SLIDE_MAX, SLIDE_MIN, SWING, slidePhases, slideState, swingNow, swingState } from './rides.js';
 
 /** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
@@ -417,6 +418,52 @@ export function compile(script) {
     return xs[i];
   };
 
+  // ---- 盪鞦韆、溜滑梯：先走過去，再坐上鞦韆（爬上滑梯）；位置、姿勢由 charState 依 rides.js 算
+  const isRide = (a) => RIDES.has(a.do) && propById[a.prop]?.kind === a.do;
+  /** 玩的時候可以同時做的（說話、笑…）：人留在鞦韆、滑梯上，只冒出對話框 */
+  const rideTalk = (a) => SEATED_OK.has(a.do) && !ACTIONS[a.do][2];
+  /** 玩到什麼時候：接著要做別的事就提早結束 */
+  const rideEnd = (a) => script.actions.reduce((end, b) => (b.who === a.who && b !== a && b.t > a.t + 0.05 && !rideTalk(b) ? Math.min(end, b.t) : end), a.t + a.dur);
+  const slideFree = {}; // 溜滑梯 → 下一個人幾秒可以開始爬
+  const goTo = (who, t, x0, x1, maxW, extra = {}) => {
+    const d = Math.abs(x1 - x0), w = clamp(d / 300, 0.35, Math.max(0.35, maxW)), act = d / w > 450 ? 'run' : 'walk';
+    segs[who].push({ t0: t, t1: t + w, act, x0, x1, move: d > 4, facing: d > 4 ? (x1 > x0 ? 1 : -1) : extra.face ?? 1, text: null, target: null, dist0: 0, ...extra });
+    if (byId[who].kind === 'person') for (let q = t + 0.2; q < t + w - 0.05; q += act === 'walk' ? 0.4 : 0.26) sfx.push({ t: q, kind: 'step', soft: false, pan: panOf(lerp(x0, x1, (q - t) / w)) });
+    return t + w;
+  };
+  const planRide = (a) => {
+    const p = propById[a.prop], px = stageX(p.x), f = p.facing ?? 1, who = a.who, C = CHAR_SCALE, from = placeAt(who, a.t).x, end = Math.max(a.t + 1.2, rideEnd(a));
+    if (a.do === 'swing') {
+      const t0 = goTo(who, a.t, from, px, Math.min(2.6, end - a.t - 2.4), { rideIn: true, face: f });
+      segs[who].push({ t0, t1: end, act: 'swing', ride: p.id, x0: px, x1: px, move: false, facing: f, text: a.text ?? null, target: null, dist0: 0 });
+      for (let t = t0 + 0.8; t < end - 0.8; t += SWING.period / 2) sfx.push({ t, kind: 'creak', vol: 0.3, pan: panOf(px) });
+      return;
+    }
+    const lad = px + f * (SLIDE.foot - 14) * C, out = px + f * SLIDE.out * C, pal = script.actions.some((b) => b !== a && b.who !== who && isRide(b) && b.prop === p.id && b.t < end + 2 && a.t < b.t + b.dur + 2);
+    const last = end - SLIDE_MIN - (pal ? 0.5 : 0), free = Math.min(slideFree[p.id] ?? 0, last);
+    const w0 = clamp(Math.abs(lad - from) / 300, 0.35, Math.max(0.35, last - a.t));
+    let t = a.t;
+    if (free > a.t + w0 + 0.1) {
+      // 前面有人在爬：在梯子後面排隊，等他溜下去再換自己
+      const q = clamp(placeFor(clamp(lad - f * 75 * C, CLO, CHI), who, free, null, from), MIN_X, MAX_X);
+      goTo(who, t, from, q, Math.max(0.35, free - 0.4 - t), { rideIn: false });
+      t = goTo(who, Math.max(free - 0.4, a.t + 0.4), q, lad, 0.4, { rideIn: true, face: f });
+    } else t = goTo(who, t, from, lad, Math.max(0.35, last - t), { rideIn: true, face: f });
+    // 時間夠長、沒有別人在等：溜完跑回去再溜一次
+    const left = Math.max(1.2, end - t - (pal ? 0.5 : 0)), back = Math.abs(out - lad) / 420, n = pal ? 1 : Math.max(1, Math.floor((left + back) / (3.9 + back))), per = Math.min(SLIDE_MAX, (left - (n - 1) * back) / n);
+    for (let i = 0; i < n; i++) {
+      if (i) t = goTo(who, t, out, lad, back, { rideIn: true, rideBack: true, face: f });
+      const P = slidePhases(per);
+      segs[who].push({ t0: t, t1: t + per, act: 'slide', ride: p.id, x0: lad, x1: out, move: false, facing: f, text: i ? null : a.text ?? null, target: null, dist0: 0 });
+      for (let k = 0; k < 5; k++) sfx.push({ t: t + (P.climb * 0.86 * (k + 0.6)) / 5, kind: 'step', soft: true, pan: panOf(lad) });
+      sfx.push({ t: t + P.sit + 0.1, kind: 'whoosh', vol: 0.6, pan: panOf(px) });
+      slideFree[p.id] = t + P.go;
+      t += per;
+    }
+    // 溜滑梯底下還站著前一個人：往旁邊走開一點
+    if (pal) { const x = placeFor(clamp(out + f * 20, CLO, CHI), who, t + 0.5, null, out); if (Math.abs(x - out) > 12) goTo(who, t, out, x, 0.6); }
+  };
+
   /** 上車的人：幾秒時上了車（之後不畫） */
   const gone = {};
   /** 搶籃板：投籃那一球打框彈出來，在哪裡、什麼時候被搶籃板的人抓到（rebKey → 位置與時間） */
@@ -429,6 +476,12 @@ export function compile(script) {
   for (const a of script.actions) {
     const ch = byId[a.who];
     if (!ch) continue;
+    if (isRide(a)) { planRide(a); continue; }
+    // 正在盪鞦韆、溜滑梯時說話、笑、歡呼：人留在上面，只冒出對話框
+    if (rideTalk(a) && script.actions.some((b) => b.who === a.who && isRide(b) && a.t >= b.t && a.t < rideEnd(b) - 0.1)) {
+      if (a.text) { segs[a.who].push({ t0: a.t, t1: a.t + a.dur, act: '_say', overlay: true, say: true, text: a.text, target: a.target ?? null }); if (a.do === 'talk') sfx.push({ t: a.t, kind: 'blip', dur: a.dur }); }
+      continue;
+    }
     let t0 = a.t;
     let t1 = a.t + a.dur;
     const here = placeAt(a.who, t0);
@@ -1729,6 +1782,8 @@ export function charState(model, id, t) {
       if (t < t1) talking = { text: s.text, u: seg(t, s.t0, t1), t0: s.t0, t1, target: s.target ?? null };
     }
   }
+  // 盪鞦韆、溜滑梯時說的話
+  if (!talking) for (const o of list.overlays ?? []) if (o.say && t >= o.t0 && t < Math.max(o.t1, o.t0 + readSecs(o.text))) talking = { text: o.text, u: seg(t, o.t0, Math.max(o.t1, o.t0 + readSecs(o.text))), t0: o.t0, t1: Math.max(o.t1, o.t0 + readSecs(o.text)), target: o.target };
   // 3D 動畫風用：動作開始後經過的秒數、動作長度、累計移動距離，以及前一個動作（交叉淡入）
   // 看報紙翻頁：手上的報紙跟著翻（3D 的報紙模型把右頁翻到左邊）
   if (hold && cur?.act === 'read' && pose?.pageFlip != null) hold = { ...hold, flip: pose.pageFlip };
@@ -1808,8 +1863,47 @@ export function charState(model, id, t) {
       if (kayak) pose = { ...pose, floor: 1 }; // 3D：腿往前伸直（坐在船艙裡）
     }
   }
+  // 盪鞦韆、溜滑梯：lift 腳（或屁股）離地多高、tilt 身體傾斜（往面向的方向低頭為正，繞屁股轉）；
+  // rideK：3D 裡從自己那一排移到遊樂設施那一排（0 → 1）
+  let lift = 0, tilt = 0, rideK = 0, play = null;
+  if (cur?.ride) {
+    const C = CHAR_SCALE, S = C * sizeK(ch), px = stageX(model.propById[cur.ride].x), tau = t - cur.t0, dur = cur.t1 - cur.t0, stand = idle(t);
+    rideK = 1;
+    if (cur.act === 'swing') {
+      const s = swingState(tau, dur), q = (s.pump + 1) / 2;
+      x = px + facing * s.x * C; lift = s.y * C * s.k; tilt = -s.a * s.k;
+      play = { kind: 'swing', k: s.k, pump: s.pump };
+      // 往前盪時腿往前伸直、身體往後仰；往後盪時小腿往後收、身體往前
+      pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [1.42 + 0.12 * s.pump, lerp(1.75, 0.3, q)], legB: [1.34 + 0.12 * s.pump, lerp(1.85, 0.38, q)], armF: [0.4, 2.5], armB: [0.55, 2.35], lean: -0.2 * s.pump, head: 0.12 * s.pump, expr: 'happy', mouth: 0.5 }, s.k), expr: 'happy' } : { ...stand, sit: s.k, expr: 'happy' };
+      if (isPerson) pose = { ...pose, sitK: s.k, seatH: HIP_UP * S };
+    } else {
+      const s = slideState(tau, dur), P = slidePhases(dur);
+      x = px + facing * s.x * C; lift = s.y * C; tilt = s.a * s.k * (isPerson ? 1 : 0.8);
+      play = { kind: 'slide', phase: s.phase, k: s.k, u: s.u, rungs: s.rungs ?? 0, step: s.step ?? 0, a: s.a };
+      if (s.phase === 'climb') {
+        // 爬梯子：手腳左右輪流往上
+        const w = Math.sin(s.rungs * Math.PI), g = { ...stand, legF: [0.45 + 0.5 * w, 0.7 + 0.6 * w], legB: [0.45 - 0.5 * w, 0.7 - 0.6 * w], armF: [1.75 - 0.4 * w, 0.5], armB: [1.75 + 0.4 * w, 0.5], lean: 0.12, head: -0.12, bodyY: 0 };
+        pose = isPerson ? { ...blendPose(g, stand, s.step), expr: 'happy' } : { ...poseFn('walk', tau, s.u, { time: t, dist: lift, moving: true }), tilt: -0.5 * (1 - s.step), expr: 'happy' };
+        act = isPerson ? 'climb' : 'walk';
+        if (!isPerson) anim.dist = dist + lift;
+      } else {
+        const up = s.phase === 'go' ? Math.sin(Math.PI * clamp(s.u * 1.15)) : 0;
+        const sat = { ...stand, legF: [1.5, 0.12], legB: [1.42, 0.18], armF: [lerp(0.75, 2.75, up), 0.35], armB: [lerp(0.5, 2.5, up), 0.35], lean: -0.14 - 0.7 * s.a, head: 0.08, expr: 'happy', mouth: 0.3 + 0.6 * up };
+        pose = isPerson ? { ...blendPose(stand, sat, s.k), expr: 'happy', sitK: s.k, seatH: HIP_UP * S, floor: 1 } : { ...stand, sit: s.k, expr: 'happy' };
+        play.arms = up;
+        // 3D 的動作：坐下（溜下來時維持坐姿）→ 站起來
+        if (s.phase === 'up') { act = 'idle'; Object.assign(anim, { tau: tau - P.go, dur: dur - P.go, prevAct: 'slide', prevTau: 9, prevDur: 9 }); }
+        else Object.assign(anim, { tau: tau - P.climb, dur: P.go - P.climb, prevAct: isPerson ? 'climb' : 'walk', prevTau: 0, prevDur: 1 });
+      }
+    }
+    if (!isPerson && act !== 'walk') act = 'idle';
+  } else {
+    if (cur?.rideIn) rideK = cur.rideBack ? 1 : EZ.io(clamp((seg(t, cur.t0, cur.t1) - 0.3) / 0.7));
+    const off = list.filter((s) => s.ride && s.t1 <= t).pop();
+    if (off && t - off.t1 < 0.7) rideK = Math.max(rideK, 1 - EZ.io((t - off.t1) / 0.7));
+  }
   if (trapK > 0 && !legKick) legKick = { hip: 0.55 * trapK, knee: 0.3 * trapK };
-  return { x, facing, pose, hold, kite, surf, surfUp, surfTilt, ride, banana, catchK, catchArms, rebLift, crouch3d, pass: cur?.pass ?? null, dribble, guard, swerve, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
+  return { x, facing, pose, hold, kite, lift, tilt, rideK, play, surf, surfUp, surfTilt, ride, banana, catchK, catchArms, rebLift, crouch3d, pass: cur?.pass ?? null, dribble, guard, swerve, footBall, legKick, swim, swimUp, back, talking, ...anim, act, seat: cur?.act === 'sit' ? cur.seat ?? null : null, gone: t >= (model.gone?.[id] ?? Infinity), boardK, boardOn: boardK > 0 ? cur.board : null };
 }
 
 /** 手上（或正要舉起）的東西大不大：舉大雪球、丟大雪球用雙手 */
@@ -1894,7 +1988,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'swing' ? { ang: swingNow(model, p.id, t).a } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   for (const p of inCart) {

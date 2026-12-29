@@ -455,9 +455,9 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       fence(pt, -280, W + 280, 796, dim('#fdf3dc'), 'pgf');
       pt.fill([[-300, 822], [W + 300, 822], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#e6b77c', 0.3), { key: 'soft', outline: false });
       pgDome(pt, -120, 846, 170, dim, 'dmA');
-      pgSwings(pt, 130, 846, dim, t);
+      if (!opt.swing) pgSwings(pt, 130, 846, dim, t);
       pgSeesaw(pt, 860, 850, dim, t);
-      pgSlide(pt, 1150, 846, dim);
+      if (!opt.slide) pgSlide(pt, 1150, 846, dim);
       pgRider(pt, 1745, 850, dim, t);
       pgSandbox(pt, 1890, 852, dim);
     });

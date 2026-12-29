@@ -2336,3 +2336,37 @@ test('遊樂場場景：別名、腳步聲，有鳥叫聲（戶外）', async ()
   assert.deepEqual(pickAmbience({ scene: 'playground', time: 'day', weather: 'none' }).map((a) => a.name), ['birds']);
   for (const k of Object.keys(SCENES)) assert.ok(STEP_SURFACE[k], k);
 });
+
+test('盪鞦韆、溜滑梯：自動放設施、坐上去玩、輪流溜、背景不重複、整理兩次結果一樣', () => {
+  const mk = (actions, characters, props = []) => normalizeScript({ title: 't', scene: 'playground', duration: 14, props, characters: characters ?? [{ id: 'a', kind: 'person', name: '小明', x: 20 }, { id: 'b', kind: 'person', name: '小美', x: 60 }], actions });
+  const r = mk([{ t: 0.5, who: 'a', do: '盪鞦韆', dur: 8 }, { t: 3, who: 'a', do: 'talk', text: '好高喔', dur: 1.5 }, { t: 0.5, who: 'b', do: '溜滑梯', dur: 6 }]).script;
+  assert.deepEqual(r.props.map((p) => p.kind).sort(), ['slide', 'swing']);
+  assert.deepEqual(normalizeScript(r).script.props, r.props);
+  assert.deepEqual(normalizeScript(r).script.actions.map((a) => [a.do, a.prop]), r.actions.map((a) => [a.do, a.prop]));
+  const m = compile(r);
+  const sw = [3, 3.5, 4, 4.5, 5, 5.5, 6].map((t) => charState(m, 'a', t));
+  assert.ok(sw.every((s) => s.play?.kind === 'swing' && s.pose.sitK > 0.99), '說話時還坐在鞦韆上');
+  assert.ok(Math.max(...sw.map((s) => s.x)) - Math.min(...sw.map((s) => s.x)) > 200, '有盪起來');
+  assert.equal(charState(m, 'a', 3.6).talking?.text, '好高喔');
+  assert.ok(charState(m, 'a', 9).lift === 0);
+  // 溜滑梯：爬上平台、坐著溜下來、站在地上；位置連續
+  let top = 0, went = false, prev = null;
+  for (let t = 0; t < 14; t += 1 / 24) {
+    const s = charState(m, 'b', t);
+    top = Math.max(top, s.lift); went ||= s.play?.phase === 'go';
+    if (prev) assert.ok(Math.abs(s.x - prev.x) < 45 && Math.abs(s.lift - prev.lift) < 40, `t=${t.toFixed(2)} 沒有瞬間移動`);
+    prev = s;
+  }
+  assert.ok(top > 240 && went && prev.lift === 0);
+  // 同時盪：各坐一座；同時溜：輪流，不會同時在梯子上
+  const two = mk([{ t: 0, who: 'a', do: 'swing', dur: 6 }, { t: 0, who: 'b', do: 'swing', dur: 6 }]).script;
+  assert.equal(two.props.filter((p) => p.kind === 'swing').length, 2);
+  const sl = mk([{ t: 0, who: 'a', do: 'slide', dur: 10 }, { t: 0, who: 'b', do: 'slide', dur: 10 }]).script, ms = compile(sl);
+  assert.equal(sl.props.length, 1);
+  for (let t = 0; t < 10; t += 0.1) assert.ok(!['a', 'b'].every((id) => ['climb', 'sit'].includes(charState(ms, id, t).play?.phase)), '輪流溜');
+  // 坐在鞦韆上 → 盪；大恐龍坐不上去；推鞦韆不會把整座推走
+  assert.equal(mk([{ t: 0, who: 'a', do: 'sit', prop: 's' }], null, [{ id: 's', kind: '鞦韆', x: 50 }]).script.actions[0].do, 'swing');
+  assert.equal(mk([{ t: 0, who: 'a', do: 'slide' }], [{ id: 'a', kind: '暴龍', name: '暴龍', x: 30 }]).script.actions[0].do, 'look');
+  assert.ok(!mk([{ t: 0, who: 'a', do: 'push', prop: 's' }], null, [{ id: 's', kind: 'swing', x: 50 }]).script.actions[0].prop);
+  assert.ok(charState(compile(mk([{ t: 0, who: 'c', do: 'slide', dur: 6 }], [{ id: 'c', kind: 'dog', name: '小狗', x: 30 }]).script), 'c', 3).lift > 50, '小狗也能溜');
+});

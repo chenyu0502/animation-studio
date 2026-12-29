@@ -72,6 +72,8 @@ export function makeBeachMat(THREE, mat, color = '#4fa3e8') {
 export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
   const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa'), benchProp = (script.props ?? []).some((p) => p.kind === 'bench');
+  // 劇本有可以玩的鞦韆、溜滑梯時，遊樂場背景不放同一種
+  const swingProp = (script.props ?? []).some((p) => p.kind === 'swing'), slideProp = (script.props ?? []).some((p) => p.kind === 'slide');
   const matProp = (script.props ?? []).some((p) => p.kind === 'beachmat');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
@@ -312,6 +314,7 @@ export function buildWorld(THREE, script, kit = {}) {
         mesh(new THREE.BoxGeometry(0.58, 0.05, 0.24), m, 0, -1.97, 0, pv);
         updaters.push((t) => { pv.rotation.x = Math.sin(t * 1.7 + ph) * 0.38; });
       });
+      sw.visible = !swingProp;
       // 蹺蹺板
       const ss = G(-1.9, -3.4), base = mesh(new THREE.CylinderGeometry(0.1, 0.32, 0.5, 4), C.blue, 0, 0.25, 0, ss); base.rotation.y = Math.PI / 4;
       const pl = new THREE.Group(); pl.position.y = 0.53; ss.add(pl);
@@ -333,6 +336,7 @@ export function buildWorld(THREE, script, kit = {}) {
       const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); mesh(cg, C.org, 0, 0, 0, sl);
       for (const s of [0, 3]) { const pts = []; for (let i = 0; i <= N; i++) { const k = (i * 4 + s) * 3; pts.push(new THREE.Vector3(pos[k], pos[k + 1], pos[k + 2])); } mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.03, 6), C.yel, 0, 0, 0, sl); }
       pipe3([2.5, 0, 0], [2.5, 0.78, 0], 0.05, C.blue, sl); pipe3([3.6, 0, 0], [3.6, 0.24, 0], 0.05, C.blue, sl);
+      sl.visible = !slideProp;
       // 半圓攀爬架
       const dome = (x, z, r) => {
         const g = G(x, z), cols = [C.red, C.yel, C.blue, C.green];

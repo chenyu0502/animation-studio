@@ -2,6 +2,7 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
+import { makeSlide, makeSwing, setSwing } from '../rides.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
@@ -9,7 +10,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -211,6 +212,8 @@ function actor3d(ch, a) {
  * 椅子、沙發用室內家具模型，長椅用 OpenGameArt 的「Lowpoly Park Bench」（vendor/oga/bench.glb，CC0）；top：椅面在模型高度的比例（量過的）。
  * 長椅模型載入失敗時用程式組成的長椅。
  */
+/** 鞦韆、溜滑梯放在角色後面一點的那一排（玩的人會走過去） */
+const RIDE_Z = -0.95;
 const SEAT_Z = -0.55, SEAT_TOP = (SEAT_H * CHAR_SCALE) / U;
 // top：椅面（坐墊頂端）在模型高度的哪裡（沙發的坐墊量過是 0.69）；fz：骨盆往前移到坐墊中間（椅面高度的倍數）
 const propKindOf = (id) => stage?.model?.script.props.find((p) => p.id === id)?.kind;
@@ -745,8 +748,9 @@ export function renderCinema(ctx, model, style, tReal) {
     // 海邊游泳：往後走進海裡（沙灘往海裡越來越低，腳自然泡進水裡），游的時候浮在海面
     let Z = st.back ? lerp(laneZ(ch, i), BEACH_SWIM_Z, st.back) : laneZ(ch, i);
     Z += swerveZ(ch, i, st);
+    if (st.rideK) Z = lerp(Z, RIDE_Z, st.rideK);
     const S = sizeOf(ch) * CHAR_SCALE;
-    let Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S) / U;
+    let Y = stage.world.heightAt(X, Z) + (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * S + (st.lift ?? 0)) / U;
     if (st.back && st.swim) Y = lerp(Y, SEA_LEVEL, st.swim);
     if (st.back && st.surf) Y = lerp(Y, SEA_LEVEL, st.surf);
     // 沒有現成模型的動物：用程式組成的 3D 動物（beasts3d.js）
@@ -760,9 +764,10 @@ export function renderCinema(ctx, model, style, tReal) {
       const sk = st.seat && !a.animal && !a.cat && !a.beast ? clamp(st.pose?.sitK ?? 0) : 0;
       const pel = sk > 0 ? seatPelvis(inst, heightPx(ch, a)) : null;
       // 騎水上摩托車：坐下動畫的骨盆位置（量的時候會動到骨架，要在擺姿勢之前）
+      const playPel = st.play && (st.pose?.sitK ?? 0) > 0 && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.play.kind) : null;
       const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.act) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, heightPx(ch, a));
-      inst.root.rotation.set(0, poseYaw(inst, st, a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
+      inst.root.rotation.set(0, poseYaw(inst, st, st.play ? Math.PI / 2 - 0.12 : a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y, Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U);
@@ -917,6 +922,12 @@ export function renderCinema(ctx, model, style, tReal) {
         inst.root.position.z = lerp(Z, bz, EZ.io(k));
         inst.root.position.y += 0.28 * clamp((k - 0.35) / 0.3);
       }
+      // 鞦韆、溜滑梯：骨盆對準座墊、滑道，再跟著繩子（滑道）傾斜
+      if (st.play) {
+        const sk2 = clamp(st.pose?.sitK ?? 0), seat = new THREE.Vector3(X, Y + (st.pose?.seatH ?? 0) / U, Z);
+        if (playPel) { inst.root.updateMatrixWorld(true); inst.root.position.add(seat.clone().sub(inst.root.localToWorld(playPel.clone())).multiplyScalar(sk2)); }
+        tiltRide(inst, st, seat);
+      }
       // 坐在椅子、沙發、長椅上：轉向鏡頭，骨盆對準椅面（坐下、站起來的過程跟著 sitK 移過去）
       if (pel) {
         inst.root.rotation.y = lerp(inst.root.rotation.y, st.facing * 0.35, sk);
@@ -1045,6 +1056,13 @@ export function renderCinema(ctx, model, style, tReal) {
       o.position.set(X, stage.world.heightAt(X, 0.1), 0.1);
       setSandcastle(o, p.build ?? 1, partK);
       o.visible = (p.build ?? 1) > 0.01;
+      continue;
+    }
+    if (p.kind === 'swing' || p.kind === 'slide') {
+      const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = (p.kind === 'swing' ? makeSwing : makeSlide)(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
+      o.position.set(X, stage.world.heightAt(X, RIDE_Z), RIDE_Z);
+      o.rotation.y = (p.facing ?? 1) < 0 ? Math.PI : 0;
+      if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
       continue;
     }
     if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }
@@ -1206,17 +1224,17 @@ function smoothActor(model, id, t, shot, states) {
   const a = row.a, ch = row.ch;
   const b = !a ? beastOf(ch) : null;
   const h = a ? heightM(ch, a) : b ? beastH(ch, b) : (ch.kind === 'person' ? PERSON_H : 0.75) * sizeOf(ch);
-  let sx = 0, sw = 0, f = 0, kx = 0, ky = 0, kw = 0;
+  let sx = 0, sw = 0, ly = 0, f = 0, kx = 0, ky = 0, kw = 0;
   for (const d of [-0.35, -0.2, -0.1, 0, 0.1, 0.2, 0.35]) {
     const w = 1 - Math.abs(d) * 1.6;
     const st = charState(model, id, clamp(t + d, shot.t0, shot.t1 - 1e-3));
-    sx += charX(st.x) * w; sw += w; f += st.facing * w;
+    sx += charX(st.x) * w; sw += w; ly += (st.lift ?? 0) * w; f += st.facing * w;
     // 放風箏：天上的風箏也平滑一下（風箏會飄），鏡頭用它把人和風箏一起拍進來
     if (st.kite) { kx += charX(st.kite.x) * w; ky += ((GROUND - st.kite.y) / U) * w; kw += w; }
   }
   const X = sx / sw, Z = laneZ(ch, row.i);
   // 飛在空中、游在水中的動物：鏡頭對準牠實際的高度
-  const up = (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * sizeOf(ch) * CHAR_SCALE) / U;
+  const up = (((ch.critter ? critterLift(ch.critter) : 0) + (ch.swimY ?? 0)) * sizeOf(ch) * CHAR_SCALE + ly / sw) / U;
   return { p: [X, stage.world.heightAt(X, Z) + up, Z], h, facing: f >= 0 ? 1 : -1, kite: kw ? [kx / kw, ky / kw] : null };
 }
 
@@ -1234,6 +1252,8 @@ function spread(model, t, states) {
   // 籃框很高：鏡頭再拉遠一點，籃板和投出去的球才拍得到
   let tall = 1;
   if (model.script.actions.some((a) => a.do === 'shoot')) for (const p of model.script.props) if (p.kind === 'hoop') { xs.push(toX(stageX(p.x)), toX(rimOf(p).x)); tall = 1.45; }
+  // 有人盪鞦韆、溜滑梯：整座設施都要在全景裡（人在上面比較高，鏡頭拉遠一點）
+  for (const p of model.script.props) if (model.script.actions.some((a) => a.prop === p.id && a.do === p.kind && (a.do === 'swing' || a.do === 'slide'))) { const w = p.kind === 'slide' ? 1.3 : 0.9; xs.push(toX(stageX(p.x)) - w, toX(stageX(p.x)) + w); }
   if (!xs.length) return { cx: 0, span: 6 };
   const lo = Math.min(...xs), hi = Math.max(...xs);
   return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) * tall };
