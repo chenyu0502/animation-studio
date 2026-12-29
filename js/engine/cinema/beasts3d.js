@@ -708,5 +708,5 @@ export function makeBeast(THREE, id, seed = 1, color = null) {
     else if (P.plan === 'biped') poseBiped(R, st, t, heightM, U, seed);
     else poseSmall(R, st, t, heightM, U, seed);
   };
-  return { root: R.root, unit, pose, table: TABLE, bones: { Head: R.head, FistR: R.mouth }, h: P.h, plan: P.plan };
+  return { root: R.root, unit, pose, table: TABLE, bones: { Head: R.head, FistR: R.mouth }, h: P.h, plan: P.plan, ...(P.plan === 'quad' ? { quad: { legs: R.legs, tail: R.tail, nod: [R.neck, R.head.parent] } } : {}) };
 }

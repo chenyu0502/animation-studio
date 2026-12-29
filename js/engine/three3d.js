@@ -1609,6 +1609,73 @@ export function gripRopes(inst, k, lines) {
   });
   reachArms(inst, arms, k);
 }
+/** 四腳動物的腿、脖子骨頭（兩種骨架的名稱不同）；不是四腳動物回傳 null */
+function quadRig(inst) {
+  if (inst.rig4 !== undefined) return inst.rig4;
+  const B = inst.bones, one = (...n) => n.map((x) => B[x]).find(Boolean), legs = [];
+  for (const s of ['L', 'R']) for (const f of ['Back', 'Front']) legs.push({ front: f === 'Front', hip: one(f + 'Leg' + s, f + 'Shoulder' + s), low: one(f + 'LowerLeg' + s, f + 'LowLeg' + s), foot: one('IK' + f + 'Leg' + s, f + 'Foot' + s) });
+  return (inst.rig4 = inst.animal && legs.every((l) => l.hip) ? { legs, nod: ['Neck1', 'Neck2', 'Neck3', 'Neck', 'Head'].map((n) => B[n]).filter(Boolean) } : null);
+}
+/** 轉腿；有些骨架的腳不接在小腿上（IK 控制點），要自己跟著小腿走 */
+function turnPaw(inst, L, a) {
+  const { THREE } = T, free = L.foot && L.low && (() => { for (let o = L.foot; o; o = o.parent) if (o === L.low) return false; return true; })();
+  const rel = free ? L.low.matrixWorld.clone().invert().multiply(L.foot.matrixWorld) : null;
+  turnSide(inst, L.hip, a);
+  if (!rel) return;
+  (inst.moved ??= new Map()); if (!inst.moved.has(L.foot)) inst.moved.set(L.foot, L.foot.position.clone());
+  if (!inst.turned.has(L.foot)) inst.turned.set(L.foot, L.foot.quaternion.clone());
+  L.hip.updateMatrixWorld(true);
+  L.foot.parent.matrixWorld.clone().invert().multiply(L.low.matrixWorld).multiply(rel).decompose(L.foot.position, L.foot.quaternion, new THREE.Vector3());
+  L.foot.updateMatrixWorld(true);
+}
+/** 坐直時屁股碰到座墊的那一點（根節點的座標）：不算腿、尾巴，立起來之後最低的地方。每個角色只算一次 */
+function rumpOf(inst, up) {
+  if (inst.rump) return inst.rump;
+  const { THREE } = T, v = new THREE.Vector3(), skip = new Set(), pts = [];
+  for (const o of [...(inst.quad?.legs.map((l) => l.hip) ?? []), ...(inst.quad?.tail ?? [])]) o?.traverse?.((c) => skip.add(c));
+  const dy = -Math.cos(up), dz = -Math.sin(up);
+  inst.root.updateMatrixWorld(true);
+  inst.root.traverse((o) => {
+    if (!o.isMesh || skip.has(o)) return;
+    const pos = o.geometry.attributes.position, si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const limb = o.isSkinnedMesh ? o.skeleton.bones.map((b) => /Leg|Foot|Tail|^FF|Ear/.test(b.name)) : null;
+    for (let i = 0; i < pos.count; i++) {
+      if (limb) { let w = 0; for (let j = 0; j < 4; j++) if (limb[si.getComponent(i, j)]) w += sw.getComponent(i, j); if (w > 0.4) continue; }
+      o.getVertexPosition(i, v); inst.root.worldToLocal(o.localToWorld(v));
+      pts.push(v.clone());
+    }
+  });
+  const tailed = inst.quad || Object.keys(inst.bones).some((n) => /Tail/.test(n));
+  const best = pts.reduce((m, q) => (q.y * dy + q.z * dz > m.y * dy + m.z * dz ? q : m)).clone();
+  if (!tailed) { // 沒有尾巴骨頭的模型（豬、巴哥）：最低點是最後緣的捲尾巴，坐的位置往身體重心移一點，才不會掛在座墊前面
+    const f = (q) => q.y * dz - q.z * dy, m = (pts.reduce((n, q) => n + f(q), 0) / pts.length - f(best)) * 0.6;
+    best.y += m * dz; best.z -= m * dy;
+  }
+  return (inst.rump = new THREE.Vector3(0, best.y, best.z));
+}
+/**
+ * 四腳動物坐鞦韆：身體立起來、屁股放在座墊上（seat，父座標），腿自然往前伸，頭轉回來看前方。
+ * 往前盪時後腿往前伸，往後盪時往後收。要在 tiltRide 之前呼叫
+ */
+const SIT_UP = 1.05;
+export function sitAnimal(inst, k, pump, seat) {
+  const R = inst.quad ?? quadRig(inst);
+  if (!k || !R) return;
+  const rump = rumpOf(inst, SIT_UP), { THREE } = T;
+  inst.root.rotateX(-SIT_UP * k);
+  inst.root.updateMatrixWorld(true);
+  const legA = (l) => (l.front ? -0.3 : 0.12 + 0.25 * pump) * k, nod = SIT_UP * 0.9 * k;
+  if (inst.quad) {
+    for (const l of R.legs) l.hip.rotation.x -= legA(l);
+    R.nod.forEach((o) => { o.rotation.x += nod / R.nod.length; });
+  } else {
+    for (const l of R.legs) turnPaw(inst, l, legA(l));
+    for (const b of R.nod) turnSide(inst, b, -nod / R.nod.length);
+  }
+  inst.root.updateMatrixWorld(true);
+  const now = inst.root.localToWorld(rump.clone()); if (inst.root.parent) inst.root.parent.worldToLocal(now);
+  inst.root.position.add(new THREE.Vector3(seat.x - now.x, seat.y - now.y, 0).multiplyScalar(k));
+}
 /** 3D 動畫風的鞦韆轉多少（drawSolid） */
 const RIDE_YAW = 0.2;
 /** 3D 動畫風：靠鏡頭那條繩子和人物一起算圖，才會在身體前面、手握得到（整座鞦韆畫在人物後面） */
@@ -1685,7 +1752,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const s of list) {
     const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9, pad = opt.outline ? opt.outline * 2 / m.a : 0;
-    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * 1.5 - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + Math.max(0, s.st.rebLift ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - (s.st.lift ?? 0) - pad);
+    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * (s.st.play && s.a.animal ? 2 : 1.5) - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + Math.max(0, s.st.rebLift ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - (s.st.lift ?? 0) - pad);
   }
   const Q = 64;
   const px0 = clamp(Math.floor((x0 * m.a + m.e) / Q) * Q, 0, cw), px1 = clamp(Math.ceil((x1 * m.a + m.e) / Q) * Q, 0, cw);
@@ -1737,6 +1804,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
+    if (st.play?.kind === 'swing' && inst.animal) sitAnimal(inst, st.play.k, st.play.pump, new THREE.Vector3(st.x, (st.lift ?? 0) - GROUND, 0));
     if (st.play) tiltRide(inst, st, new THREE.Vector3(st.x, -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? 0)), 0));
     if (st.play?.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(gx, gy - GROUND, 0)), (st.lift ?? 0) - GROUND, height);
     if (st.play?.rope) {

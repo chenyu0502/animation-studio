@@ -218,5 +218,5 @@ export function makeCat(THREE, color = '#f0a040', seed = 1) {
     });
   }
 
-  return { root, unit, pose, table: TABLE, bones: { Head: head, FistR: mouth }, cat: true };
+  return { root, unit, pose, table: TABLE, bones: { Head: head, FistR: mouth }, cat: true, quad: { legs, tail, nod: [neck, head] } };
 }
