@@ -452,7 +452,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       const sky = skyColors('park', time, weather);
       for (const [i, x] of [[0, 130], [1, 1560]]) {
         pt.fill(roundRectPts(x, 210, 330, 290, 8), '#ffffff', { key: 'winF' + i });
-        pt.fill(rectPts(x + 16, 226, 298, 258), overcast ? (night ? sky.top : mix(sky.top, '#6f7f96', 0.35)) : night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG' + i, outline: false });
+        pt.fill(rectPts(x + 16, 226, 298, 258), windowSky(sky, time, overcast), { key: 'winG' + i, outline: false });
         windowWeather(pt, weather, t, x + 16, 226, 298, 258, 'ww' + i);
         pt.fill(rectPts(x + 160, 226, 10, 258), '#ffffff', { key: 'winM' + i, outline: false });
         pt.fill(rectPts(x + 16, 350, 298, 8), '#ffffff', { key: 'winH' + i, outline: false });
@@ -487,10 +487,11 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       pt.fill(rectPts(-300, -200, W + 600, GROUND + 210), dim('#f3e2c8', 0.4), { key: 'wall', outline: false });
       pt.fill(rectPts(-300, 760, W + 600, 30), dim('#d9c0a0', 0.4), { key: 'skirt', outline: false });
     });
-    mid((pt) => {
-      const sky = skyColors('park', time);
+    mid((pt, t) => {
+      const sky = skyColors('park', time, weather);
       pt.fill(roundRectPts(260, 220, 380, 300, 10), '#ffffff', { key: 'winF' });
-      pt.fill(rectPts(280, 240, 340, 260), night ? '#1c2a5a' : sunset ? '#ffb07a' : sky.top, { key: 'winG', outline: false });
+      pt.fill(rectPts(280, 240, 340, 260), windowSky(sky, time, overcast), { key: 'winG', outline: false });
+      windowWeather(pt, weather, t, 280, 240, 340, 260, 'ww');
       pt.fill(rectPts(445, 240, 10, 260), '#ffffff', { key: 'winM', outline: false });
       // 畫風提供圖時，沙發與檯燈、相框、盆栽改貼圖
       // 劇本自己放了沙發（坐的那張）：背景只畫檯燈
@@ -546,6 +547,9 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
   });
   return layers;
 }
+
+/** 窗外天空的顏色：下雨、下雪時是陰天，白天再壓深一點，白色的雨雪才看得清楚 */
+const windowSky = (sky, time, overcast) => (overcast ? (time === 'night' ? sky.top : mix(sky.top, '#6f7f96', 0.35)) : time === 'night' ? '#1c2a5a' : time === 'sunset' ? '#ffb07a' : sky.top);
 
 /** 窗外的雨絲、雪花：只畫在玻璃 (x, y, w, h) 裡面，超出玻璃的部分裁掉；畫在窗格前面、玻璃後面 */
 function windowWeather(pt, weather, t, x, y, w, h, key) {

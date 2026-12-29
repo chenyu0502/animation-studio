@@ -2295,14 +2295,14 @@ test('教室場景：別名、坐椅子、雨雪只在窗外', () => {
   assert.notEqual(script.characters[0].outfit, 'puffer');
 });
 
-test('2D 教室：雨雪畫在窗戶玻璃裡，不超出窗框', () => {
-  const inGlass = ([x, y]) => y >= 226 && y <= 484 && ((x >= 146 && x <= 444) || (x >= 1576 && x <= 1874));
-  for (const weather of ['none', 'rain', 'snow']) for (const t of [0, 1.7, 5.3]) {
+test('2D 教室、客廳：雨雪畫在窗戶玻璃裡，不超出窗框', () => {
+  const GLASS = { classroom: [[146, 226, 444, 484], [1576, 226, 1874, 484]], room: [[280, 240, 620, 500]] };
+  for (const [scene, panes] of Object.entries(GLASS)) for (const weather of ['none', 'rain', 'snow']) for (const t of [0, 1.7, 5.3]) {
     const pts = [];
     const add = (P, o) => { if (/^ww/.test(o?.key ?? '')) pts.push(...P); };
     const pt = { fill: (P, c, o) => add(P, o), line: (P, c, w, o) => add(P, o) };
-    for (const L of sceneLayers('classroom', 'day', '', weather)) L.draw(pt, t);
-    assert.equal(pts.length > 0, weather !== 'none', weather);
-    assert.ok(pts.every(inGlass), `${weather} ${t}`);
+    for (const L of sceneLayers(scene, 'day', '', weather)) L.draw(pt, t);
+    assert.equal(pts.length > 0, weather !== 'none', `${scene} ${weather}`);
+    assert.ok(pts.every(([x, y]) => panes.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)), `${scene} ${weather} ${t}`);
   }
 });
