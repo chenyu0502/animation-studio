@@ -1653,28 +1653,49 @@ function rumpOf(inst, up) {
   }
   return (inst.rump = new THREE.Vector3(0, best.y, best.z));
 }
-/**
- * 四腳動物坐鞦韆：身體立起來、屁股放在座墊上（seat，父座標），腿自然往前伸，頭轉回來看前方。
- * 往前盪時後腿往前伸，往後盪時往後收。要在 tiltRide 之前呼叫
- */
 const SIT_UP = 1.05;
-export function sitAnimal(inst, k, pump, seat) {
-  const R = inst.quad ?? quadRig(inst);
-  if (!k || !R) return;
+/** 四腳動物坐在各種遊樂設施上時，前腳、後腿往前抬多少（弧度；d 左右腳 ±1） */
+const SIT_LEGS = {
+  swing: (pl) => ({ hind: 0.12 + 0.25 * pl.pump, front: () => -0.3 }), // 往前盪時後腿往前伸，往後盪時往後收
+  seesaw: (pl) => ({ hind: lerp(0.4, 0.1, pl.q), front: () => -0.1 }), // 低的時候腿抬高才不會插進地面
+  springer: (pl) => ({ hind: 0.05, front: () => -0.1 * pl.q }),
+  slide: (pl) => ({ hind: 0.5 - 0.6 * pl.a, front: () => -0.2 + 0.6 * (pl.arms ?? 0) }), // 溜下來時前腳舉高
+  dome: (pl) => ({ hind: 0.2, front: (d) => -0.3 + (0.5 + 0.2 * d * Math.sin(pl.tau * 7)) * pl.wave }), // 在頂端揮前腳
+  sandbox: (pl) => ({ hind: 0.5, front: (d) => -0.35 + 0.45 * Math.sin(pl.tau * 7) * d }), // 兩隻前腳輪流拍沙子
+};
+/** 頭轉回來看前方（身體立起來 a） */
+function nodDown(inst, R, a) {
+  if (inst.quad) R.nod.forEach((o) => { o.rotation.x += a / R.nod.length; });
+  else for (const b of R.nod) turnSide(inst, b, -a / R.nod.length);
+}
+/**
+ * 四腳動物玩遊樂設施：坐著時身體立起來、屁股放在座位上（seat，父座標），腿自然往前伸，頭轉回來看前方；
+ * 爬的時候頭朝上，身體順著梯子、弧形（st.play.slope），剛離地時傾斜少一點，後腳才不會插進地面（up 離地多高、h 身高）。
+ * 要在 tiltRide 之前呼叫；回傳 tiltRide 要用的傾斜
+ */
+export function rideAnimal(inst, st, seat, up, h) {
+  const pl = st.play, R = inst.quad ?? quadRig(inst), tilt = st.tilt ?? 0;
+  if (!R) return tilt;
+  if (pl.phase === 'climb') {
+    const a = Math.min(pl.slope ?? 0, Math.asin(clamp(up / (0.35 * h))));
+    inst.root.rotateX(-a); nodDown(inst, R, a * 0.4);
+    if (st.lift) inst.root.position.x += st.facing * 20 * Math.sin(a) * (up / st.lift); // 腳掌貼到梯子、橫桿上（up / lift：這個畫風一像素多長）
+    return 0;
+  }
+  const k = pl.k, L = SIT_LEGS[pl.kind]?.(pl);
+  if (!k || !L) return tilt;
   const rump = rumpOf(inst, SIT_UP), { THREE } = T;
   inst.root.rotateX(-SIT_UP * k);
   inst.root.updateMatrixWorld(true);
-  const legA = (l) => (l.front ? -0.3 : 0.12 + 0.25 * pump) * k, nod = SIT_UP * 0.9 * k;
-  if (inst.quad) {
-    for (const l of R.legs) l.hip.rotation.x -= legA(l);
-    R.nod.forEach((o) => { o.rotation.x += nod / R.nod.length; });
-  } else {
-    for (const l of R.legs) turnPaw(inst, l, legA(l));
-    for (const b of R.nod) turnSide(inst, b, -nod / R.nod.length);
-  }
+  R.legs.forEach((l, i) => {
+    const a = (l.front ? L.front((inst.quad ? l.side > 0 : i > 1) ? 1 : -1) : L.hind) * k;
+    if (inst.quad) l.hip.rotation.x -= a; else turnPaw(inst, l, a);
+  });
+  nodDown(inst, R, SIT_UP * 0.9 * k);
   inst.root.updateMatrixWorld(true);
   const now = inst.root.localToWorld(rump.clone()); if (inst.root.parent) inst.root.parent.worldToLocal(now);
   inst.root.position.add(new THREE.Vector3(seat.x - now.x, seat.y - now.y, 0).multiplyScalar(k));
+  return pl.kind === 'slide' ? tilt * 0.4 : tilt; // 溜下來時身體往後仰一點
 }
 /** 3D 動畫風的鞦韆轉多少（drawSolid） */
 const RIDE_YAW = 0.2;
@@ -1804,8 +1825,10 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const seatY = st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal' ? -(y0 - ((st.pose?.seatH ?? 0) + (st.surfUp ?? 0) * S) * kk) : -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? SEAT_H * CHAR_SCALE));
       inst.root.position.y += (seatY - now.y) * sk;
     }
-    if (st.play?.kind === 'swing' && inst.animal) sitAnimal(inst, st.play.k, st.play.pump, new THREE.Vector3(st.x, (st.lift ?? 0) - GROUND, 0));
-    if (st.play) tiltRide(inst, st, new THREE.Vector3(st.x, -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? 0)), 0));
+    if (st.play) {
+      const seat = new THREE.Vector3(st.x, (st.lift ?? 0) + (st.pose?.seatH ?? 0) - GROUND, 0);
+      tiltRide(inst, inst.animal ? { ...st, tilt: rideAnimal(inst, st, seat, st.lift ?? 0, height) } : st, seat);
+    }
     if (st.play?.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(gx, gy - GROUND, 0)), (st.lift ?? 0) - GROUND, height);
     if (st.play?.rope) {
       const r = st.play.rope, lines = [1, -1].map((sd) => ropeLine(r, sd, RIDE_YAW).map(([rx, ry, rz]) => new THREE.Vector3(r.x + rx, ry - GROUND, rz)));

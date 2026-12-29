@@ -1956,7 +1956,7 @@ export function charState(model, id, t) {
           Object.assign(g, crouch(hi)); g.armF = reachArmF(g, ...loc[0]); g.armB = reachArmF(g, loc[1][0] + 14, loc[1][1] + 4);
           Object.assign(play, { crouch: hi, grip: near, grips: G.map(([gx, gy]) => [px + side * gx * C, gy * C]) });
         }
-        play.step = 1 - near;
+        play.step = 1 - near; play.slope = (Math.PI / 2 - s.th) * EZ.io(clamp((6 - s.rungs) / 0.9)); // 四腳動物順著弧形爬
         pose = isPerson ? { ...blendPose(stand, g, near), expr: 'happy' } : { ...poseFn('walk', tau, 0, { time: t, dist: lift, moving: true }), tilt: -0.5 * near, expr: 'happy' };
         act = isPerson ? 'climb' : 'walk';
         if (!isPerson) anim.dist = dist + lift;
@@ -1982,7 +1982,7 @@ export function charState(model, id, t) {
         const w = Math.sin(s.rungs * Math.PI), g = { ...stand, legF: [0.45 + 0.5 * w, 0.7 + 0.6 * w], legB: [0.45 - 0.5 * w, 0.7 - 0.6 * w], armF: [1.75 - 0.4 * w, 0.5], armB: [1.75 + 0.4 * w, 0.5], lean: 0.12, head: -0.12, bodyY: 0 };
         pose = isPerson ? { ...blendPose(g, stand, s.step), expr: 'happy' } : { ...poseFn('walk', tau, s.u, { time: t, dist: lift, moving: true }), tilt: -0.5 * (1 - s.step), expr: 'happy' };
         act = isPerson ? 'climb' : 'walk';
-        if (!isPerson) anim.dist = dist + lift;
+        if (!isPerson) { anim.dist = dist + lift; play.slope = Math.atan2(SLIDE.deck, SLIDE.top - SLIDE.foot) * (1 - s.step); }
       } else {
         const up = s.phase === 'go' ? Math.sin(Math.PI * clamp(s.u * 1.15)) : 0;
         const sat = { ...stand, legF: [1.5, 0.12], legB: [1.42, 0.18], armF: [lerp(0.75, 2.75, up), 0.35], armB: [lerp(0.5, 2.5, up), 0.35], lean: -0.14 - 0.7 * s.a, head: 0.08, expr: 'happy', mouth: 0.3 + 0.6 * up };

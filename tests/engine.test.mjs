@@ -2472,3 +2472,16 @@ test('盪鞦韆：3D 的繩子下端跟著座墊，兩條繩子在身體兩側',
     assert.ok(seen > 20);
   }
 });
+
+test('動物爬溜滑梯、攀爬架：身體順著梯子和弧形頭朝上，到頂端放平', () => {
+  for (const kind of ['slide', 'dome']) {
+    const model = compile(normalizeScript({ scene: 'playground', duration: 10, props: [{ id: 's1', kind, x: 40, facing: 1 }], characters: [{ id: 'a', name: '小狗', kind: 'dog', x: 20 }], actions: [{ t: 0, who: 'a', do: kind, prop: 's1', dur: 8 }] }).script);
+    let last = null, most = 0;
+    for (let t = 0; t < 8; t += 1 / 24) {
+      const pl = charState(model, 'a', t).play;
+      if (pl?.phase === 'climb') { assert.ok(pl.slope >= 0 && pl.slope <= Math.PI / 2); most = Math.max(most, pl.slope); last = pl.slope; }
+      else if (last !== null) { assert.ok(last < 0.25, `${kind} 到頂端還斜著 ${last}`); break; }
+    }
+    assert.ok(most > 1);
+  }
+});

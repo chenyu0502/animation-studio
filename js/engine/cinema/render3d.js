@@ -10,7 +10,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, gripRopes, sitAnimal, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, gripRopes, rideAnimal, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -926,8 +926,7 @@ export function renderCinema(ctx, model, style, tReal) {
       if (st.play) {
         const sk2 = clamp(st.pose?.sitK ?? 0), seat = new THREE.Vector3(X, Y + (st.pose?.seatH ?? 0) / U, Z);
         if (playPel) { inst.root.updateMatrixWorld(true); inst.root.position.add(seat.clone().sub(inst.root.localToWorld(playPel.clone())).multiplyScalar(sk2)); }
-        if (st.play.kind === 'swing' && a.animal) sitAnimal(inst, st.play.k, st.play.pump, seat);
-        tiltRide(inst, st, seat);
+        tiltRide(inst, a.animal ? { ...st, tilt: rideAnimal(inst, st, seat, (st.lift ?? 0) / U, hm) } : st, seat);
         if (st.play.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(X + (gx - st.x) / U, Y + (gy - (st.lift ?? 0)) / U, Z)), Y, heightPx(ch, a) / U);
         if (st.play.rope) { const r = st.play.rope; gripRopes(inst, st.play.k, [1, -1].map((sd) => ropeLine(r, sd).map(([rx, ry, rz]) => new THREE.Vector3(X + (r.x + rx - st.x) / U, Y + (ry - (st.lift ?? 0)) / U, Z + rz / U)))); }
       }
