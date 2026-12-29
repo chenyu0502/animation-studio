@@ -2,7 +2,7 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
-import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, setSandbox, setSwing } from './rides.js';
+import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, ropeLine, setSandbox, setSwing } from './rides.js';
 import { PERSON_M, propM, propM3d } from './propsize.js';
 import { CHAR_SCALE, EZ, GROUND, SHOT_REL, passArms, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
@@ -1576,6 +1576,11 @@ export function gripBars(inst, k, grips, footY, h) {
   // 搆不到的部分：整個人往手的方向靠過去（最多身高的 0.15）
   const need = arms.map((a) => { const v = a.t.clone().sub(P(a.up)); v.z = 0; const d = v.length(); return v.multiplyScalar(Math.max(0, d - (a.l1 + a.l2) * 0.96) / (d || 1)); }).sort((a, b) => b.length() - a.length())[0];
   move(need.clampLength(0, unit * 0.15).multiplyScalar(k));
+  reachArms(inst, arms, k);
+}
+/** 兩段手臂的反向運動：手伸到 a.t（世界座標），手肘朝下 */
+function reachArms(inst, arms, k) {
+  const { THREE } = T, P = (b) => b.getWorldPosition(new THREE.Vector3());
   const inv = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert();
   for (const a of arms) {
     const s = P(a.up), v = a.t.clone().sub(s), d = Math.max(Math.abs(a.l1 - a.l2) + 1e-4, Math.min(v.length(), (a.l1 + a.l2) * 0.999)), n = v.normalize();
@@ -1586,6 +1591,33 @@ export function gripBars(inst, k, grips, footY, h) {
   }
   inst.root.updateMatrixWorld(true);
   fixShoes(inst);
+}
+/**
+ * 盪鞦韆：兩手各握住自己那一側的繩子，高度在肩膀旁邊。lines 是兩條繩子的 [上端, 座墊]（父座標）
+ */
+export function gripRopes(inst, k, lines) {
+  const B = inst.bones, { THREE } = T, par = inst.root.parent, P = (b) => b.getWorldPosition(new THREE.Vector3()), W = (v) => (par ? par.localToWorld(v.clone()) : v.clone());
+  const arms = ['R', 'L'].map((s) => ({ up: B['UpperArm' + s], lo: B['LowerArm' + s], fist: B['Fist' + s] ?? B['Hand' + s] ?? B['Wrist' + s] }));
+  if (!k || inst.animal || arms.some((a) => !a.up || !a.lo || !a.fist)) return;
+  inst.root.updateMatrixWorld(true);
+  const L = lines.map(([a, b]) => { const p = W(a), d = W(b).sub(p); return { p, d: d.normalize() }; }).sort((a, b) => b.p.z - a.p.z);
+  arms.sort((a, b) => P(b.up).z - P(a.up).z);
+  arms.forEach((a, i) => {
+    const s = P(a.up), e = P(a.lo); a.l1 = s.distanceTo(e); a.l2 = e.distanceTo(P(a.fist));
+    const { p, d } = L[i], near = p.clone().addScaledVector(d, s.clone().sub(p).dot(d)), gap = near.distanceTo(s), r = (a.l1 + a.l2) * 0.8;
+    a.t = near.addScaledVector(d, -Math.min(a.l1 * 0.15, Math.sqrt(Math.max(0, r * r - gap * gap))));
+  });
+  reachArms(inst, arms, k);
+}
+/** 3D 動畫風的鞦韆轉多少（drawSolid） */
+const RIDE_YAW = 0.2;
+/** 3D 動畫風：靠鏡頭那條繩子和人物一起算圖，才會在身體前面、手握得到（整座鞦韆畫在人物後面） */
+const ropePool = [];
+function nearRope(i, line) {
+  const { THREE } = T, d = line[1].clone().sub(line[0]);
+  const o = (ropePool[i] ??= new THREE.Mesh(new THREE.CylinderGeometry(1.8 * CHAR_SCALE, 1.8 * CHAR_SCALE, 1, 12), smoothMat('#8a969e')));
+  o.visible = true; o.scale.set(1, d.length(), 1); o.position.copy(line[0]).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  scene.add(o);
 }
 /** 溜滑梯、鞦韆：整個人繞 pivot（屁股，父座標）往面向的方向低頭 tilt */
 export function tiltRide(inst, st, pivot) {
@@ -1665,6 +1697,8 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   camera.top = -((py0 - m.f) / m.d); camera.bottom = -((py1 - m.f) / m.d);
   camera.updateProjectionMatrix();
   for (const inst of pool.values()) inst.root.visible = false;
+  for (const o of ropePool) o.visible = false;
+  let ropes = 0;
   const looks = lookTargets(list, t);
   const v = new THREE.Vector3();
   const world = (bone) => { bone.getWorldPosition(v); return [v.x, -v.y]; };
@@ -1705,6 +1739,10 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     }
     if (st.play) tiltRide(inst, st, new THREE.Vector3(st.x, -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? 0)), 0));
     if (st.play?.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(gx, gy - GROUND, 0)), (st.lift ?? 0) - GROUND, height);
+    if (st.play?.rope) {
+      const r = st.play.rope, lines = [1, -1].map((sd) => ropeLine(r, sd, RIDE_YAW).map(([rx, ry, rz]) => new THREE.Vector3(r.x + rx, ry - GROUND, rz)));
+      gripRopes(inst, st.play.k, lines); nearRope(ropes++, lines[0]);
+    }
     applyNudge(inst);
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);
@@ -1836,8 +1874,8 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
   g.rotation.set(0, 0, 0);
   if (p.kind === 'snowman') o.userData.hat.visible = p.hat !== false;
   // 鞦韆、溜滑梯：稍微轉一點，看得到遠的那一側
-  if (RIDES.has(p.kind)) { const b = facing < 0 && p.kind !== 'seesaw'; g.rotation.y = b ? Math.PI - 0.2 : 0.2; }
-  if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
+  if (RIDES.has(p.kind)) { const b = facing < 0 && p.kind !== 'seesaw'; g.rotation.y = b ? Math.PI - RIDE_YAW : RIDE_YAW; }
+  if (p.kind === 'swing') setSwing(o, p.ang ?? 0, facing < 0);
   if (p.kind === 'seesaw' || p.kind === 'springer') setSwing(o, -(p.ang ?? 0));
   if (p.kind === 'sandbox') setSandbox(o, p.sand ?? 0.25);
   if (p.kind === 'sandcastle') { if ((p.build ?? 1) <= 0.01) return true; setSandcastle(o, p.build ?? 1, partK); }

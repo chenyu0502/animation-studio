@@ -2,7 +2,7 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
-import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, setSandbox, setSwing } from '../rides.js';
+import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, ropeLine, setSandbox, setSwing } from '../rides.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
@@ -10,7 +10,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, gripRopes, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -928,6 +928,7 @@ export function renderCinema(ctx, model, style, tReal) {
         if (playPel) { inst.root.updateMatrixWorld(true); inst.root.position.add(seat.clone().sub(inst.root.localToWorld(playPel.clone())).multiplyScalar(sk2)); }
         tiltRide(inst, st, seat);
         if (st.play.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(X + (gx - st.x) / U, Y + (gy - (st.lift ?? 0)) / U, Z)), Y, heightPx(ch, a) / U);
+        if (st.play.rope) { const r = st.play.rope; gripRopes(inst, st.play.k, [1, -1].map((sd) => ropeLine(r, sd).map(([rx, ry, rz]) => new THREE.Vector3(X + (r.x + rx - st.x) / U, Y + (ry - (st.lift ?? 0)) / U, Z + rz / U)))); }
       }
       // 坐在椅子、沙發、長椅上：轉向鏡頭，骨盆對準椅面（坐下、站起來的過程跟著 sitK 移過去）
       if (pel) {
@@ -1063,7 +1064,7 @@ export function renderCinema(ctx, model, style, tReal) {
       const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = ({ swing: makeSwing, slide: makeSlide, seesaw: makeSeesaw, dome: makeDome, springer: makeSpringer, sandbox: makeSandbox }[p.kind])(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
       o.position.set(X, stage.world.heightAt(X, RIDE_Z), RIDE_Z);
       o.rotation.y = p.kind !== 'seesaw' && (p.facing ?? 1) < 0 ? Math.PI : 0;
-      if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
+      if (p.kind === 'swing') setSwing(o, p.ang ?? 0, (p.facing ?? 1) < 0);
       if (p.kind === 'seesaw' || p.kind === 'springer') setSwing(o, -(p.ang ?? 0));
       if (p.kind === 'sandbox') setSandbox(o, p.sand ?? 0.25);
       continue;

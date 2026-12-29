@@ -169,7 +169,7 @@ export function makeSwing(THREE, mat, color) {
   const pipe = (a, b, r, c, parent = g) => { const A = new THREE.Vector3(...a), V = new THREE.Vector3(...b).sub(A), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, V.length(), 12), mat(c)); o.position.copy(A).addScaledVector(V, 0.5); o.quaternion.setFromUnitVectors(Y, V.normalize()); parent.add(o); return o; };
   for (const z of [-D, D]) { for (const x of [-1, 1]) pipe([x * SWING.foot, 0, z], [0, SWING.top, z], 6, RED); }
   // 橫撐只有後面那一側有，才不會擋住坐在上面的人
-  pipe([-SWING.foot * 0.62, SWING.top * 0.38, -D], [SWING.foot * 0.62, SWING.top * 0.38, -D], 4.5, RED);
+  g.userData.bar = pipe([-SWING.foot * 0.62, SWING.top * 0.38, -D], [SWING.foot * 0.62, SWING.top * 0.38, -D], 4.5, RED);
   pipe([0, SWING.top, -D - 8], [0, SWING.top, D + 8], 7.5, YEL);
   const pv = new THREE.Group(); pv.position.y = SWING.top; g.add(pv);
   for (const z of [-ROPE_Z, ROPE_Z]) pipe([0, 0, z], [0, -SWING.rope + 2, z], 1.8, STEEL, pv);
@@ -179,7 +179,17 @@ export function makeSwing(THREE, mat, color) {
 }
 /** 兩條繩子離中間多遠 */
 export const ROPE_Z = 34;
-export const setSwing = (o, a) => { o.userData.pivot.rotation.z = a; };
+/**
+ * 3D：鞦韆繩子的兩端 [上端, 座墊]，原點在鞦韆的地面中央，y 朝上（像素）。side 1 是靠鏡頭那條；yaw 是整座鞦韆轉多少（人不跟著轉，深度只算左右兩條的距離，繩子才不會陷進身體）。
+ * rope：{ x, a, facing, scale }（compile.js 的 st.play.rope）
+ */
+export function ropeLine(rope, side, yaw = 0) {
+  const C = rope.scale;
+  const at = (l) => [(rope.facing * (l * Math.sin(rope.a) * Math.cos(yaw) + side * ROPE_Z * Math.sin(yaw))) * C, (SWING.top - l * Math.cos(rope.a)) * C, side * ROPE_Z * Math.cos(yaw) * C];
+  return [at(0), at(SWING.rope)];
+}
+/** flip：整座轉過來（面向左）時，鞦韆的橫撐換到另一側，才會一直在人的後面 */
+export const setSwing = (o, a, flip = false) => { o.userData.pivot.rotation.z = a; const b = o.userData.bar; if (b) b.position.z = Math.abs(b.position.z) * (flip ? 1 : -1); };
 /** 3D：溜滑梯。原點在地面中央，滑道朝 +x */
 export function makeSlide(THREE, mat, color) {
   const g = new THREE.Group(), Y = new THREE.Vector3(0, 1, 0), L = SLIDE, B = 36, col = color ?? ORG;

@@ -2452,3 +2452,23 @@ test('攀爬架、彈簧小馬、沙坑：自動放好、爬上去坐著再下�
   // 海邊的「玩沙」是堆沙堡
   assert.equal(mk([{ t: 0, who: 'a', do: '玩沙', dur: 6 }], 1, { scene: 'beach' }).actions[0].do, 'build');
 });
+
+test('盪鞦韆：3D 的繩子下端跟著座墊，兩條繩子在身體兩側', async () => {
+  const { ropeLine, ROPE_Z } = await import('../js/engine/rides.js');
+  for (const facing of [1, -1]) {
+    const model = compile(normalizeScript({ scene: 'playground', duration: 10, props: [{ id: 's1', kind: 'swing', x: 40, facing }], characters: [{ id: 'a', name: '小明', voice: 'boy', x: 20 }], actions: [{ t: 0, who: 'a', do: 'swing', prop: 's1', dur: 8 }] }).script);
+    let seen = 0;
+    for (let t = 2; t < 7; t += 0.1) {
+      const st = charState(model, 'a', t);
+      if (st.play?.kind !== 'swing' || st.play.k < 1) continue;
+      seen++;
+      for (const side of [1, -1]) {
+        const [top, seat] = ropeLine(st.play.rope, side);
+        assert.ok([...top, ...seat].every(Number.isFinite));
+        assert.ok(Math.abs(st.play.rope.x + seat[0] - st.x) < 1 && top[1] > seat[1]);
+        assert.equal(Math.round(seat[2]), Math.round(side * ROPE_Z * CHAR_SCALE));
+      }
+    }
+    assert.ok(seen > 20);
+  }
+});

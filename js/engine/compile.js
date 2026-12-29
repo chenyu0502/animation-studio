@@ -1908,7 +1908,7 @@ export function charState(model, id, t) {
     if (cur.act === 'swing') {
       const s = swingState(tau, dur), q = (s.pump + 1) / 2;
       x = px + facing * s.x * C; lift = s.y * C * s.k; tilt = -s.a * s.k;
-      play = { kind: 'swing', k: s.k, pump: s.pump };
+      play = { kind: 'swing', k: s.k, pump: s.pump, rope: { x: px, a: s.a, facing, scale: C } };
       // 往前盪時腿往前伸直、身體往後仰；往後盪時小腿往後收、身體往前
       pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [1.42 + 0.12 * s.pump, lerp(1.75, 0.3, q)], legB: [1.34 + 0.12 * s.pump, lerp(1.85, 0.38, q)], armF: [0.4, 2.5], armB: [0.55, 2.35], lean: -0.2 * s.pump, head: 0.12 * s.pump, expr: 'happy', mouth: 0.5 }, s.k), expr: 'happy' } : { ...stand, sit: s.k, expr: 'happy' };
       if (isPerson) pose = { ...pose, sitK: s.k, seatH: HIP_UP * S };
