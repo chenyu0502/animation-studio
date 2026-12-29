@@ -1511,8 +1511,10 @@ function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
 /** 盪鞦韆、溜滑梯、爬梯子的手腳（compile.js 的 st.play），疊在坐姿、站姿上 */
 /** 坐在攀爬架頂端歡呼：雙手往前上方舉，從側面看手在臉的前方，不會擋到臉 */
 const TOP_AIM = { up: [0.45, 0.3, 0.9], lo: [0.3, 0.75, 0.7] };
+/** 溜滑梯往下滑時歡呼：手肘往前、前臂往上舉高，手在臉的前方；身體往前傾 a，手臂往回轉同樣的角度，才不會越滑越低 */
+const wheeAim = (a) => { const c = Math.cos(a), n = Math.sin(a), back = ([x, y, z]) => [x, y * c + z * n, z * c - y * n]; return { up: back([0.35, 0.2, 1]), lo: back([0.15, 0.8, 0.8]) }; };
 const GRIP_AIM = { up: [0.4, -0.6, 0.7], lo: [-0.15, -0.1, 1] };
-const ROPE_AIM = { up: [0.85, -0.5, 0.12], lo: [0.02, 0.98, 0.1] }, SLIDE_AIM = { up: [0.55, -0.45, 0.7], lo: [0.1, 0.1, 1] }, WHEE_AIM = { up: [0.5, 0.85, 0.2], lo: [0.2, 1, 0.1] };
+const ROPE_AIM = { up: [0.85, -0.5, 0.12], lo: [0.02, 0.98, 0.1] }, SLIDE_AIM = { up: [0.55, -0.45, 0.7], lo: [0.1, 0.1, 1] };
 function playPose(inst, st) {
   const pl = st.play, B = inst.bones;
   if (!pl || inst.animal || !B.UpperArmR || !B.UpperArmL) return;
@@ -1554,7 +1556,7 @@ function playPose(inst, st) {
   } else if (pl.k > 0) {
     if (torso) turnSide(inst, torso, (0.12 + 0.6 * (pl.a ?? 0)) * pl.k);
     aimArms(inst, SLIDE_AIM, pl.k * (1 - (pl.arms ?? 0)));
-    if (pl.arms) aimArms(inst, WHEE_AIM, pl.arms * pl.k);
+    if (pl.arms) aimArms(inst, wheeAim(pl.a ?? 0), pl.arms * pl.k);
   }
 }
 /**
