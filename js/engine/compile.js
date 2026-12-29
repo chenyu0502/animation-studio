@@ -463,7 +463,7 @@ export function compile(script) {
       const pal = script.actions.find((b) => b !== a && b.do === a.do && b.prop === p.id && b.who !== who && b.t < end && b.t + b.dur > a.t), ref = pal && !used.length ? placeAt(pal.who, pal.t).x : px;
       const near = from >= ref ? 1 : -1, side = used.includes(near) ? -near : near, x = px + side * { seesaw: SEESAW.d, dome: domeState(0, 8).x, sandbox: SANDBOX.spot }[a.do] * C;
       const t0 = goTo(who, a.t, from, x, Math.max((end - a.t) * 0.3, end - a.t - (a.do === 'dome' ? 4.6 : 2.4)), { rideIn: true, face: -side });
-      segs[who].push({ t0, t1: end, act: a.do, ride: p.id, side, x0: x, x1: x, move: false, facing: -side, text: a.text ?? null, target: null, dist0: 0 });
+      segs[who].push({ t0, t1: end, act: a.do, ride: p.id, side, two: !!pal, x0: x, x1: x, move: false, facing: -side, text: a.text ?? null, target: null, dist0: 0 });
       if (a.do === 'dome') { const P = domePhases(end - t0); for (const [b, d] of [[t0, P.up], [t0 + P.down, end - t0 - P.down]]) for (let i = 0; i < 6; i++) sfx.push({ t: b + (d * (i + 0.6)) / 6, kind: 'step', soft: true, pan: panOf(x) }); return; }
       if (a.do === 'sandbox') { for (let t = t0 + 0.8; t < end - 0.6; t += 0.9) sfx.push({ t, kind: 'step', soft: true, vol: 0.5, pan: panOf(x) }); return; }
       for (let t = t0 + 1; t < end - 0.6; t += SEESAW.period) sfx.push({ t, kind: 'creak', vol: 0.3, pan: panOf(x) });
@@ -1939,7 +1939,7 @@ export function charState(model, id, t) {
       pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [1.05, 1.15], legB: [0.9, 1.2], armF: [1.0, 0.3], armB: [0.9, 0.35], lean: 0.1 - 0.16 * q, head: -0.05 + 0.08 * q, mouth: 0.45 + 0.25 * q }, k), expr: 'happy', sitK: k, seatH: HIP_UP * S } : { ...stand, sit: k, expr: 'happy' };
     } else if (cur.act === 'dome') {
       // 攀爬架：手腳輪流沿著弧形爬上去，在頂端轉身坐下揮手，再轉回去倒著爬下來
-      const s = domeState(tau, dur), P = domePhases(dur), side = cur.side;
+      const s = domeState(tau, dur, cur.two), P = domePhases(dur), side = cur.side;
       x = px + side * s.x * C; lift = s.y * C; tilt = s.a; facing = s.out ? side : -side;
       play = { kind: 'dome', phase: s.phase, k: s.k, rungs: s.rungs, step: s.phase === 'climb' ? 0 : 1 };
       if (s.phase === 'climb') {

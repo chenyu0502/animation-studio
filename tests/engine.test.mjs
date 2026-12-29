@@ -2428,6 +2428,9 @@ test('攀爬架、彈簧小馬、沙坑：自動放好、爬上去坐著再下�
   assert.ok(Math.max(...tl) > 0.2 && Math.min(...tl) < -0.2);
   const b = compile(mk([{ t: 0, who: 'a', do: 'sandbox', dur: 8 }])), pile = (t) => groundProps(b, t).find((p) => p.kind === 'sandbox').sand;
   assert.ok(pile(8) > pile(3) && pile(3) > pile(0));
+  // 兩個人同爬：整段都待在自己那半邊，頭不會交叉
+  const w = compile(mk(['a', 'b'].map((who) => ({ t: 0, who, do: 'dome', dur: 10 })), 2)), mid = stageX(w.script.props[0].x);
+  for (let t = 0; t < 10; t += 0.1) for (const [id, sd] of [['a', -1], ['b', 1]]) { const c = charState(w, id, t); if (c.play) assert.ok((c.x + Math.sin(c.tilt) * c.facing * 380 - mid) * sd > 20, `${id} ${t}`); }
   // 海邊的「玩沙」是堆沙堡
   assert.equal(mk([{ t: 0, who: 'a', do: '玩沙', dur: 6 }], 1, { scene: 'beach' }).actions[0].do, 'build');
 });

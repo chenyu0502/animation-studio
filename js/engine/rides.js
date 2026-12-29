@@ -87,8 +87,8 @@ export function seesawNow(model, id, t) {
 /** 坐在 side 那頭的人：座位的 x、y（離地高度） */
 export const seesawSeat = (side, a) => ({ x: side * SEESAW.d * Math.cos(a), y: SEESAW.h + 6 - side * SEESAW.d * Math.sin(a) });
 
-/** 攀爬架：r 半圓半徑、sit 坐在頂端時離中間多遠 */
-export const DOME = { r: 165, sit: 44 };
+/** 攀爬架：r 半圓半徑、sit 坐在頂端時離中間多遠、sit2 兩個人同爬時各坐在自己那半邊 */
+export const DOME = { r: 165, sit: 44, sit2: 94 };
 /** 攀爬架各階段：爬上去、轉身坐在頂端、站起來轉回去、爬下來（時間不夠長時每段等比例縮短） */
 export function domePhases(dur) {
   const k = Math.min(1, dur / 5.2), up = clamp(dur * 0.32, 1.6 * k, 2.8), down = clamp(dur * 0.25, 1.3 * k, 2.2), turn = 0.7 * k;
@@ -98,13 +98,13 @@ export function domePhases(dur) {
  * 攀爬架上的人在 tau 秒：x 離中間多遠（往自己那一側）、y 腳（或屁股）的高度、k 坐下了多少、
  * out 有沒有轉身面向外側、turn 轉身的進度、a 身體往架子靠多少、rungs 爬了幾階
  */
-export function domeState(tau, dur) {
-  const P = domePhases(dur), D = DOME, th0 = 0.06, th1 = 1.3, n = 6;
-  const arc = (u) => { const w = clamp(u) * n, st = Math.floor(w), r = Math.min(1, (st + EZ.io(w - st)) / n), th = lerp(th0, th1, r); return { x: (D.r + 8) * Math.cos(th), y: D.r * Math.sin(th) * clamp(r / 0.08), a: lerp(0.3, 1.0, r) * clamp(r / 0.12), rungs: w }; };
+export function domeState(tau, dur, two = false) {
+  const P = domePhases(dur), D = DOME, th0 = 0.06, th1 = two ? 0.8 : 1.3, n = 6, sit = two ? D.sit2 : D.sit; // two：兩個人同爬，爬低一點、身體直一點，頭才不會撞在一起
+  const arc = (u) => { const w = clamp(u) * n, st = Math.floor(w), r = Math.min(1, (st + EZ.io(w - st)) / n), th = lerp(th0, th1, r); return { x: (D.r + 8) * Math.cos(th), y: D.r * Math.sin(th) * clamp(r / 0.08), a: lerp(two ? 0.2 : 0.3, two ? 0.26 : 1.0, r) * clamp(r / 0.12), rungs: w }; };
   if (tau < P.up || tau >= P.down) { const down = tau >= P.down, s = arc(down ? 1 - (tau - P.down) / (dur - P.down) : tau / P.up); return { ...s, phase: 'climb', down, k: 0, out: false, turn: 1 }; }
   const e = arc(1), u = tau < P.sit ? (tau - P.up) / (P.sit - P.up) : tau > P.stand ? (P.down - tau) / (P.down - P.stand) : 1;
   const k = EZ.io(clamp((u - 0.35) / 0.65)), tn = clamp(u / 0.5);
-  return { phase: 'top', x: lerp(e.x, D.sit, EZ.io(u)), y: lerp(e.y, Math.sqrt(D.r ** 2 - D.sit ** 2) + 4, EZ.io(u)), a: e.a * (1 - EZ.io(clamp(u / 0.45))), rungs: n, k, out: tn > 0.5, turn: Math.abs(tn * 2 - 1) };
+  return { phase: 'top', x: lerp(e.x, sit, EZ.io(u)), y: lerp(e.y, Math.sqrt(D.r ** 2 - sit ** 2) + 4, EZ.io(u)), a: e.a * (1 - EZ.io(clamp(u / 0.45))), rungs: n, k, out: tn > 0.5, turn: Math.abs(tn * 2 - 1) };
 }
 
 /** 彈簧小馬：seat 座位高度、base 搖晃的支點高度、amp 最大搖幅、period 來回一次幾秒 */
