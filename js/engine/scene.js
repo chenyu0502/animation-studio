@@ -54,6 +54,70 @@ const LETTERS = { M: [[[0, 1], [0, 0], [0.4, 0.6], [0.8, 0], [0.8, 1]]], A: [[[0
 function signMarket(pt, x, y, s, c) {
   [...'MARKET'].forEach((ch, i) => LETTERS[ch].forEach((P, j) => pt.line(P.map(([px, py]) => [x + (i * 1.12 + px) * s, y + py * s]), c, s * 0.17, { key: 'sg' + i + j, outline: false })));
 }
+/** 粗管子：遊樂設施的鐵管 */
+const pipe = (pt, P, c, w, key) => pt.line(P, c, w, { key, outline: false });
+/** 鞦韆：兩側 A 字腳、橫桿、兩個座位前後擺（正面看：繩子變長變短、座位忽大忽小） */
+function pgSwings(pt, x, y, dim, t) {
+  const top = y - 400, w = 440, red = dim('#e0523f', 0.3), chain = dim('#7d8a92', 0.3);
+  for (const [i, sx] of [[0, x], [1, x + w]]) { pipe(pt, [[sx + 46, y - 14], [sx, top]], red, 15, 'swE' + i); pipe(pt, [[sx - 46, y + 8], [sx, top]], red, 15, 'swA' + i); pipe(pt, [[sx - 24, y - 190], [sx + 25, y - 200]], red, 10, 'swB' + i); }
+  pipe(pt, [[x - 14, top], [x + w + 14, top]], dim('#f2c230', 0.3), 18, 'swT');
+  [[130, 0], [310, 1.9]].forEach(([dx, ph], i) => {
+    const a = Math.sin(t * 1.7 + ph) * 0.4, L = 300 * Math.cos(a), k = 1 + Math.sin(a) * 0.12, cx = x + dx, sy = top + L;
+    pipe(pt, [[cx - 40, top], [cx - 40 * k, sy]], chain, 4, 'swC' + i); pipe(pt, [[cx + 40, top], [cx + 40 * k, sy]], chain, 4, 'swD' + i);
+    pt.fill(roundRectPts(cx - 50 * k, sy - 4, 100 * k, 18 * k, 7), dim(i ? '#4fa35a' : '#3b8fe0', 0.3), { key: 'swS' + i });
+  });
+}
+/** 溜滑梯：平台有屋頂，左邊梯子、右邊滑道 */
+function pgSlide(pt, x, y, dim) {
+  const deck = y - 215, blue = dim('#3b8fe0', 0.3), yel = dim('#f2c230', 0.3), red = dim('#e0523f', 0.3);
+  pipe(pt, [[x - 92, y + 4], [x - 4, deck]], yel, 13, 'slL'); // 梯子
+  for (let k = 1; k < 5; k++) { const u = k / 5; pipe(pt, [[x - 92 + 88 * u - 8, y + 4 - (y + 4 - deck) * u], [x - 92 + 88 * u + 34, y + 4 - (y + 4 - deck) * u]], yel, 9, 'slR' + k); }
+  pipe(pt, [[x - 58, y + 4], [x + 30, deck]], yel, 13, 'slL2');
+  for (const [i, px] of [[0, x + 8], [1, x + 152]]) pt.fill(rectPts(px - 9, deck - 180, 18, y - deck + 184), blue, { key: 'slP' + i });
+  pt.fill(rectPts(x + 18, deck - 78, 124, 78), dim('#7cc6ee', 0.3), { key: 'slW' });
+  pt.fill(circlePts(x + 80, deck - 40, 24, 22), dim('#e8f6fb', 0.3), { key: 'slO' });
+  pt.fill(roundRectPts(x - 14, deck, 190, 20, 6), yel, { key: 'slD' });
+  pt.fill([[x - 34, deck - 170], [x + 80, deck - 262], [x + 194, deck - 170]], red, { key: 'slT' });
+  // 滑道：從平台往右下，尾端拉平
+  const P = [], Q = []; for (let k = 0; k <= 14; k++) { const u = k / 14, e = u * u * (3 - 2 * u); P.push([x + 160 + u * 330, deck + 4 + e * 172]); Q.unshift([x + 160 + u * 330, deck + 38 + e * 172]); }
+  pt.fill([...P, ...Q], dim('#f08a2c', 0.3), { key: 'slC' });
+  pipe(pt, P.map(([a, b]) => [a, b - 2]), dim('#ffb866', 0.3), 9, 'slE');
+  pipe(pt, [[x + 330, deck + 112], [x + 330, y + 2]], blue, 13, 'slS'); pipe(pt, [[x + 464, deck + 200], [x + 464, y + 2]], blue, 13, 'slS2');
+}
+/** 蹺蹺板：慢慢上下 */
+function pgSeesaw(pt, x, y, dim, t) {
+  const a = Math.sin(t * 0.9) * 0.13, c = Math.cos(a), s = Math.sin(a), py = y - 62, at = (u, v) => [x + u * c - v * s, py + u * s + v * c];
+  pt.fill([[x - 36, y + 6], [x - 10, py - 4], [x + 10, py - 4], [x + 36, y + 6]], dim('#3b8fe0', 0.3), { key: 'ssB' });
+  pt.fill([at(-180, -9), at(180, -9), at(180, 9), at(-180, 9)], dim('#4fa35a', 0.3), { key: 'ssP' });
+  for (const [i, d] of [[0, -1], [1, 1]]) {
+    pt.fill([at(d * 176, -20), at(d * 124, -20), at(d * 124, -8), at(d * 176, -8)], dim('#f2c230', 0.3), { key: 'ssS' + i });
+    pipe(pt, [at(d * 104, -8), at(d * 104, -52)], dim('#e0523f', 0.3), 9, 'ssH' + i);
+  }
+  pt.fill(circlePts(x, py, 12, 14), dim('#f2c230', 0.3), { key: 'ssC' });
+}
+/** 半圓攀爬架 */
+function pgDome(pt, x, y, r, dim, key) {
+  const cols = ['#e0523f', '#f2c230', '#3b8fe0'];
+  [1, 0.62, 0.2].forEach((k, i) => pipe(pt, Array.from({ length: 17 }, (_, j) => { const a = Math.PI * (1 + j / 16); return [x + Math.cos(a) * r * k, y + Math.sin(a) * r]; }), dim(cols[i], 0.3), 11, key + 'v' + i));
+  [0.36, 0.7].forEach((h, i) => { const w = Math.sqrt(1 - h * h) * r; pipe(pt, Array.from({ length: 9 }, (_, j) => { const u = j / 8 * 2 - 1; return [x + u * w, y - h * r + (1 - u * u) * 12]; }), dim('#4fa35a', 0.3), 10, key + 'h' + i); });
+}
+/** 彈簧小馬 */
+function pgRider(pt, x, y, dim, t) {
+  const o = Math.sin(t * 1.3) * 4, c = dim('#8a5cc7', 0.3);
+  pipe(pt, Array.from({ length: 11 }, (_, k) => [x + (k % 2 ? 18 : -18) + (o * k) / 10, y + 4 - k * 5.4]), dim('#5a636e', 0.3), 7, 'rdS');
+  pt.fill(ellipsePts(x + o, y - 82, 62, 30, 0, 24), c, { key: 'rdB' });
+  pt.fill([[x + o + 26, y - 92], [x + o + 48, y - 158], [x + o + 98, y - 146], [x + o + 96, y - 118], [x + o + 70, y - 116], [x + o + 58, y - 74]], c, { key: 'rdH' });
+  pt.fill([[x + o + 22, y - 98], [x + o + 34, y - 168], [x + o + 52, y - 164], [x + o + 40, y - 92]], dim('#f2c230', 0.3), { key: 'rdM' });
+  pt.fill(circlePts(x + o + 72, y - 138, 5, 10), '#2b2730', { key: 'rdE', outline: false });
+  pt.fill(roundRectPts(x + o - 40, y - 118, 56, 14, 6), dim('#f2c230', 0.3), { key: 'rdT' });
+}
+/** 沙坑：木框、沙堆、水桶和鏟子 */
+function pgSandbox(pt, x, y, dim) {
+  pt.fill([[x + 20, y - 20], [x + 90, y - 58], [x + 150, y - 34], [x + 210, y - 50], [x + 280, y - 20]], dim('#f0d596', 0.3), { key: 'sbS' });
+  pt.fill([[x + 196, y - 74], [x + 244, y - 74], [x + 236, y - 24], [x + 204, y - 24]], dim('#e0523f', 0.3), { key: 'sbB' });
+  pipe(pt, [[x + 74, y - 44], [x + 48, y - 104]], dim('#3b8fe0', 0.3), 9, 'sbH');
+  pt.fill(roundRectPts(x, y - 26, 300, 32, 6), dim('#b9804a', 0.3), { key: 'sbF' });
+}
 const GOODS = ['#e0473c', '#3b8fe0', '#f2c230', '#4fa35a', '#f08a2c', '#8a5cc7', '#f08bb0', '#45b8b0'];
 /** 超市貨架：三層，每一層放同一種形狀（盒子、罐頭、瓶子）的商品，前緣有價格條 */
 function shopShelf(pt, R, x, w, key, dim) {
@@ -165,7 +229,7 @@ function clearSky(scene, time) {
   if (scene === 'candy' && time === 'sunset') return { top: '#8a6fc4', bottom: '#ffb3c8', tint: ['#ff8aa8', 0.12] };
   if (time === 'night') return { top: '#0f1a3d', bottom: '#33457a', tint: ['#1c2350', 0.32] };
   if (time === 'sunset') return { top: '#5b6fb4', bottom: '#ffb07a', tint: ['#ff8a4a', 0.14] };
-  const day = { snow: ['#a9cff0', '#eaf4fb'], beach: ['#5fb4ee', '#d4efff'], city: ['#8cc4ee', '#e4f2fb'], forest: ['#8fd0e8', '#e8f6e8'], park: ['#78c2f0', '#e2f3fb'],
+  const day = { snow: ['#a9cff0', '#eaf4fb'], beach: ['#5fb4ee', '#d4efff'], city: ['#8cc4ee', '#e4f2fb'], forest: ['#8fd0e8', '#e8f6e8'], park: ['#78c2f0', '#e2f3fb'], playground: ['#6fc0f2', '#e6f5fb'],
     desert: ['#6fbdf0', '#fbe9c4'], mushroom: ['#8fd6e0', '#eaf8df'], candy: ['#ffb6dc', '#fff0f7'] }[scene] ?? ['#8cc4ee', '#e4f2fb'];
   return { top: day[0], bottom: day[1], tint: null };
 }
@@ -379,6 +443,23 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
         pt.fill(roundRectPts(1380, 720, 210, 26, 10), dim('#a0643a'), { key: 'bench' });
         pt.fill(rectPts(1395, 746, 12, 50), '#5a4a3a', { key: 'bl1' }); pt.fill(rectPts(1563, 746, 12, 50), '#5a4a3a', { key: 'bl2' });
       }
+    });
+  } else if (scene === 'playground') {
+    // 遊樂場：遠山、樹、矮籬笆；一排遊樂設施（鞦韆、蹺蹺板、溜滑梯、彈簧小馬），左右外側是攀爬架與沙坑（鏡頭平移時看得到）
+    far((pt) => {
+      if (!band(pt, 'hills', -400, W + 400, 810, 300, '#93c97e')) pt.fill([[-300, 700], [250, 600], [760, 710], [1250, 610], [1800, 700], [2300, 630], [2300, 790], [-300, 790]], dim('#a5d490'), { key: 'hill' });
+    });
+    mid((pt, t) => {
+      pt.fill([[-300, 780], [W + 300, 780], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#7cc46a'), { key: 'mg', outline: false });
+      roundTree(pt, 30, 800, 1.2, dim('#4f9a4a'), 'pg1'); roundTree(pt, 800, 796, 1.0, dim('#5aa84f'), 'pg2'); roundTree(pt, 1850, 800, 1.3, dim('#4a924a'), 'pg3');
+      fence(pt, -280, W + 280, 796, dim('#fdf3dc'), 'pgf');
+      pt.fill([[-300, 822], [W + 300, 822], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#e6b77c', 0.3), { key: 'soft', outline: false });
+      pgDome(pt, -120, 846, 170, dim, 'dmA');
+      pgSwings(pt, 130, 846, dim, t);
+      pgSeesaw(pt, 860, 850, dim, t);
+      pgSlide(pt, 1150, 846, dim);
+      pgRider(pt, 1745, 850, dim, t);
+      pgSandbox(pt, 1890, 852, dim);
     });
   } else if (scene === 'sea') {
     const water = skyColors('sea', time).bottom;
@@ -631,7 +712,7 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
   // 地面
   near((pt) => {
     const R = fresh('ground');
-    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', room: '#c89464', classroom: '#c99a68', supermarket: '#dfe3e2', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
+    const g = { snow: '#ffffff', beach: '#f1d9a0', city: '#c8c2ba', forest: '#4f8f42', park: '#6cb85a', playground: '#e6b77c', room: '#c89464', classroom: '#c99a68', supermarket: '#dfe3e2', sea: '#ecd59c', desert: '#f2d296', mushroom: '#5fa64a', candy: '#fbc6dc' }[scene];
     pt.fill([[-400, GROUND - 6], [W + 400, GROUND - 6], [W + 400, H + 300], [-400, H + 300]], dim(g, 0.3), { key: 'ground', outline: false, flat: true });
     if (scene === 'supermarket') for (let r = 0; r < 3; r++) { // 磁磚：越近越大
       const y0 = GROUND - 6 + [0, 44, 108][r], y1 = GROUND - 6 + [44, 108, 194][r];
@@ -646,6 +727,8 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       pt.fill([[-400, 880], [W + 400, 880], [W + 400, 892], [-400, 892]], dim('#dcd7ce', 0.3), { key: 'curb', outline: false, flat: true });
     }
     if (scene === 'park' || scene === 'forest' || scene === 'mushroom') for (let i = 0; i < 22; i++) { const x = R.r(-100, W + 100), y = R.r(GROUND + 30, H - 20); pt.fill(circlePts(x, y, 7, 8), ['#ffffff', '#f2c230', '#f08bb0'][i % 3], { key: 'fl' + i, outline: false }); }
+    // 遊樂場：軟墊地面上的彩色圓點
+    if (scene === 'playground') [[180, 985, 190, '#5fb3a8'], [620, 1030, 150, '#f2cf5b'], [1010, 965, 170, '#e98a6a'], [1440, 1020, 200, '#6fa8dc'], [1850, 970, 160, '#f2cf5b'], [-160, 1010, 150, '#6fa8dc']].forEach(([x, y, r, c], i) => pt.fill(ellipsePts(x, y, r, r * 0.2, 0, 32), dim(c, 0.3), { key: 'mat' + i, outline: false, flat: true }));
     if (scene === 'snow') for (let i = 0; i < 10; i++) pt.fill(ellipsePts(R.r(0, W), R.r(GROUND + 40, H - 30), R.r(60, 160), R.r(8, 16), 0, 18), '#e3eef8', { key: 'sd' + i, outline: false });
     if (scene === 'sea') for (let i = 0; i < 8; i++) {
       const x = R.r(0, W), y = R.r(GROUND + 40, H - 30);

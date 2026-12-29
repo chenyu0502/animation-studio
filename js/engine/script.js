@@ -54,6 +54,7 @@ export const SCENES = {
   city: '城市街道',
   forest: '森林',
   park: '草地公園',
+  playground: '遊樂場',
   room: '家裡客廳',
   classroom: '教室',
   supermarket: '超市',
@@ -825,6 +826,7 @@ export function normalizeScript(raw) {
     : /沙漠|荒漠|desert|dune|沙丘/i.test(sc) ? 'desert'
     : /蘑菇|香菇|菇|mushroom|fairy|精靈|童話森林/i.test(sc) ? 'mushroom'
     : /糖果|甜點|點心|零食|candy|sweet|dessert|lollipop|棒棒糖|餅乾|巧克力/i.test(sc) ? 'candy'
+    : /遊樂場|遊戲場|兒童公園|溜滑梯|playground/i.test(sc) ? 'playground'
     : /教室|學校|課堂|上課|校園|補習班|classroom|school|class/i.test(sc) ? 'classroom'
     : /超市|超級市場|賣場|便利商店|便利店|雜貨店|商店(?!街)|super ?market|grocery|convenience/i.test(sc) ? 'supermarket' : null;
   const scene = pickKey(r.scene, SCENES, null) ?? alike ?? (notes.push(`沒有「${str(r.scene)}」這個場景，改用草地公園`), 'park');

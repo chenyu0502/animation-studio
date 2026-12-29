@@ -114,6 +114,7 @@ export function buildWorld(THREE, script, kit = {}) {
   // ---------------------------------------------------------------- 場景設定
   const P = {
     park: { ground: ['#7fb24a', '#5d9a3d'], path: '#d9b483' },
+    playground: { ground: ['#7fb24a', '#5d9a3d'], path: null },
     forest: { ground: ['#5c9440', '#3f7a33'], path: '#a8835a' },
     beach: { ground: ['#f2dcaa', '#e8cc93'], path: null },
     snow: { ground: ['#f6f9ff', '#dfe9f7'], path: '#cfd9e6' },
@@ -136,7 +137,7 @@ export function buildWorld(THREE, script, kit = {}) {
   // 地形：舞台平坦，後面慢慢升高成小丘；沙漠是沙丘
   const heightAt = (x, z) => {
     if (isIndoor(sceneId) || sceneId === 'city') return 0;
-    const stage = Math.abs(z) < 2.6 ? 0 : 1;
+    const stage = Math.abs(z) < (sceneId === 'playground' ? 7.5 : 2.6) ? 0 : 1; // 遊樂場的軟墊區整片是平的
     let h = stage * 0.12 * Math.sin(x * 0.35 + z * 0.2) * Math.cos(z * 0.3);
     if (z < -9) h += (-z - 9) * (sceneId === 'desert' ? 0.12 : 0.16);
     if (z > 14) h += (z - 14) * 0.1;
@@ -289,6 +290,76 @@ export function buildWorld(THREE, script, kit = {}) {
       for (let i = 0; i < 14; i++) { const s = spot(-8, 8, 18, 0.4); if (s) rock(s[0], s[1], rr(0.2, 0.45)); }
       bench(-3, -3); lamp(2.6, -2.8, night); lamp(-9, -2.8, night);
       flowers(); grass('#6aa83f');
+      mountains('#7d9cb8');
+    },
+    playground() {
+      // 遊樂場：彩色軟墊、鞦韆、蹺蹺板、溜滑梯、攀爬架、彈簧小馬、沙坑；外圈籬笆和樹
+      const softTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 480; const g = c.getContext('2d'); g.fillStyle = '#e2b075'; g.fillRect(0, 0, 1024, 480);
+        for (const [x, y, r, k] of [[120, 130, 90, '#5fb3a8'], [330, 330, 120, '#f2cf5b'], [560, 160, 110, '#e98a6a'], [780, 340, 130, '#6fa8dc'], [950, 120, 80, '#f2cf5b'], [80, 400, 70, '#6fa8dc'], [540, 430, 60, '#5fb3a8']]) { g.fillStyle = k; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+        const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x; })();
+      const soft = new THREE.Mesh(new THREE.BoxGeometry(27, 0.04, 12.6), new THREE.MeshStandardMaterial({ map: softTex, roughness: 0.95 })); soft.position.set(0, -0.012, 0.6); soft.receiveShadow = true; root.add(soft);
+      const C = { red: mat('#e0523f', { flatShading: false }), yel: mat('#f2c230', { flatShading: false }), blue: mat('#3b8fe0', { flatShading: false }), green: mat('#4fa35a', { flatShading: false }), org: mat('#f08a2c', { flatShading: false, side: THREE.DoubleSide }), steel: mat('#8b95a1', { roughness: 0.5 }) };
+      const G = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0, z); root.add(g); return g; };
+      const Y = new THREE.Vector3(0, 1, 0);
+      const pipe3 = (a, b, r, m, parent) => { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), o = mesh(new THREE.CylinderGeometry(r, r, D.length(), 10), m, 0, 0, 0, parent); o.position.copy(A).addScaledVector(D, 0.5); o.quaternion.setFromUnitVectors(Y, D.normalize()); return o; };
+      // 鞦韆
+      const sw = G(-6.3, -3.7), H = 2.5;
+      for (const sx of [-1.7, 1.7]) { for (const sz of [-0.75, 0.75]) pipe3([sx, 0, sz], [sx, H, 0], 0.055, C.red, sw); pipe3([sx, 1.1, -0.42], [sx, 1.1, 0.42], 0.035, C.red, sw); }
+      pipe3([-1.8, H, 0], [1.8, H, 0], 0.065, C.yel, sw);
+      [[-0.75, 0, C.blue], [0.75, 1.9, C.green]].forEach(([sx, ph, m]) => {
+        const pv = new THREE.Group(); pv.position.set(sx, H, 0); sw.add(pv);
+        for (const dx of [-0.24, 0.24]) pipe3([dx, 0, 0], [dx, -1.95, 0], 0.013, C.steel, pv);
+        mesh(new THREE.BoxGeometry(0.58, 0.05, 0.24), m, 0, -1.97, 0, pv);
+        updaters.push((t) => { pv.rotation.x = Math.sin(t * 1.7 + ph) * 0.38; });
+      });
+      // 蹺蹺板
+      const ss = G(-1.9, -3.4), base = mesh(new THREE.CylinderGeometry(0.1, 0.32, 0.5, 4), C.blue, 0, 0.25, 0, ss); base.rotation.y = Math.PI / 4;
+      const pl = new THREE.Group(); pl.position.y = 0.53; ss.add(pl);
+      mesh(new THREE.BoxGeometry(2.9, 0.07, 0.24), C.green, 0, 0, 0, pl);
+      for (const d of [-1, 1]) { mesh(new THREE.BoxGeometry(0.36, 0.05, 0.3), C.yel, d * 1.22, 0.06, 0, pl); pipe3([d * 0.86, 0, 0], [d * 0.86, 0.36, 0], 0.02, C.red, pl); pipe3([d * 0.86, 0.34, -0.15], [d * 0.86, 0.34, 0.15], 0.025, C.red, pl); }
+      updaters.push((t) => { pl.rotation.z = Math.sin(t * 0.9) * 0.19; });
+      // 溜滑梯：平台、屋頂、梯子、滑道
+      const sl = G(1.9, -3.9), D = 1.45;
+      for (const px of [0, 1.1]) for (const pz of [-0.5, 0.5]) pipe3([px, 0, pz], [px, D + 1.25, pz], 0.05, C.blue, sl);
+      mesh(new THREE.BoxGeometry(1.25, 0.08, 1.15), C.yel, 0.55, D, 0, sl);
+      for (const pz of [-0.5, 0.5]) mesh(new THREE.BoxGeometry(1.05, 0.5, 0.04), mat('#7cc6ee'), 0.55, D + 0.3, pz, sl);
+      const roof = mesh(new THREE.ConeGeometry(1.15, 0.75, 4), C.red, 0.55, D + 1.6, 0, sl); roof.rotation.y = Math.PI / 4;
+      for (const pz of [-0.28, 0.28]) pipe3([-0.75, 0, pz], [-0.04, D + 0.05, pz], 0.035, C.yel, sl);
+      for (let k = 1; k < 6; k++) { const u = k / 6; pipe3([-0.75 + 0.71 * u, D * u, -0.28], [-0.75 + 0.71 * u, D * u, 0.28], 0.028, C.yel, sl); }
+      // 滑道：沿著曲線的 U 形槽
+      const N = 18, prof = [[0.34, 0.2], [0.3, 0], [-0.3, 0], [-0.34, 0.2]], pos = [], idx = [];
+      for (let i = 0; i <= N; i++) { const u = i / N, e = u * u * (3 - 2 * u); for (const [pz, py] of prof) pos.push(1.12 + u * 2.7, D + 0.04 - e * (D - 0.22) + py, pz); }
+      for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const a = i * 4 + j, b = a + 4; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setIndex(idx); cg.computeVertexNormals(); mesh(cg, C.org, 0, 0, 0, sl);
+      for (const s of [0, 3]) { const pts = []; for (let i = 0; i <= N; i++) { const k = (i * 4 + s) * 3; pts.push(new THREE.Vector3(pos[k], pos[k + 1], pos[k + 2])); } mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.03, 6), C.yel, 0, 0, 0, sl); }
+      pipe3([2.5, 0, 0], [2.5, 0.78, 0], 0.05, C.blue, sl); pipe3([3.6, 0, 0], [3.6, 0.24, 0], 0.05, C.blue, sl);
+      // 半圓攀爬架
+      const dome = (x, z, r) => {
+        const g = G(x, z), cols = [C.red, C.yel, C.blue, C.green];
+        for (let i = 0; i < 4; i++) { const o = mesh(new THREE.TorusGeometry(r, 0.035, 8, 28, Math.PI), cols[i], 0, 0, 0, g); o.rotation.y = (i * Math.PI) / 4; }
+        [0.36, 0.7].forEach((h, i) => { const o = mesh(new THREE.TorusGeometry(Math.sqrt(1 - h * h) * r, 0.03, 8, 32), cols[(i + 3) % 4], 0, h * r, 0, g); o.rotation.x = Math.PI / 2; });
+      };
+      dome(8.3, -4, 1.35);
+      // 彈簧小馬
+      const rd = G(0.35, -2.95); for (let k = 0; k < 5; k++) { const o = mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16), C.steel, 0, 0.05 + k * 0.07, 0, rd); o.rotation.x = Math.PI / 2; }
+      const hb = new THREE.Group(); rd.add(hb); const pur = mat('#8a5cc7', { flatShading: false });
+      const bd = mesh(new THREE.SphereGeometry(0.2, 16, 12), pur, 0, 0.52, 0, hb); bd.scale.set(1.55, 0.85, 0.8);
+      const nk = mesh(new THREE.CylinderGeometry(0.085, 0.12, 0.42, 10), pur, 0.26, 0.74, 0, hb); nk.rotation.z = -0.35; const hd = mesh(new THREE.SphereGeometry(0.12, 14, 10), pur, 0.4, 0.93, 0, hb); hd.scale.set(1.45, 0.9, 0.85);
+      const mn = mesh(new THREE.BoxGeometry(0.07, 0.42, 0.06), C.yel, 0.19, 0.8, 0, hb); mn.rotation.z = -0.35; mesh(new THREE.BoxGeometry(0.26, 0.05, 0.26), C.yel, -0.04, 0.7, 0, hb); pipe3([0.22, 0.74, -0.2], [0.22, 0.74, 0.2], 0.02, C.red, hb);
+      for (const ez of [-0.095, 0.095]) mesh(new THREE.SphereGeometry(0.018, 8, 6), mat('#2b2730'), 0.46, 0.96, ez, hb);
+      updaters.push((t) => { hb.rotation.z = Math.sin(t * 1.3) * 0.06; });
+      // 沙坑
+      const sb = G(11.4, -3.4), wd = mat('#b9804a'); for (const [w, d, x, z] of [[2.6, 0.14, 0, 0.9], [2.6, 0.14, 0, -0.9], [0.14, 1.9, 1.3, 0], [0.14, 1.9, -1.3, 0]]) mesh(new THREE.BoxGeometry(w, 0.24, d), wd, x, 0.12, z, sb);
+      mesh(new THREE.BoxGeometry(2.5, 0.12, 1.75), mat('#f0d596'), 0, 0.08, 0, sb); const pile = mesh(new THREE.ConeGeometry(0.5, 0.35, 12), mat('#ecca80'), -0.5, 0.3, -0.2, sb); pile.castShadow = false;
+      mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.24, 14), C.red, 0.5, 0.26, 0.2, sb); pipe3([0.05, 0.14, 0.35], [-0.08, 0.5, 0.3], 0.018, C.blue, sb);
+      bench(-9.9, -3.3); lamp(-4, -5.2, night); lamp(6.7, -5.2, night);
+      // 彩色矮籬笆（數量多，一次畫）
+      const cols = ['#e0523f', '#f2c230', '#3b8fe0', '#4fa35a'].map((v) => new THREE.Color(v)), nP = 88, pk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.75, 0.05), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), nP), dm = new THREE.Object3D();
+      for (let i = 0; i < nP; i++) { dm.position.set(-13.2 + i * 0.3034, 0.42, -6.1); dm.updateMatrix(); pk.setMatrixAt(i, dm.matrix); pk.setColorAt(i, cols[Math.floor(i / 2) % 4]); } pk.frustumCulled = false; root.add(pk);
+      for (const y of [0.25, 0.58]) mesh(new THREE.BoxGeometry(26.6, 0.06, 0.04), mat('#fdf6e6'), 0, y, -6.14);
+      tree(-11.5, -7.6, 1.2); tree(-3.6, -7.8, 1.1); tree(5.2, -7.9, 1.25); tree(12.5, -7.4, 1.15);
+      for (let i = 0; i < 60; i++) { const s = spot(-32, -10, 45); if (s) tree(s[0], s[1], rr(0.9, 1.6), rnd() < 0.3); }
+      for (let i = 0; i < 14; i++) bush(rr(-14, 14), rr(-7.4, -6.7), rr(0.4, 0.7));
       mountains('#7d9cb8');
     },
     forest() {

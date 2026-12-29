@@ -2325,3 +2325,14 @@ test('購物車沒寫方向：開始推之前車頭就朝著要推的方向，�
     for (const t of [0, 0.9, 3, 7]) assert.equal(groundProps(m, t).find((p) => p.id === 'c').facing, dir, `${t}`);
   }
 });
+
+test('遊樂場場景：別名、腳步聲，有鳥叫聲（戶外）', async () => {
+  for (const w of ['playground', '遊樂場', '兒童公園', 'school playground']) {
+    const { script, notes } = normalizeScript({ scene: w, duration: 4, characters: [{ id: 'a', name: '小明' }], actions: [] });
+    assert.equal(script.scene, 'playground', w);
+    assert.equal(notes.length, 0, w);
+  }
+  const { pickAmbience, STEP_SURFACE } = await import('../js/engine/sfx.js');
+  assert.deepEqual(pickAmbience({ scene: 'playground', time: 'day', weather: 'none' }).map((a) => a.name), ['birds']);
+  for (const k of Object.keys(SCENES)) assert.ok(STEP_SURFACE[k], k);
+});
