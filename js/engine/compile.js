@@ -1943,7 +1943,9 @@ export function charState(model, id, t) {
       x = px + side * s.x * C; lift = s.y * C; tilt = s.a; facing = s.out ? side : -side;
       play = { kind: 'dome', phase: s.phase, k: s.k, rungs: s.rungs, step: s.phase === 'climb' ? 0 : 1 };
       if (s.phase === 'climb') {
-        const w = Math.sin(s.rungs * Math.PI), near = clamp(Math.min(s.rungs, 6 - s.rungs) / 0.4), g = { ...stand, legF: [0.5 + 0.5 * w, 0.8 + 0.6 * w], legB: [0.5 - 0.5 * w, 0.8 - 0.6 * w], armF: [1.7 - 0.45 * w, 0.4], armB: [1.7 + 0.45 * w, 0.4], lean: 0.1, head: -0.12, bodyY: 0 };
+        // 兩個人同爬：身體比較直，手往下抓前面的橫桿，才不會伸到對方臉上
+        const ar = cur.two ? lerp(1.5, 0.85, clamp(s.rungs / 5)) : 1.7, aw = cur.two ? 0.25 : 0.45; play.arm = ar; play.armW = aw;
+        const w = Math.sin(s.rungs * Math.PI), near = clamp(Math.min(s.rungs, 6 - s.rungs) / 0.4), g = { ...stand, legF: [0.5 + 0.5 * w, 0.8 + 0.6 * w], legB: [0.5 - 0.5 * w, 0.8 - 0.6 * w], armF: [ar - aw * w, 0.4], armB: [ar + aw * w, 0.4], lean: 0.1, head: -0.12, bodyY: 0 };
         play.step = 1 - near;
         pose = isPerson ? { ...blendPose(stand, g, near), expr: 'happy' } : { ...poseFn('walk', tau, 0, { time: t, dist: lift, moving: true }), tilt: -0.5 * near, expr: 'happy' };
         act = isPerson ? 'climb' : 'walk';

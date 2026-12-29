@@ -1545,7 +1545,7 @@ function playPose(inst, st) {
     for (const [sd, d] of [['R', 1], ['L', -1]]) {
       const up = (0.5 + 0.5 * w * d) * k;
       turnHip(inst, sd, 1.0 * up); turnKnee(inst, sd, -1.2 * up);
-      turnSide(inst, B['UpperArm' + sd], (1.75 - 0.4 * w * d) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k);
+      turnSide(inst, B['UpperArm' + sd], ((pl.arm ?? 1.75) - (pl.armW ?? 0.4) * w * d) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k);
     }
     fixShoes(inst);
   } else if (pl.k > 0) {
