@@ -73,7 +73,7 @@ export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
   const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa'), benchProp = (script.props ?? []).some((p) => p.kind === 'bench');
   // 劇本有可以玩的鞦韆、溜滑梯時，遊樂場背景不放同一種
-  const swingProp = (script.props ?? []).some((p) => p.kind === 'swing'), slideProp = (script.props ?? []).some((p) => p.kind === 'slide');
+  const swingProp = (script.props ?? []).some((p) => p.kind === 'swing'), slideProp = (script.props ?? []).some((p) => p.kind === 'slide'), seesawProp = (script.props ?? []).some((p) => p.kind === 'seesaw');
   const matProp = (script.props ?? []).some((p) => p.kind === 'beachmat');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
@@ -320,7 +320,7 @@ export function buildWorld(THREE, script, kit = {}) {
       const pl = new THREE.Group(); pl.position.y = 0.53; ss.add(pl);
       mesh(new THREE.BoxGeometry(2.9, 0.07, 0.24), C.green, 0, 0, 0, pl);
       for (const d of [-1, 1]) { mesh(new THREE.BoxGeometry(0.36, 0.05, 0.3), C.yel, d * 1.22, 0.06, 0, pl); pipe3([d * 0.86, 0, 0], [d * 0.86, 0.36, 0], 0.02, C.red, pl); pipe3([d * 0.86, 0.34, -0.15], [d * 0.86, 0.34, 0.15], 0.025, C.red, pl); }
-      updaters.push((t) => { pl.rotation.z = Math.sin(t * 0.9) * 0.19; });
+      updaters.push((t) => { pl.rotation.z = Math.sin(t * 0.9) * 0.19; }); ss.visible = !seesawProp;
       // 溜滑梯：平台、屋頂、梯子、滑道
       const sl = G(1.9, -3.9), D = 1.45;
       for (const px of [0, 1.1]) for (const pz of [-0.5, 0.5]) pipe3([px, 0, pz], [px, D + 1.25, pz], 0.05, C.blue, sl);

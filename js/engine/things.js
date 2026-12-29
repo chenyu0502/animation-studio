@@ -3,7 +3,7 @@ import { RNG, TAU, circlePts, ellipsePts, rectPts, roundRectPts, seg, shade, EZ,
 import { EXTRA_PROPS, fluentArt } from './fluent.js';
 import { EMOTE_FX, drawEmote } from './emote.js';
 import { propM, propPx2d } from './propsize.js';
-import { drawSlide, drawSwing } from './rides.js';
+import { drawSeesaw, drawSlide, drawSwing } from './rides.js';
 
 /**
  * 畫一個道具，(x, y) 是拿著的位置（手或嘴）或地上的位置。
@@ -42,6 +42,7 @@ export function drawProp(pt, p, x, y, s = 1, facing = 1, spin = 0, real = false)
     case 'hoop': drawHoop(pt, k, x, y, s, facing); break;
     case 'chair': case 'sofa': case 'bench': case 'beachmat': drawSeat(pt, p, k, x, y + 6, s, facing); break;
     case 'swing': drawSwing({ pt }, p, k, x, y + 6, s, facing, p.ang ?? 0); break;
+    case 'seesaw': drawSeesaw({ pt }, p, k, x, y + 6, s, p.ang ?? 0); break;
     case 'slide': drawSlide({ pt }, p, k, x, y + 6, s, facing); break;
     case 'chest': drawChest(pt, p, k, x, y + 6, s); break;
     case 'dock': drawDock(pt, p, k, x, y + 6, s); break;

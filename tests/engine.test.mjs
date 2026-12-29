@@ -2367,6 +2367,39 @@ test('盪鞦韆、溜滑梯：自動放設施、坐上去玩、輪流溜、背�
   // 坐在鞦韆上 → 盪；大恐龍坐不上去；推鞦韆不會把整座推走
   assert.equal(mk([{ t: 0, who: 'a', do: 'sit', prop: 's' }], null, [{ id: 's', kind: '鞦韆', x: 50 }]).script.actions[0].do, 'swing');
   assert.equal(mk([{ t: 0, who: 'a', do: 'slide' }], [{ id: 'a', kind: '暴龍', name: '暴龍', x: 30 }]).script.actions[0].do, 'look');
-  assert.ok(!mk([{ t: 0, who: 'a', do: 'push', prop: 's' }], null, [{ id: 's', kind: 'swing', x: 50 }]).script.actions[0].prop);
+  assert.equal(mk([{ t: 0, who: 'a', do: 'push', prop: 's' }], [{ id: 'a', kind: 'person', name: '小明', x: 30 }], [{ id: 's', kind: 'swing', x: 50 }]).script.actions[0].do, 'cheer');
   assert.ok(charState(compile(mk([{ t: 0, who: 'c', do: 'slide', dur: 6 }], [{ id: 'c', kind: 'dog', name: '小狗', x: 30 }]).script), 'c', 3).lift > 50, '小狗也能溜');
+});
+
+test('推鞦韆：站在後面，盪回來時推；蹺蹺板：兩人一上一下', () => {
+  const mk = (actions, o = {}) => normalizeScript({ title: 't', scene: 'playground', duration: 12, props: [], characters: [{ id: 'a', kind: 'person', name: '小明', x: 30 }, { id: 'b', kind: 'person', name: '媽媽', x: 70 }], actions, ...o }).script;
+  const same = (s) => { const n = normalizeScript(s).script; assert.deepEqual(n.props, s.props); assert.deepEqual(n.actions.map((a) => [a.who, a.do, a.prop, a.target]), s.actions.map((a) => [a.who, a.do, a.prop, a.target])); };
+  // 對方沒寫 swing 也會坐上去；三種寫法都認得
+  for (const act of [{ do: '推鞦韆', target: 'a' }, { do: 'push', prop: '鞦韆', target: 'a' }, { do: '推鞦韆' }]) {
+    const s = mk([{ t: 0, who: 'b', dur: 10, ...act }, { t: 5, who: 'b', do: 'talk', text: '抓緊喔', dur: 2 }]);
+    same(s);
+    assert.deepEqual(s.actions.filter((a) => a.do !== 'talk').map((a) => a.do).sort(), ['pushswing', 'swing']);
+    const m = compile(s), plan = m.segs.b.find((q) => q.act === 'pushswing').plan;
+    assert.ok(plan.length >= 2);
+    for (const c of plan) {
+      const p = charState(m, 'b', c.t + 0.2), r = charState(m, 'a', c.t);
+      assert.ok(p.pose.armF[1] < 0.9, '手往前推');
+      assert.ok((r.x - p.x) * p.facing > 120 && (r.x - p.x) * p.facing < 200, '站在背後，手剛好碰得到');
+    }
+    assert.equal(charState(m, 'b', 5.5).talking?.text, '抓緊喔');
+    let prev = null; for (let t = 0; t < 12; t += 1 / 24) { const x = charState(m, 'b', t).x; if (prev !== null) assert.ok(Math.abs(x - prev) < 45); prev = x; }
+  }
+  // 蹺蹺板：target 填一起玩的人就會自動坐另一頭
+  const s = mk([{ t: 0, who: 'a', do: '蹺蹺板', target: 'b', dur: 10 }]);
+  same(s);
+  assert.deepEqual(s.actions.map((a) => a.do), ['seesaw', 'seesaw']);
+  assert.equal(s.props.length, 1);
+  const m = compile(s), at = [3, 3.5, 4, 4.5, 5, 5.5, 6].map((t) => [charState(m, 'a', t), charState(m, 'b', t)]);
+  for (const [p, q] of at) { assert.equal(p.facing, -q.facing); assert.ok(p.pose.sitK > 0.99 && q.pose.sitK > 0.99); assert.ok(Math.abs(p.lift + q.lift - at[0][0].lift - at[0][1].lift) < 1, '一上一下'); }
+  assert.ok(Math.max(...at.map(([p]) => p.lift)) - Math.min(...at.map(([p]) => p.lift)) > 50);
+  for (const id of ['a', 'b']) { let prev = null; for (let t = 0; t < 12; t += 1 / 24) { const c = charState(m, id, t); if (prev) assert.ok(Math.abs(c.lift - prev.lift) < 20 && Math.abs(c.x - prev.x) < 45, `${id} ${t}`); prev = c; } assert.equal(prev.lift, 0); }
+  // 第三個人放第二座；一個人也能玩
+  const three = mk(['a', 'b', 'c'].map((who) => ({ t: 0, who, do: 'seesaw', dur: 8 })), { characters: ['a', 'b', 'c'].map((id, i) => ({ id, kind: 'person', name: id, x: 20 + i * 30 })) });
+  assert.equal(three.props.length, 2);
+  assert.ok(charState(compile(mk([{ t: 0, who: 'a', do: 'seesaw', dur: 8 }])), 'a', 4).lift > 40);
 });

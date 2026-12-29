@@ -138,6 +138,8 @@ export const ACTIONS = {
   phone: ['講電話（手機拿在耳邊說話；沒寫 prop 會自動拿一支手機，只在講電話時拿出來；要說的話另外寫 talk）', 3, false],
   read: ['看報紙、看書（雙手在胸前拿著攤開，低頭看，偶爾翻頁；可以坐著看；沒寫 prop 會自動拿一份報紙（寫看書、讀書時是一本書），只在看的時候拿出來）', 3, false],
   swing: ['盪鞦韆（走到鞦韆前坐上去，雙手握繩子、腿一伸一收越盪越高，最後慢慢停下來；prop 填鞦韆，沒寫就用最近的，都沒有會自動放一座；一座一次坐一個人；盪的時候可以同時寫 talk 說話；至少 4 秒比較好看）', 5, false],
+  pushswing: ['推鞦韆（target 填坐鞦韆的人：站到他後面，每次盪回來就雙手把他往前推；那個人沒寫 swing 會自動坐上去盪）', 5, false],
+  seesaw: ['玩蹺蹺板（走過去坐在其中一頭、握著把手；兩個人坐兩頭就輪流蹬地一上一下：兩個人各寫一個 seesaw，或 target 填一起玩的人；prop 填蹺蹺板，沒寫會自動放一座；至少 5 秒）', 6, false],
   slide: ['溜滑梯（走到梯子、一階一階爬上平台，坐下來溜到底再站起來；prop 填溜滑梯，沒寫就用最近的，都沒有會自動放一座；好幾個人會輪流溜；時間長會再爬上去溜一次；一次大約 5 秒）', 5, false],
   hula: ['玩呼拉圈（呼拉圈套在腰上，一直扭腰讓圈轉，雙手舉高；沒寫 prop 會自動拿一個呼拉圈，只在玩的時候出現）', 3, false],
   push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）。購物車（cart）裡可以放東西：道具寫 in 填購物車的 id，推的時候跟著車一起走', 2.6, false],
@@ -154,6 +156,7 @@ export const PROPS = {
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   beachmat: '沙灘墊（家具，鋪在沙灘上、有遮陽傘；坐下時走過去坐在墊子上休息，最多坐 3 人；海邊坐下會自動坐這裡）',
   swing: '鞦韆（大型，放在地上；人用 swing 盪鞦韆坐上去玩，一次 1 人）', slide: '溜滑梯（大型，放在地上；人用 slide 溜滑梯爬上去溜下來）',
+  seesaw: '蹺蹺板（大型，放在地上；人用 seesaw 坐上去玩，最多 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
 /** 大型道具：放在地上，不能撿、丟、送、吃 */
@@ -246,6 +249,7 @@ export const ACTION_ALIASES = {
   // 日常動作（澆水、播種、採收、講電話、推、看報紙、玩呼拉圈）
   看報紙: 'read', 看報: 'read', 讀報: 'read', 讀報紙: 'read', 翻報紙: 'read', 看雜誌: 'read', 看書: 'read', 讀書: 'read', 唸書: 'read', 念書: 'read', 閱讀: 'read', 看繪本: 'read', 看故事書: 'read', 看小說: 'read', reading: 'read', 'read newspaper': 'read', read_newspaper: 'read', 'read book': 'read',
   盪鞦韆: 'swing', 蕩鞦韆: 'swing', 盪秋千: 'swing', 蕩秋千: 'swing', 盪秋韆: 'swing', 玩鞦韆: 'swing', 坐鞦韆: 'swing', 鞦韆: 'swing', 秋千: 'swing', swinging: 'swing', 'ride swing': 'swing', swing_ride: 'swing', 溜滑梯: 'slide', 玩溜滑梯: 'slide', 滑滑梯: 'slide', 溜下來: 'slide', 溜滑道: 'slide', 滑下來: 'slide', 滑梯: 'slide', sliding: 'slide', 'go down slide': 'slide', 'slide down': 'slide', slide_down: 'slide',
+  推鞦韆: 'pushswing', 推秋千: 'pushswing', 推盪鞦韆: 'pushswing', 幫忙推鞦韆: 'pushswing', 幫推鞦韆: 'pushswing', pushswings: 'pushswing', push_swing: 'pushswing', 'push swing': 'pushswing', 蹺蹺板: 'seesaw', 翹翹板: 'seesaw', 玩蹺蹺板: 'seesaw', 玩翹翹板: 'seesaw', 坐蹺蹺板: 'seesaw', 坐翹翹板: 'seesaw', 'see-saw': 'seesaw', 'teeter-totter': 'seesaw', 'ride seesaw': 'seesaw',
   呼拉圈: 'hula', 呼啦圈: 'hula', 玩呼拉圈: 'hula', 玩呼啦圈: 'hula', 轉呼拉圈: 'hula', 轉呼啦圈: 'hula', 搖呼拉圈: 'hula', 搖呼啦圈: 'hula', 扭呼拉圈: 'hula', 甩呼拉圈: 'hula', hulahoop: 'hula', 'hula hoop': 'hula', hula_hoop: 'hula', hooping: 'hula',
   澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
   採收: 'harvest', 收成: 'harvest', 摘菜: 'harvest', 摘水果: 'harvest', 拔蘿蔔: 'harvest', 拔菜: 'harvest', 摘: 'harvest', pick: 'harvest', reap: 'harvest',
@@ -268,6 +272,7 @@ export const CONTAINERS = new Set(['chest', 'gift']);
 const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'letter', 'wand', 'teddy', 'popper', 'candy', 'lollipop']);
 
 const PROP_ALIASES = {
+  蹺蹺板: 'seesaw', 翹翹板: 'seesaw', 'see-saw': 'seesaw', 'teeter-totter': 'seesaw',
   鞦韆: 'swing', 秋千: 'swing', 盪鞦韆: 'swing', swings: 'swing', swingset: 'swing', 'swing set': 'swing', 溜滑梯: 'slide', 滑梯: 'slide', 滑道: 'slide',
   寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
   小船: 'boat', 船: 'boat', 划船: 'boat', 獨木舟: 'boat', canoe: 'boat', rowboat: 'boat', 碼頭: 'dock', 棧橋: 'dock', 木棧道: 'dock', pier: 'dock', 椅子: 'chair', 凳子: 'chair', stool: 'chair', seat: 'chair', 沙發: 'sofa', couch: 'sofa', 沙堡: 'sandcastle', 沙雕: 'sandcastle', 沙城堡: 'sandcastle', sandcastle: 'sandcastle', 'sand castle': 'sandcastle', 長椅: 'bench', 長凳: 'bench', 板凳: 'bench', 公園長椅: 'bench', 沙灘墊: 'beachmat', 沙灘巾: 'beachmat', 海灘墊: 'beachmat', 地墊: 'beachmat', 野餐墊: 'beachmat', 墊子: 'beachmat', 遮陽傘: 'beachmat', 洋傘: 'beachmat', 海灘傘: 'beachmat', beachmat: 'beachmat', 'beach mat': 'beachmat', towel: 'beachmat',
@@ -1004,7 +1009,7 @@ export function normalizeScript(raw) {
     if (id) { if (!claims.has(id)) claims.set(id, new Set()); claims.get(id).add(w); }
   }
   const written = new Set(); // 劇本寫的動作（其他是後面自動加的，標 gen）
-  rawActions.slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
+  playTogether(rawActions, chars, props, charRef, propOf).slice(0, LIMITS.maxActions).sort((a, b) => num(a?.t, 0) - num(b?.t, 0)).forEach((a) => {
     const who = charRef(a?.who);
     if (!who) return;
     let act = str(a?.do, 20).toLowerCase();
@@ -1017,7 +1022,7 @@ export function normalizeScript(raw) {
     if (act === 'push' && props.find((p) => p.id === str(a?.prop, 20) || p.kind === propOf(a?.prop))?.kind === 'snowball') act = 'roll';
     // 坐在鞦韆、溜滑梯上 → 玩；小動物也可以玩，大型動物坐不上去，改成在旁邊看
     if (act === 'sit') act = [a?.prop, a?.to, a?.target, a?.seat].map((v) => props.find((p) => p.id === str(v, 20))?.kind ?? propOf(v)).find((k) => RIDES.has(k)) ?? act;
-    if (RIDES.has(act) && !rideable(chars.find((c) => c.id === who))) { notes.push(`${chars.find((c) => c.id === who).name}太大了，坐不上${act === 'swing' ? '鞦韆' : '溜滑梯'}，改成在旁邊看`); act = 'look'; }
+    if (RIDES.has(act) && !rideable(chars.find((c) => c.id === who))) { notes.push(`${chars.find((c) => c.id === who).name}太大了，坐不上${{ swing: '鞦韆', slide: '溜滑梯', seesaw: '蹺蹺板' }[act]}，改成在旁邊看`); act = 'look'; }
     cur = act;
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
@@ -1095,7 +1100,8 @@ export function normalizeScript(raw) {
     // 盪鞦韆、溜滑梯：劇本寫的那一座，沒寫就用最近的，都沒有就放一座（離別人遠一點的地方）。
     // 鞦韆一次坐一個人：同一段時間有別人在盪就換別座，沒有就再放一座；溜滑梯大家輪流
     if (RIDES.has(act)) {
-      const busy = (p) => act === 'swing' && actions.some((b) => b.do === 'swing' && b.prop === p.id && b.who !== who && b.t < t + dur && t < b.t + b.dur);
+      const seats = { swing: 1, seesaw: 2 }[act] ?? Infinity;
+      const busy = (p) => new Set(actions.filter((b) => b.do === act && b.prop === p.id && b.who !== who && b.t < t + dur && t < b.t + b.dur).map((b) => b.who)).size >= seats;
       const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => props.find((p) => p.id === v)?.kind === act);
       let p = ref ? props.find((q) => q.id === ref && !busy(q)) : null;
       p ??= props.filter((q) => q.kind === act && !busy(q)).sort((m, n) => Math.abs(m.x - est[who]) - Math.abs(n.x - est[who]))[0];
@@ -1206,7 +1212,7 @@ export function normalizeScript(raw) {
     // 「推箱子」沒寫 prop 就在旁邊放一個紙箱（箱子、盒子在這裡是紙箱，不是寶箱）。to 寫位置就推到那裡，沒寫就往前推一小段
     if (act === 'push') {
       const raw = str(a?.prop, 20), boxy = /^(箱子?|盒子|紙箱|box|crate|carton)$/i;
-      const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball', 'swing', 'slide'].includes(k);
+      const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball', 'swing', 'slide', 'seesaw'].includes(k);
       let p = propIds.has(raw) ? raw : boxy.test(raw) ? null : propRef(raw, null);
       if (p && !pushable(props.find((x) => x.id === p)?.kind)) p = null;
       const cartish = !raw && /推車|購物|cart|trolley/i.test(str(a?.do, 20)), kindNew = cartish ? 'cart' : 'package';
@@ -1265,6 +1271,16 @@ export function normalizeScript(raw) {
     written.add(out);
     lastAct[who] = out.do;
   });
+  // 推鞦韆：站到正在盪的人後面；鞦韆離舞台邊至少留一個人站的位置
+  for (const a of actions) {
+    if (a.do !== 'pushswing') continue;
+    const over = (b) => Math.min(a.t + a.dur, b.t + b.dur) - Math.max(a.t, b.t);
+    const s = actions.filter((b) => b.do === 'swing' && b.prop && b.who !== a.who && over(b) > 0.3).sort((m, n) => (n.who === a.target) - (m.who === a.target) || over(n) - over(m))[0];
+    if (!s) { a.do = 'cheer'; delete a.target; notes.push('沒有人坐在鞦韆上，推鞦韆改成歡呼'); continue; }
+    const p = props.find((q) => q.id === s.prop);
+    a.prop = p.id; a.target = s.who; delete a.to;
+    p.x = p.facing > 0 ? Math.max(32, p.x) : Math.min(68, p.x);
+  }
   if (unknown.size) notes.push(`這些動作還不會做，先用站著代替：${[...unknown].join('、')}`);
   for (let i = actions.length - 1; i >= 0; i--) if (actions[i].queue) actions.splice(i, 1);
   actions.sort((a, b) => a.t - b.t);
@@ -1336,6 +1352,32 @@ export function normalizeScript(raw) {
   };
 }
 
+/**
+ * 兩個人一起玩的：推鞦韆（對方沒寫 swing 就幫他加上）、蹺蹺板（target 填一起玩的人，對方沒寫 seesaw 就幫他加上）。
+ * 對方那段時間有別的事要做就不加。「推」的對象是鞦韆或正在盪鞦韆的人，也是推鞦韆
+ */
+function playTogether(raw, chars, props, charRef, propOf) {
+  const out = raw.map((a) => ({ ...a })), QUIET = new Set(['talk', 'laugh', 'cheer', 'wave', 'look', 'idle', 'think']);
+  const actOf = (a) => { const d = str(a?.do, 20).toLowerCase(); return ACTIONS[d] ? d : ACTION_ALIASES[d] ?? d; };
+  const t0 = (a) => num(a?.t, 0), t1 = (a) => t0(a) + Math.max(0.3, num(a?.dur, ACTIONS[actOf(a)]?.[1] ?? 1)), over = (a, b) => t0(a) < t1(b) && t0(b) < t1(a);
+  const free = (id, a) => rideable(chars.find((c) => c.id === id)) && !out.some((b) => charRef(b.who) === id && over(a, b) && !QUIET.has(actOf(b)));
+  for (const a of [...out]) {
+    const who = charRef(a.who), pal = [a.target, a.to].flat().map(charRef).find((v) => v && v !== who) ?? null;
+    if (!who) continue;
+    let act = actOf(a);
+    const swings = (id) => out.some((b) => actOf(b) === 'swing' && charRef(b.who) !== who && (!id || charRef(b.who) === id) && over(a, b));
+    if (act === 'push') {
+      const kind = props.find((p) => p.id === str(a.prop, 20))?.kind ?? propOf(a.prop);
+      if (/鞦韆|秋千|秋韆|swing/i.test(str(a.do, 20)) || kind === 'swing' || (!kind && pal && swings(pal))) act = a.do = 'pushswing';
+    }
+    if (act === 'pushswing' && !swings(pal)) {
+      const id = pal ? (free(pal, a) ? pal : null) : chars.find((c) => c.id !== who && c.x >= 0 && c.x <= 100 && free(c.id, a))?.id;
+      if (id) { out.push({ t: t0(a), who: id, do: 'swing', dur: t1(a) - t0(a), ...(a.prop ? { prop: a.prop } : {}) }); a.target = id; }
+    }
+    if (act === 'seesaw' && pal && free(pal, a)) out.push({ t: t0(a), who: pal, do: 'seesaw', dur: t1(a) - t0(a), ...(a.prop ? { prop: a.prop } : {}) });
+  }
+  return out;
+}
 /** 坐得上鞦韆、溜滑梯的角色：人、貓、狗和小動物（馬、恐龍這類大型動物太大了） */
 const rideable = (c) => !!c && (c.kind === 'person' || (c.critter ? CRITTERS[c.critter].h < 130 : !c.species || ['rabbit', 'bear', 'panda', 'monkey', 'fox', 'pig', 'penguin'].includes(c.species)));
 /** 新的鞦韆、溜滑梯放哪裡（0～100）：離要玩的人近，不和別的大型道具、站著的人疊在一起 */

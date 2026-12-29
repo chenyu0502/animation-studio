@@ -1,8 +1,8 @@
-// 可以玩的遊樂設施：鞦韆（swing）、溜滑梯（slide）。2D、3D 動畫風、3D 電影風共用同一份尺寸與動作，人才會剛好坐在座墊、滑道上。
+// 可以玩的遊樂設施：鞦韆（swing）、溜滑梯（slide）、蹺蹺板（seesaw）。2D、3D 動畫風、3D 電影風共用同一份尺寸與動作，人才會剛好坐在座墊、滑道上。
 // 單位是 2D 像素（s = 1），用的時候乘 CHAR_SCALE；x 從道具中心往面向（f）的方向算，y 從地面往上算。
 import { EZ, clamp, lerp } from './core.js';
 
-export const RIDES = new Set(['swing', 'slide']);
+export const RIDES = new Set(['swing', 'slide', 'seesaw']);
 /** 從側面看：A 字架，座墊往左右擺。top 橫桿高度、rope 繩長、foot A 字腳張開多少、amp 最大擺角、period 來回一次幾秒（繩長對應的真實週期） */
 export const SWING = { top: 396, rope: 334, foot: 132, seat: 40, amp: 0.46, period: 2.6, on: 0.5, off: 0.5 };
 /** 側面：梯子在後、滑道在前。deck 平台高度，ladder 梯子腳和梯子頂的 x，d0～d1 平台，c1 滑道尾端（高 low），out 溜完站起來的位置 */
@@ -10,7 +10,7 @@ export const SLIDE = { deck: 150, foot: -196, top: -150, d0: -142, d1: -66, c1: 
 /** 坐著時骨盆比座面高多少（大腿的厚度） */
 export const HIP_UP = 14;
 /** 道具左右各佔多寬（劇本的 0～100） */
-export const RIDE_HALF = { swing: 20, slide: 24 };
+export const RIDE_HALF = { swing: 20, slide: 24, seesaw: 19 };
 /** 溜一次最少、最多幾秒；超過就再爬上去溜一次 */
 export const SLIDE_MIN = 2.4, SLIDE_MAX = 5.2;
 
@@ -68,7 +68,51 @@ export function swingNow(model, id, t) {
   return { a: 0, f: 1 };
 }
 
-const RED = '#e0523f', YEL = '#f2c230', BLUE = '#3b8fe0', ORG = '#f08a2c', STEEL = '#8a969e', DARK = '#c56a1c';
+/** 蹺蹺板：h 支點上木板的高度、d 座位離中間多遠、amp 最大傾斜、period 來回一次幾秒、on 坐上去幾秒 */
+export const SEESAW = { h: 56, d: 138, amp: 0.2, period: 2.2, on: 0.6, grip: 34 };
+/** 坐上去了多少（0～1）：開頭坐下、結尾下來 */
+const seated = (s, t) => EZ.io(clamp((t - s.t0) / SEESAW.on)) * EZ.io(clamp((s.t1 - t) / SEESAW.on));
+/**
+ * 蹺蹺板的傾斜（弧度，正的是 +x 那頭往下）：兩個人坐就輪流蹬地、一上一下；
+ * 只有一個人時停在他那一頭，腳輕輕蹬一下再落下
+ */
+export function seesawNow(model, id, t) {
+  const on = [];
+  for (const list of Object.values(model.segs)) for (const s of list) if (s.act === 'seesaw' && s.ride === id && t >= s.t0 && t < s.t1) on.push(s);
+  const R = on.find((s) => s.side > 0), L = on.find((s) => s.side < 0), r = R ? seated(R, t) : 0, l = L ? seated(L, t) : 0, w = r - l;
+  const one = R && !L ? R : L && !R ? L : null, hop = one ? 0.45 * Math.max(0, Math.sin(((t - one.t0) * Math.PI * 2) / 1.7)) ** 2 : 0;
+  const both = R && L ? r * l * Math.sin(((t - Math.max(R.t0, L.t0)) * Math.PI * 2) / SEESAW.period) : 0;
+  return SEESAW.amp * (w * (1 - hop) + both);
+}
+/** 坐在 side 那頭的人：座位的 x、y（離地高度） */
+export const seesawSeat = (side, a) => ({ x: side * SEESAW.d * Math.cos(a), y: SEESAW.h + 6 - side * SEESAW.d * Math.sin(a) });
+
+/** 推鞦韆的人站在鞦韆後面多遠：坐的人盪到最後面的位置，再加上手臂的長度 */
+export const PUSH_GAP = 100;
+/** 推鞦韆：[推到的時間、站的位置（往後多遠）]。s 是盪鞦韆那一段，from～to 是推的人在旁邊的時間 */
+export function pushPlan(s, from, to) {
+  const dur = s.t1 - s.t0, out = [];
+  for (let n = 0; ; n++) {
+    const tau = SWING.on * 0.6 + SWING.period * (n + 0.25), t = s.t0 + tau;
+    if (t > Math.min(to - 0.4, s.t1 - SWING.off - 1.2)) return out;
+    if (t >= from + 0.35) out.push({ t, d: SWING.rope * Math.sin(Math.abs(swingAngle(tau, dur))) + PUSH_GAP });
+  }
+}
+/** 推的人在 t 秒：站的位置 d、手往前推了多少 k（0 舉在胸前等、1 推到底）、有沒有在往後退 back */
+export function pushState(plan, t) {
+  if (!plan.length) return { d: SWING.rope * Math.sin(SWING.amp) + PUSH_GAP, k: 0, back: 0, ready: 0 };
+  let d = plan[0].d, back = 0, k = 0;
+  for (let i = 0; i < plan.length; i++) {
+    const c = plan[i];
+    // 鞦韆盪到最後面（t）開始往前時跟著推出去，再把手收回來
+    k = Math.max(k, EZ.io(clamp((t - c.t + 0.05) / 0.38)) * (1 - EZ.io(clamp((t - c.t - 0.45) / 0.5))));
+    if (i && t > plan[i - 1].t + 0.7) { const u = clamp((t - plan[i - 1].t - 0.7) / 1.1); d = lerp(plan[i - 1].d, c.d, EZ.io(u)); back = u > 0 && u < 1 ? c.d - plan[i - 1].d : 0; }
+  }
+  const last = plan[plan.length - 1].t;
+  return { d, k, back, ready: 1 - EZ.io(clamp((t - last - 0.9) / 0.5)) };
+}
+
+const RED = '#e0523f', GRN = '#4fa35a', YEL = '#f2c230', BLUE = '#3b8fe0', ORG = '#f08a2c', STEEL = '#8a969e', DARK = '#c56a1c';
 /** 3D：鞦韆。原點在地面中央，面向 +x；userData.pivot 是會擺的繩子和座墊（setSwing） */
 export function makeSwing(THREE, mat, color) {
   const g = new THREE.Group(), Y = new THREE.Vector3(0, 1, 0), D = 62;
@@ -107,6 +151,31 @@ export function makeSlide(THREE, mat, color) {
   return g;
 }
 
+/** 3D：蹺蹺板。userData.pivot 是會傾斜的木板（setSwing，傳 -傾斜） */
+export function makeSeesaw(THREE, mat, color) {
+  const g = new THREE.Group(), pv = new THREE.Group(), add = (geo, c, x, y, z, p = pv) => { const o = new THREE.Mesh(geo, mat(c)); o.position.set(x, y, z); p.add(o); return o; };
+  const base = add(new THREE.CylinderGeometry(9, 34, SEESAW.h - 4, 4), BLUE, 0, (SEESAW.h - 4) / 2, 0, g); base.rotation.y = Math.PI / 4;
+  pv.position.y = SEESAW.h; g.add(pv); g.userData.pivot = pv;
+  add(new THREE.BoxGeometry(SEESAW.d * 2 + 50, 7, 30), color ?? GRN, 0, 0, 0);
+  const axle = add(new THREE.CylinderGeometry(6, 6, 42, 14), YEL, 0, 0, 0); axle.rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(44, 5, 38), YEL, s * SEESAW.d, 5, 0);
+    const x = s * (SEESAW.d - SEESAW.grip); add(new THREE.CylinderGeometry(3, 3, 42, 10), RED, x, 22, 0); const bar = add(new THREE.CylinderGeometry(3.4, 3.4, 44, 10), RED, x, 43, 0); bar.rotation.x = Math.PI / 2;
+  }
+  return g;
+}
+/** 2D：蹺蹺板（側面） */
+export function drawSeesaw({ pt }, p, k, x, gy, s, a) {
+  const c = Math.cos(a), n = Math.sin(a), at = (u, v) => [x + (u * c + v * n) * s, gy - (SEESAW.h + v * c - u * n) * s], box = (u0, u1, v0, v1, col, key) => pt.fill([at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)], col, { key: k + key });
+  pt.fill([[x - 32 * s, gy], [x - 9 * s, gy - SEESAW.h * s], [x + 9 * s, gy - SEESAW.h * s], [x + 32 * s, gy]], BLUE, { key: k + 'base' });
+  for (const d of [-1, 1]) {
+    const g = d * (SEESAW.d - SEESAW.grip);
+    pt.line([at(g, 4), at(g, 44)], RED, 7 * s, { key: k + 'h' + d, outline: false }); pt.line([at(g - 7, 44), at(g + 7, 44)], RED, 8 * s, { key: k + 'g' + d, outline: false });
+    box(d * SEESAW.d - 22, d * SEESAW.d + 22, 3, 9, YEL, 's' + d);
+  }
+  box(-SEESAW.d - 25, SEESAW.d + 25, -5, 4, p.color ?? GRN, 'pl');
+  const [cx, cy] = at(0, 0); pt.fill(Array.from({ length: 14 }, (_, i) => [cx + Math.cos((i * Math.PI) / 7) * 8 * s, cy + Math.sin((i * Math.PI) / 7) * 8 * s]), YEL, { key: k + 'c' });
+}
 /** 2D：鞦韆（側面）。ang 擺角、f 面向（1 右、-1 左）；h：painter 與圖形函式（things.js 傳進來） */
 export function drawSwing({ pt, rect }, p, k, x, gy, s, f, ang) {
   const top = gy - SWING.top * s, line = (a, b, c, w, key) => pt.line([a, b], c, w * s, { key: k + key, outline: false }), G = SWING.foot * s;

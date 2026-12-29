@@ -2,7 +2,7 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
-import { makeSlide, makeSwing, setSwing } from './rides.js';
+import { makeSeesaw, makeSlide, makeSwing, setSwing } from './rides.js';
 import { PERSON_M, propM, propM3d } from './propsize.js';
 import { CHAR_SCALE, EZ, GROUND, SHOT_REL, passArms, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
@@ -195,6 +195,9 @@ export const PEOPLE_CLIPS = {
   swing: { clip: 'SitDown', hold: true },
   slide: { clip: 'SitDown', hold: true },
   climb: { clip: 'Idle', loop: true },
+  // 蹺蹺板：坐著握把手，低的時候膝蓋彎、高的時候腿垂下來；推鞦韆：站著，雙手照 2D 往前推（catchArms）
+  seesaw: { clip: 'SitDown', hold: true },
+  pushswing: { clip: 'Idle', loop: true },
   pedalboat: { clip: 'SitDown', hold: true, ride: true, pedal: true }, // 騎腳踏船：坐著，兩腳輪流踩踏板（applyPose）
   tow: { clip: 'SitDown', hold: true, ride: true }, // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤
   bananaboat: { clip: 'SitDown', hold: true, ride: true }, // 坐香蕉船：跨坐，骨盆對準座位，雙手往前抓把手（applyPose 和水上摩托車一樣）
@@ -1503,6 +1506,7 @@ function turnSide(inst, bone, a, ax = [SIDE, 0, 0]) {
  * 量的時候會動到骨架與根節點，要在這一格擺姿勢、定位置之前呼叫。
  */
 /** 盪鞦韆、溜滑梯、爬梯子的手腳（compile.js 的 st.play），疊在坐姿、站姿上 */
+const GRIP_AIM = { up: [0.4, -0.6, 0.7], lo: [-0.15, -0.1, 1] };
 const ROPE_AIM = { up: [0.85, -0.5, 0.12], lo: [0.02, 0.98, 0.1] }, SLIDE_AIM = { up: [0.55, -0.45, 0.7], lo: [0.1, 0.1, 1] }, WHEE_AIM = { up: [0.5, 0.85, 0.2], lo: [0.2, 1, 0.1] };
 function playPose(inst, st) {
   const pl = st.play, B = inst.bones;
@@ -1513,6 +1517,10 @@ function playPose(inst, st) {
     if (torso) turnSide(inst, torso, 0.16 * pl.pump * pl.k);
     aimArms(inst, ROPE_AIM, pl.k);
     for (const sd of ['R', 'L']) turnKnee(inst, sd, lerp(-0.35, 1.1, q) * pl.k);
+    fixShoes(inst);
+  } else if (pl.kind === 'seesaw') {
+    aimArms(inst, GRIP_AIM, pl.k);
+    for (const sd of ['R', 'L']) { turnHip(inst, sd, lerp(0.25, -0.45, pl.q) * pl.k); turnKnee(inst, sd, lerp(-0.35, 0.25, pl.q) * pl.k); }
     fixShoes(inst);
   } else if (pl.phase === 'climb') {
     const w = Math.sin(pl.rungs * Math.PI), k = 1 - pl.step;
@@ -1622,7 +1630,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
-    inst.root.rotation.set(0, poseYaw(inst, st, lerp(inst.animal ? Math.PI / 2 - 0.35 : YAW, Math.PI / 2 - 0.3, st.play ? 1 : 0)), 0);
+    inst.root.rotation.set(0, poseYaw(inst, st, lerp(inst.animal ? Math.PI / 2 - 0.35 : YAW, Math.PI / 2 - 0.3, st.play || st.act === 'pushswing' ? 1 : 0)), 0);
     inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
     // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、坐下時落回地面
     const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
@@ -1630,7 +1638,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     // 海邊游泳：走進背景的海裡，縮小並往上移到海面（和 2D 的 render.js inSea 一樣）
     const kk = st.back ? lerp(1, SEA_K, st.back) : 1, y0 = GROUND - (GROUND - SEA_Y) * (st.back ?? 0);
     if (kk !== 1) inst.root.scale.multiplyScalar(kk);
-    inst.root.position.set(st.x, -(y0 - up * S * kk) + (st.lift ?? 0), 0);
+    inst.root.position.set(st.x + (st.reach3d ?? 0), -(y0 - up * S * kk) + (st.lift ?? 0), 0);
     // 衝浪：和板子一起被浪抬高、繞腳底前後傾斜（和 render.js 的 onBoard 一樣）
     if (st.rebLift) inst.root.position.y += st.rebLift * S * kk;
     if (st.surf) { inst.root.position.y += (st.surfUp ?? 0) * S * kk; inst.root.rotateOnWorldAxis(new T.THREE.Vector3(0, 0, 1), -(st.surfTilt ?? 0) * st.facing); }
@@ -1746,7 +1754,7 @@ const SOLIDS = {
   snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
   snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
   chair: (p) => seatModel(p), sofa: (p) => seatModel(p), bench: (p) => seatModel(p),
-  swing: (p) => makeSwing(T.THREE, smoothMat, p.color), slide: (p) => makeSlide(T.THREE, smoothMat, p.color),
+  swing: (p) => makeSwing(T.THREE, smoothMat, p.color), seesaw: (p) => makeSeesaw(T.THREE, smoothMat, p.color), slide: (p) => makeSlide(T.THREE, smoothMat, p.color),
   sandcastle: () => makeSandcastle(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, side: o.side }) : solidMat(c))),
   beachmat: (p) => makeBeachMat(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, side: o.side }) : solidMat(c)), p.color ?? '#4fa3e8'),
 };
@@ -1776,8 +1784,9 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
   g.rotation.set(0, 0, 0);
   if (p.kind === 'snowman') o.userData.hat.visible = p.hat !== false;
   // 鞦韆、溜滑梯：稍微轉一點，看得到遠的那一側
-  if (p.kind === 'swing' || p.kind === 'slide') g.rotation.y = (facing < 0 ? Math.PI : 0) + 0.2 * (facing < 0 ? -1 : 1);
+  if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'seesaw') { const b = facing < 0 && p.kind !== 'seesaw'; g.rotation.y = b ? Math.PI - 0.2 : 0.2; }
   if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
+  if (p.kind === 'seesaw') setSwing(o, -(p.ang ?? 0));
   if (p.kind === 'sandcastle') { if ((p.build ?? 1) <= 0.01) return true; setSandcastle(o, p.build ?? 1, partK); }
   if (p.kind === 'snowball') {
     // 雪球：和 2D 一樣的半徑與位置（滾過會變大；在地上底部貼地，舉在頭上時在手的上方）

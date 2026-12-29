@@ -2,7 +2,7 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
-import { makeSlide, makeSwing, setSwing } from '../rides.js';
+import { makeSeesaw, makeSlide, makeSwing, setSwing } from '../rides.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
@@ -744,7 +744,7 @@ export function renderCinema(ctx, model, style, tReal) {
   const heldDraws = [];
   const looks = lookTargets(states, t);
   for (const { ch, i, st, a } of states) {
-    const X = charX(st.x);
+    const X = charX(st.x) + (st.reach3d ?? 0) / U;
     // 海邊游泳：往後走進海裡（沙灘往海裡越來越低，腳自然泡進水裡），游的時候浮在海面
     let Z = st.back ? lerp(laneZ(ch, i), BEACH_SWIM_Z, st.back) : laneZ(ch, i);
     Z += swerveZ(ch, i, st);
@@ -767,7 +767,7 @@ export function renderCinema(ctx, model, style, tReal) {
       const playPel = st.play && (st.pose?.sitK ?? 0) > 0 && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.play.kind) : null;
       const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.act) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, heightPx(ch, a));
-      inst.root.rotation.set(0, poseYaw(inst, st, st.play ? Math.PI / 2 - 0.12 : a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
+      inst.root.rotation.set(0, poseYaw(inst, st, st.play || st.act === 'pushswing' ? Math.PI / 2 - 0.12 : a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y, Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U);
@@ -1058,11 +1058,12 @@ export function renderCinema(ctx, model, style, tReal) {
       o.visible = (p.build ?? 1) > 0.01;
       continue;
     }
-    if (p.kind === 'swing' || p.kind === 'slide') {
-      const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = (p.kind === 'swing' ? makeSwing : makeSlide)(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
+    if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'seesaw') {
+      const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = ({ swing: makeSwing, slide: makeSlide, seesaw: makeSeesaw }[p.kind])(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
       o.position.set(X, stage.world.heightAt(X, RIDE_Z), RIDE_Z);
-      o.rotation.y = (p.facing ?? 1) < 0 ? Math.PI : 0;
+      o.rotation.y = p.kind !== 'seesaw' && (p.facing ?? 1) < 0 ? Math.PI : 0;
       if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
+      if (p.kind === 'seesaw') setSwing(o, -(p.ang ?? 0));
       continue;
     }
     if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }
@@ -1253,7 +1254,7 @@ function spread(model, t, states) {
   let tall = 1;
   if (model.script.actions.some((a) => a.do === 'shoot')) for (const p of model.script.props) if (p.kind === 'hoop') { xs.push(toX(stageX(p.x)), toX(rimOf(p).x)); tall = 1.45; }
   // 有人盪鞦韆、溜滑梯：整座設施都要在全景裡（人在上面比較高，鏡頭拉遠一點）
-  for (const p of model.script.props) if (model.script.actions.some((a) => a.prop === p.id && a.do === p.kind && (a.do === 'swing' || a.do === 'slide'))) { const w = p.kind === 'slide' ? 1.3 : 0.9; xs.push(toX(stageX(p.x)) - w, toX(stageX(p.x)) + w); }
+  for (const p of model.script.props) if (model.script.actions.some((a) => a.prop === p.id && a.do === p.kind && (a.do === 'swing' || a.do === 'slide' || a.do === 'seesaw'))) { const w = p.kind === 'slide' ? 1.3 : 0.9; xs.push(toX(stageX(p.x)) - w, toX(stageX(p.x)) + w); }
   if (!xs.length) return { cx: 0, span: 6 };
   const lo = Math.min(...xs), hi = Math.max(...xs);
   return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) * tall };
