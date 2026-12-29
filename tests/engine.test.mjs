@@ -11,6 +11,8 @@ import { SCENES, TIMES, guessVoice } from '../js/engine/script.js';
 import { decodePcm, retimeForVoices, voiceLines, attachVoices } from '../js/engine/voice.js';
 import { pickJingles, JINGLES } from '../js/engine/sfx.js';
 import { SHOT_REL, shootArms, dribbleCurve, CHAR_SCALE } from '../js/engine/core.js';
+import { shoulderOf } from '../js/engine/rig.js';
+import { sizeK } from '../js/engine/script.js';
 import { critterOf } from '../js/engine/critters.js';
 import { ballPattern } from '../js/engine/cinema/balls3d.js';
 import { SPECIES } from '../js/engine/species.js';
@@ -2431,6 +2433,22 @@ test('攀爬架、彈簧小馬、沙坑：自動放好、爬上去坐著再下�
   // 兩個人同爬：整段都待在自己那半邊，頭不會交叉
   const w = compile(mk(['a', 'b'].map((who) => ({ t: 0, who, do: 'dome', dur: 10 })), 2)), mid = stageX(w.script.props[0].x);
   for (let t = 0; t < 10; t += 0.1) for (const [id, sd] of [['a', -1], ['b', 1]]) { const c = charState(w, id, t); if (c.play) assert.ok((c.x + Math.sin(c.tilt) * c.facing * 380 - mid) * sd > 20, `${id} ${t}`); }
+  // 大人、小孩，一個人或兩個人爬：爬的時候兩隻手都落在橫桿上（用畫人的骨架算出手的位置）
+  const dir = (a) => [Math.sin(a), Math.cos(a)];
+  for (const n of [1, 2]) for (const size of ['small', undefined]) {
+    const cs = people(n).map((c) => ({ ...c, size, voice: size ? 'boy' : 'man' })), g = compile(mk(cs.map((c) => ({ t: 0, who: c.id, do: 'dome', dur: 10 })), n, { characters: cs })), dx = stageX(g.script.props[0].x);
+    let seen = 0;
+    for (let t = 0; t < 10; t += 0.05) {
+      const c = charState(g, 'a', t); if (!c.play?.grips || c.play.grip < 0.99) continue; seen++;
+      const S = CHAR_SCALE * sizeK(g.script.characters[0]), [sx, sy] = shoulderOf(c.pose);
+      for (const [arm, ox, oy] of [[c.pose.armF, 0, 0], [c.pose.armB, -14, -4]]) {
+        const a = dir(arm[0]), b = dir(arm[0] + arm[1]), u = (sx + ox + a[0] * 46 + b[0] * 44) * S, v = (sy + oy - a[1] * 46 - b[1] * 44) * S;
+        const X = c.x + c.facing * (u * Math.cos(c.tilt) + v * Math.sin(c.tilt)) - dx, Y = c.lift + v * Math.cos(c.tilt) - u * Math.sin(c.tilt);
+        assert.ok(Math.abs(Math.hypot(X, Y) / CHAR_SCALE - 165) < 9, `${n} 人 ${size ?? '大人'} ${t.toFixed(2)} 手離橫桿 ${(Math.hypot(X, Y) / CHAR_SCALE - 165).toFixed(1)}`);
+      }
+    }
+    assert.ok(seen > 20);
+  }
   // 海邊的「玩沙」是堆沙堡
   assert.equal(mk([{ t: 0, who: 'a', do: '玩沙', dur: 6 }], 1, { scene: 'beach' }).actions[0].do, 'build');
 });

@@ -6,7 +6,7 @@ import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 import { propPx2d } from './propsize.js';
-import { HIP_UP, RIDES, SANDBOX, SEESAW, SPRINGER, domePhases, domeState, sandNow, springNow, pushPlan, pushState, seesawNow, seesawSeat, SLIDE, SLIDE_MAX, SLIDE_MIN, SWING, slidePhases, slideState, swingNow, swingState } from './rides.js';
+import { HIP_UP, RIDES, SANDBOX, SEESAW, SPRINGER, domeGrips, domePhases, domeState, sandNow, springNow, pushPlan, pushState, seesawNow, seesawSeat, SLIDE, SLIDE_MAX, SLIDE_MIN, SWING, slidePhases, slideState, swingNow, swingState } from './rides.js';
 
 /** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
@@ -1943,9 +1943,19 @@ export function charState(model, id, t) {
       x = px + side * s.x * C; lift = s.y * C; tilt = s.a; facing = s.out ? side : -side;
       play = { kind: 'dome', phase: s.phase, k: s.k, rungs: s.rungs, step: s.phase === 'climb' ? 0 : 1 };
       if (s.phase === 'climb') {
-        // 兩個人同爬：身體比較直，手往下抓前面的橫桿，才不會伸到對方臉上
-        const ar = cur.two ? lerp(1.5, 0.85, clamp(s.rungs / 5)) : 1.7, aw = cur.two ? 0.25 : 0.45; play.arm = ar; play.armW = aw;
-        const w = Math.sin(s.rungs * Math.PI), near = clamp(Math.min(s.rungs, 6 - s.rungs) / 0.4), g = { ...stand, legF: [0.5 + 0.5 * w, 0.8 + 0.6 * w], legB: [0.5 - 0.5 * w, 0.8 - 0.6 * w], armF: [ar - aw * w, 0.4], armB: [ar + aw * w, 0.4], lean: 0.1, head: -0.12, bodyY: 0 };
+        const w = Math.sin(s.rungs * Math.PI), near = Math.min(clamp(s.rungs / 0.4), EZ.io(clamp((6 - s.rungs) / 0.9))), g = { ...stand, legF: [0.5 + 0.5 * w, 0.8 + 0.6 * w], legB: [0.5 - 0.5 * w, 0.8 - 0.6 * w], lean: 0.1, head: -0.12, bodyY: 0 };
+        if (isPerson) {
+          // 手真的抓到橫桿：算出橫桿上的點在角色自己座標的位置，搆不到就蹲低、往前彎，剛好搆得到為止
+          const sz = sizeK(ch), G = domeGrips(s, (cur.two ? 0.42 : 0.6) * Math.min(1, sz)), cs = Math.cos(tilt), sn = Math.sin(tilt);
+          const loc = G.map(([gx, gy]) => { const u = (s.x - gx) / sz, v = (gy - s.y) / sz; return [u * cs - v * sn, u * sn + v * cs]; });
+          // 兩個人同爬時用蹲的、不彎腰，頭才不會撞在一起
+          const dh = cur.two ? 1.05 : 0.75, dk = cur.two ? 1.6 : 1.15, dl = cur.two ? 0.15 : 0.4, l0 = cur.two ? 0 : 0.1;
+          const crouch = (q) => ({ ...g, legF: [g.legF[0] + dh * q, g.legF[1] + dk * q], legB: [g.legB[0] + dh * q, g.legB[1] + dk * q], lean: l0 + dl * q });
+          const far = (q) => { const [a, b] = shoulderOf(crouch(q)); return Math.max(Math.hypot(loc[0][0] - a, loc[0][1] - b), Math.hypot(loc[1][0] - a + 14, loc[1][1] - b + 4)); };
+          let lo = 0, hi = 1; if (far(0) <= 86) hi = 0; else for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; if (far(m) > 86) lo = m; else hi = m; }
+          Object.assign(g, crouch(hi)); g.armF = reachArmF(g, ...loc[0]); g.armB = reachArmF(g, loc[1][0] + 14, loc[1][1] + 4);
+          Object.assign(play, { crouch: hi, grip: near, grips: G.map(([gx, gy]) => [px + side * gx * C, gy * C]) });
+        }
         play.step = 1 - near;
         pose = isPerson ? { ...blendPose(stand, g, near), expr: 'happy' } : { ...poseFn('walk', tau, 0, { time: t, dist: lift, moving: true }), tilt: -0.5 * near, expr: 'happy' };
         act = isPerson ? 'climb' : 'walk';

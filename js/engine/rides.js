@@ -99,12 +99,21 @@ export function domePhases(dur) {
  * out 有沒有轉身面向外側、turn 轉身的進度、a 身體往架子靠多少、rungs 爬了幾階
  */
 export function domeState(tau, dur, two = false) {
-  const P = domePhases(dur), D = DOME, th0 = 0.06, th1 = two ? 0.8 : 1.3, n = 6, sit = two ? D.sit2 : D.sit; // two：兩個人同爬，爬低一點、身體直一點，頭才不會撞在一起
-  const arc = (u) => { const w = clamp(u) * n, st = Math.floor(w), r = Math.min(1, (st + EZ.io(w - st)) / n), th = lerp(th0, th1, r); return { x: (D.r + 8) * Math.cos(th), y: D.r * Math.sin(th) * clamp(r / 0.08), a: lerp(two ? 0.2 : 0.3, two ? 0.26 : 1.0, r) * clamp(r / 0.12), rungs: w }; };
+  const P = domePhases(dur), D = DOME, th0 = 0.06, th1 = two ? 0.72 : 1.3, n = 6, sit = two ? D.sit2 : D.sit; // two：兩個人同爬，爬低一點、身體直一點，頭才不會撞在一起
+  const arc = (u) => { const w = clamp(u) * n, st = Math.floor(w), r = Math.min(1, (st + EZ.io(w - st)) / n), th = lerp(th0, th1, r); return { x: (D.r + 8) * Math.cos(th), y: D.r * Math.sin(th) * clamp(r / 0.08), a: lerp(two ? 0.12 : 0.3, two ? 0.14 : 1.0, r) * clamp(r / 0.12) * EZ.io(clamp((n - w) / 0.9)), rungs: w, th, dth: (th1 - th0) / n }; };
   if (tau < P.up || tau >= P.down) { const down = tau >= P.down, s = arc(down ? 1 - (tau - P.down) / (dur - P.down) : tau / P.up); return { ...s, phase: 'climb', down, k: 0, out: false, turn: 1 }; }
   const e = arc(1), u = tau < P.sit ? (tau - P.up) / (P.sit - P.up) : tau > P.stand ? (P.down - tau) / (P.down - P.stand) : 1;
   const k = EZ.io(clamp((u - 0.35) / 0.65)), tn = clamp(u / 0.5);
   return { phase: 'top', x: lerp(e.x, sit, EZ.io(u)), y: lerp(e.y, Math.sqrt(D.r ** 2 - sit ** 2) + 4, EZ.io(u)), a: e.a * (1 - EZ.io(clamp(u / 0.45))), rungs: n, k, out: tn > 0.5, turn: Math.abs(tn * 2 - 1) };
+}
+
+/**
+ * 爬攀爬架時兩隻手抓在弧形橫桿的哪裡：左右手輪流，一隻抓牢、另一隻往上移兩階。
+ * s 是 domeState 的結果、ahead 手比腳前面多少（弧度）；回傳 [前手, 後手]，各是 [離中間多遠、高度]
+ */
+export function domeGrips(s, ahead) {
+  const step = (v) => { const n = Math.floor(v / 2); return 2 * n + 2 * EZ.io(clamp((v / 2 - n) * 2)); }, w = s.rungs, base = s.th - s.dth * w;
+  return [step(w), step(w + 1) - 1].map((h) => { const a = base + s.dth * h + ahead; return [DOME.r * Math.cos(a), DOME.r * Math.sin(a) - 3]; });
 }
 
 /** 彈簧小馬：seat 座位高度、base 搖晃的支點高度、amp 最大搖幅、period 來回一次幾秒 */

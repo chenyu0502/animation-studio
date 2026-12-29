@@ -1544,8 +1544,9 @@ function playPose(inst, st) {
     const w = Math.sin(pl.rungs * Math.PI), k = 1 - pl.step;
     for (const [sd, d] of [['R', 1], ['L', -1]]) {
       const up = (0.5 + 0.5 * w * d) * k;
-      turnHip(inst, sd, 1.0 * up); turnKnee(inst, sd, -1.2 * up);
-      turnSide(inst, B['UpperArm' + sd], ((pl.arm ?? 1.75) - (pl.armW ?? 0.4) * w * d) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k);
+      const cr = (pl.crouch ?? 0) * k;
+      turnHip(inst, sd, 1.0 * up + 0.6 * cr); turnKnee(inst, sd, -1.2 * up - 0.95 * cr);
+      turnSide(inst, B['UpperArm' + sd], (1.75 - 0.4 * w * d) * k); if (B['LowerArm' + sd]) turnSide(inst, B['LowerArm' + sd], 0.35 * k);
     }
     fixShoes(inst);
   } else if (pl.k > 0) {
@@ -1553,6 +1554,34 @@ function playPose(inst, st) {
     aimArms(inst, SLIDE_AIM, pl.k * (1 - (pl.arms ?? 0)));
     if (pl.arms) aimArms(inst, WHEE_AIM, pl.arms * pl.k);
   }
+}
+/**
+ * 爬攀爬架：雙手抓在橫桿上（兩段手臂的反向運動）。grips 是右手、左手在父座標的位置，footY 是腳踩的高度，h 身高。
+ * 蹲低後先把整個人放下來讓腳踩到架子；手臂還是搆不到時，整個人往橫桿靠過去一點
+ */
+export function gripBars(inst, k, grips, footY, h) {
+  const B = inst.bones, { THREE } = T, arms = [['R', grips[0]], ['L', grips[1]]].map(([s, g]) => ({ up: B['UpperArm' + s], lo: B['LowerArm' + s], fist: B['Fist' + s] ?? B['Hand' + s] ?? B['Wrist' + s], g }));
+  if (!k || inst.animal || arms.some((a) => !a.up || !a.lo || !a.fist)) return;
+  const P = (b) => b.getWorldPosition(new THREE.Vector3()), par = inst.root.parent, W = (v) => (par ? par.localToWorld(v.clone()) : v.clone());
+  inst.root.updateMatrixWorld(true);
+  const feet = [B.FootL, B.FootR].filter(Boolean).map((b) => P(b).y);
+  const move = (d) => { const a = inst.root.getWorldPosition(new THREE.Vector3()).add(d); inst.root.position.copy(par ? par.worldToLocal(a) : a); inst.root.updateMatrixWorld(true); };
+  const unit = W(new THREE.Vector3(0, h, 0)).sub(W(new THREE.Vector3())).length();
+  if (feet.length) move(new THREE.Vector3(0, Math.min(0, W(new THREE.Vector3(0, footY, 0)).y + unit * 0.05 - Math.min(...feet)) * k, 0));
+  for (const a of arms) { const s = P(a.up), e = P(a.lo); a.l1 = s.distanceTo(e); a.l2 = e.distanceTo(P(a.fist)); a.t = W(a.g); a.t.z = (a.t.z + s.z) / 2; }
+  // 搆不到的部分：整個人往手的方向靠過去（最多身高的 0.15）
+  const need = arms.map((a) => { const v = a.t.clone().sub(P(a.up)); v.z = 0; const d = v.length(); return v.multiplyScalar(Math.max(0, d - (a.l1 + a.l2) * 0.96) / (d || 1)); }).sort((a, b) => b.length() - a.length())[0];
+  move(need.clampLength(0, unit * 0.15).multiplyScalar(k));
+  const inv = inst.root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  for (const a of arms) {
+    const s = P(a.up), v = a.t.clone().sub(s), d = Math.max(Math.abs(a.l1 - a.l2) + 1e-4, Math.min(v.length(), (a.l1 + a.l2) * 0.999)), n = v.normalize();
+    const along = (a.l1 ** 2 - a.l2 ** 2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, a.l1 ** 2 - along ** 2)), pole = new THREE.Vector3(0, -1, 0); pole.addScaledVector(n, -pole.dot(n)).normalize();
+    const e = s.clone().addScaledVector(n, along).addScaledVector(pole, off), t = s.clone().addScaledVector(n, d);
+    aimBone(inst, a.up, e.clone().sub(s).applyQuaternion(inv).normalize(), k);
+    aimBone(inst, a.lo, t.sub(P(a.lo)).applyQuaternion(inv).normalize(), k);
+  }
+  inst.root.updateMatrixWorld(true);
+  fixShoes(inst);
 }
 /** 溜滑梯、鞦韆：整個人繞 pivot（屁股，父座標）往面向的方向低頭 tilt */
 export function tiltRide(inst, st, pivot) {
@@ -1671,6 +1700,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       inst.root.position.y += (seatY - now.y) * sk;
     }
     if (st.play) tiltRide(inst, st, new THREE.Vector3(st.x, -(GROUND - (st.lift ?? 0) - (st.pose?.seatH ?? 0)), 0));
+    if (st.play?.grips) gripBars(inst, st.play.grip, st.play.grips.map(([gx, gy]) => new THREE.Vector3(gx, gy - GROUND, 0)), (st.lift ?? 0) - GROUND, height);
     applyNudge(inst);
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);
