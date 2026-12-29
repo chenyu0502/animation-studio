@@ -73,7 +73,7 @@ export function buildWorld(THREE, script, kit = {}) {
   const { scene: sceneId, time = 'day', weather = 'none' } = script;
   const sofaProp = (script.props ?? []).some((p) => p.kind === 'sofa'), benchProp = (script.props ?? []).some((p) => p.kind === 'bench');
   // 劇本有可以玩的鞦韆、溜滑梯時，遊樂場背景不放同一種
-  const swingProp = (script.props ?? []).some((p) => p.kind === 'swing'), slideProp = (script.props ?? []).some((p) => p.kind === 'slide'), seesawProp = (script.props ?? []).some((p) => p.kind === 'seesaw');
+  const swingProp = (script.props ?? []).some((p) => p.kind === 'swing'), slideProp = (script.props ?? []).some((p) => p.kind === 'slide'), seesawProp = (script.props ?? []).some((p) => p.kind === 'seesaw'), hasRide = (k) => (script.props ?? []).some((p) => p.kind === k);
   const matProp = (script.props ?? []).some((p) => p.kind === 'beachmat');
   const look = { ...TIME_LOOK[time] ?? TIME_LOOK.day };
   const root = new THREE.Group();
@@ -343,7 +343,7 @@ export function buildWorld(THREE, script, kit = {}) {
         for (let i = 0; i < 4; i++) { const o = mesh(new THREE.TorusGeometry(r, 0.035, 8, 28, Math.PI), cols[i], 0, 0, 0, g); o.rotation.y = (i * Math.PI) / 4; }
         [0.36, 0.7].forEach((h, i) => { const o = mesh(new THREE.TorusGeometry(Math.sqrt(1 - h * h) * r, 0.03, 8, 32), cols[(i + 3) % 4], 0, h * r, 0, g); o.rotation.x = Math.PI / 2; });
       };
-      dome(8.3, -4, 1.35);
+      if (!hasRide('dome')) dome(8.3, -4, 1.35);
       // 彈簧小馬
       const rd = G(0.35, -2.95); for (let k = 0; k < 5; k++) { const o = mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 16), C.steel, 0, 0.05 + k * 0.07, 0, rd); o.rotation.x = Math.PI / 2; }
       const hb = new THREE.Group(); rd.add(hb); const pur = mat('#8a5cc7', { flatShading: false });
@@ -351,11 +351,11 @@ export function buildWorld(THREE, script, kit = {}) {
       const nk = mesh(new THREE.CylinderGeometry(0.085, 0.12, 0.42, 10), pur, 0.26, 0.74, 0, hb); nk.rotation.z = -0.35; const hd = mesh(new THREE.SphereGeometry(0.12, 14, 10), pur, 0.4, 0.93, 0, hb); hd.scale.set(1.45, 0.9, 0.85);
       const mn = mesh(new THREE.BoxGeometry(0.07, 0.42, 0.06), C.yel, 0.19, 0.8, 0, hb); mn.rotation.z = -0.35; mesh(new THREE.BoxGeometry(0.26, 0.05, 0.26), C.yel, -0.04, 0.7, 0, hb); pipe3([0.22, 0.74, -0.2], [0.22, 0.74, 0.2], 0.02, C.red, hb);
       for (const ez of [-0.095, 0.095]) mesh(new THREE.SphereGeometry(0.018, 8, 6), mat('#2b2730'), 0.46, 0.96, ez, hb);
-      updaters.push((t) => { hb.rotation.z = Math.sin(t * 1.3) * 0.06; });
+      updaters.push((t) => { hb.rotation.z = Math.sin(t * 1.3) * 0.06; }); rd.visible = !hasRide('springer');
       // 沙坑
       const sb = G(11.4, -3.4), wd = mat('#b9804a'); for (const [w, d, x, z] of [[2.6, 0.14, 0, 0.9], [2.6, 0.14, 0, -0.9], [0.14, 1.9, 1.3, 0], [0.14, 1.9, -1.3, 0]]) mesh(new THREE.BoxGeometry(w, 0.24, d), wd, x, 0.12, z, sb);
       mesh(new THREE.BoxGeometry(2.5, 0.12, 1.75), mat('#f0d596'), 0, 0.08, 0, sb); const pile = mesh(new THREE.ConeGeometry(0.5, 0.35, 12), mat('#ecca80'), -0.5, 0.3, -0.2, sb); pile.castShadow = false;
-      mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.24, 14), C.red, 0.5, 0.26, 0.2, sb); pipe3([0.05, 0.14, 0.35], [-0.08, 0.5, 0.3], 0.018, C.blue, sb);
+      mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.24, 14), C.red, 0.5, 0.26, 0.2, sb); pipe3([0.05, 0.14, 0.35], [-0.08, 0.5, 0.3], 0.018, C.blue, sb); sb.visible = !hasRide('sandbox');
       bench(-9.9, -3.3); lamp(-4, -5.2, night); lamp(6.7, -5.2, night);
       // 彩色矮籬笆（數量多，一次畫）
       const cols = ['#e0523f', '#f2c230', '#3b8fe0', '#4fa35a'].map((v) => new THREE.Color(v)), nP = 88, pk = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.75, 0.05), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 }), nP), dm = new THREE.Object3D();

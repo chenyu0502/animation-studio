@@ -454,12 +454,12 @@ export function sceneLayers(scene, time, title = '', weather = 'none', opt = {})
       roundTree(pt, 30, 800, 1.2, dim('#4f9a4a'), 'pg1'); roundTree(pt, 800, 796, 1.0, dim('#5aa84f'), 'pg2'); roundTree(pt, 1850, 800, 1.3, dim('#4a924a'), 'pg3');
       fence(pt, -280, W + 280, 796, dim('#fdf3dc'), 'pgf');
       pt.fill([[-300, 822], [W + 300, 822], [W + 300, GROUND + 10], [-300, GROUND + 10]], dim('#e6b77c', 0.3), { key: 'soft', outline: false });
-      pgDome(pt, -120, 846, 170, dim, 'dmA');
+      if (!opt.dome) pgDome(pt, -120, 846, 170, dim, 'dmA');
       if (!opt.swing) pgSwings(pt, 130, 846, dim, t);
       if (!opt.seesaw) pgSeesaw(pt, 860, 850, dim, t);
       if (!opt.slide) pgSlide(pt, 1150, 846, dim);
-      pgRider(pt, 1745, 850, dim, t);
-      pgSandbox(pt, 1890, 852, dim);
+      if (!opt.springer) pgRider(pt, 1745, 850, dim, t);
+      if (!opt.sandbox) pgSandbox(pt, 1890, 852, dim);
     });
   } else if (scene === 'sea') {
     const water = skyColors('sea', time).bottom;

@@ -140,6 +140,9 @@ export const ACTIONS = {
   swing: ['盪鞦韆（走到鞦韆前坐上去，雙手握繩子、腿一伸一收越盪越高，最後慢慢停下來；prop 填鞦韆，沒寫就用最近的，都沒有會自動放一座；一座一次坐一個人；盪的時候可以同時寫 talk 說話；至少 4 秒比較好看）', 5, false],
   pushswing: ['推鞦韆（target 填坐鞦韆的人：站到他後面，每次盪回來就雙手把他往前推；那個人沒寫 swing 會自動坐上去盪）', 5, false],
   seesaw: ['玩蹺蹺板（走過去坐在其中一頭、握著把手；兩個人坐兩頭就輪流蹬地一上一下：兩個人各寫一個 seesaw，或 target 填一起玩的人；prop 填蹺蹺板，沒寫會自動放一座；至少 5 秒）', 6, false],
+  dome: ['爬攀爬架（走到旁邊、手腳並用爬上半圓形的架子，坐在最上面揮手，再爬下來；一座最多 2 人，各爬一邊；prop 填攀爬架，沒寫會自動放一座；至少 6 秒）', 8, false],
+  springer: ['騎彈簧小馬（坐上去握著把手前後搖；一隻坐 1 人；prop 填彈簧小馬，沒寫會自動放一隻）', 5, false],
+  sandbox: ['在沙坑玩沙（蹲在沙坑裡用手堆沙，沙堆會越來越高；一座最多 2 人；prop 填沙坑，沒寫會自動放一座；海邊堆沙堡用 build）', 6, false],
   slide: ['溜滑梯（走到梯子、一階一階爬上平台，坐下來溜到底再站起來；prop 填溜滑梯，沒寫就用最近的，都沒有會自動放一座；好幾個人會輪流溜；時間長會再爬上去溜一次；一次大約 5 秒）', 5, false],
   hula: ['玩呼拉圈（呼拉圈套在腰上，一直扭腰讓圈轉，雙手舉高；沒寫 prop 會自動拿一個呼拉圈，只在玩的時候出現）', 3, false],
   push: ['推東西（推車、推門、推箱子：身體前傾、雙手往前推；推雪球請用 roll）。購物車（cart）裡可以放東西：道具寫 in 填購物車的 id，推的時候跟著車一起走', 2.6, false],
@@ -156,6 +159,9 @@ export const PROPS = {
   chair: '椅子（家具，放在地上；坐下時走過去坐，坐 1 人）', sofa: '沙發（家具，放在地上；坐下時走過去坐，最多坐 3 人）', bench: '長椅（家具，放在地上；坐下時走過去坐，最多坐 2 人）',
   beachmat: '沙灘墊（家具，鋪在沙灘上、有遮陽傘；坐下時走過去坐在墊子上休息，最多坐 3 人；海邊坐下會自動坐這裡）',
   swing: '鞦韆（大型，放在地上；人用 swing 盪鞦韆坐上去玩，一次 1 人）', slide: '溜滑梯（大型，放在地上；人用 slide 溜滑梯爬上去溜下來）',
+  dome: '攀爬架（大型，放在地上；人用 dome 爬上去玩，最多 2 人）',
+  springer: '彈簧小馬（大型，放在地上；人用 springer 騎上去搖，1 人）',
+  sandbox: '沙坑（大型，放在地上；人用 sandbox 蹲在裡面玩沙，最多 2 人）',
   seesaw: '蹺蹺板（大型，放在地上；人用 seesaw 坐上去玩，最多 2 人）',
   ...Object.fromEntries(Object.entries(EXTRA_PROPS).map(([k, e]) => [k, e[1] + (e[6] ? '（大型，放在地上，不能撿）' : '')])),
 };
@@ -249,6 +255,7 @@ export const ACTION_ALIASES = {
   // 日常動作（澆水、播種、採收、講電話、推、看報紙、玩呼拉圈）
   看報紙: 'read', 看報: 'read', 讀報: 'read', 讀報紙: 'read', 翻報紙: 'read', 看雜誌: 'read', 看書: 'read', 讀書: 'read', 唸書: 'read', 念書: 'read', 閱讀: 'read', 看繪本: 'read', 看故事書: 'read', 看小說: 'read', reading: 'read', 'read newspaper': 'read', read_newspaper: 'read', 'read book': 'read',
   盪鞦韆: 'swing', 蕩鞦韆: 'swing', 盪秋千: 'swing', 蕩秋千: 'swing', 盪秋韆: 'swing', 玩鞦韆: 'swing', 坐鞦韆: 'swing', 鞦韆: 'swing', 秋千: 'swing', swinging: 'swing', 'ride swing': 'swing', swing_ride: 'swing', 溜滑梯: 'slide', 玩溜滑梯: 'slide', 滑滑梯: 'slide', 溜下來: 'slide', 溜滑道: 'slide', 滑下來: 'slide', 滑梯: 'slide', sliding: 'slide', 'go down slide': 'slide', 'slide down': 'slide', slide_down: 'slide',
+  攀爬架: 'dome', 爬攀爬架: 'dome', 玩攀爬架: 'dome', 爬格子: 'dome', 爬架子: 'dome', 'jungle gym': 'dome', 'climb dome': 'dome', 彈簧小馬: 'springer', 騎彈簧小馬: 'springer', 玩彈簧小馬: 'springer', 坐彈簧小馬: 'springer', 彈簧馬: 'springer', 搖搖馬: 'springer', 騎搖搖馬: 'springer', 玩搖搖馬: 'springer', 搖搖樂: 'springer', 'spring rider': 'springer', 沙坑: 'sandbox', 玩沙坑: 'sandbox', 挖沙: 'sandbox', 挖沙子: 'sandbox', 堆沙子: 'sandbox', sandpit: 'sandbox', 'play sand': 'sandbox',
   推鞦韆: 'pushswing', 推秋千: 'pushswing', 推盪鞦韆: 'pushswing', 幫忙推鞦韆: 'pushswing', 幫推鞦韆: 'pushswing', pushswings: 'pushswing', push_swing: 'pushswing', 'push swing': 'pushswing', 蹺蹺板: 'seesaw', 翹翹板: 'seesaw', 玩蹺蹺板: 'seesaw', 玩翹翹板: 'seesaw', 坐蹺蹺板: 'seesaw', 坐翹翹板: 'seesaw', 'see-saw': 'seesaw', 'teeter-totter': 'seesaw', 'ride seesaw': 'seesaw',
   呼拉圈: 'hula', 呼啦圈: 'hula', 玩呼拉圈: 'hula', 玩呼啦圈: 'hula', 轉呼拉圈: 'hula', 轉呼啦圈: 'hula', 搖呼拉圈: 'hula', 搖呼啦圈: 'hula', 扭呼拉圈: 'hula', 甩呼拉圈: 'hula', hulahoop: 'hula', 'hula hoop': 'hula', hula_hoop: 'hula', hooping: 'hula',
   澆水: 'water', 澆花: 'water', 澆菜: 'water', 灑水: 'water', watering: 'water', 播種: 'plant', 種花: 'plant', 種樹: 'plant', 種菜: 'plant', 種植: 'plant', 插秧: 'plant', 種: 'plant', sow: 'plant', planting: 'plant', seed: 'plant',
@@ -272,6 +279,7 @@ export const CONTAINERS = new Set(['chest', 'gift']);
 const TREASURE = new Set(['gem', 'trophy', 'crown', 'key', 'star', 'heart', 'letter', 'wand', 'teddy', 'popper', 'candy', 'lollipop']);
 
 const PROP_ALIASES = {
+  攀爬架: 'dome', 爬格子: 'dome', 'jungle gym': 'dome', junglegym: 'dome', climber: 'dome', 彈簧小馬: 'springer', 彈簧馬: 'springer', 搖搖馬: 'springer', 搖搖樂: 'springer', 'spring rider': 'springer', 沙坑: 'sandbox', 沙池: 'sandbox', sandpit: 'sandbox',
   蹺蹺板: 'seesaw', 翹翹板: 'seesaw', 'see-saw': 'seesaw', 'teeter-totter': 'seesaw',
   鞦韆: 'swing', 秋千: 'swing', 盪鞦韆: 'swing', swings: 'swing', swingset: 'swing', 'swing set': 'swing', 溜滑梯: 'slide', 滑梯: 'slide', 滑道: 'slide',
   寶箱: 'chest', 箱子: 'chest', 木箱: 'chest', 藏寶箱: 'chest', 百寶箱: 'chest', 寶盒: 'chest', 盒子: 'chest', 箱: 'chest', treasure: 'chest', 'treasure chest': 'chest', box: 'chest', crate: 'chest', trunk: 'chest',
@@ -1022,7 +1030,11 @@ export function normalizeScript(raw) {
     if (act === 'push' && props.find((p) => p.id === str(a?.prop, 20) || p.kind === propOf(a?.prop))?.kind === 'snowball') act = 'roll';
     // 坐在鞦韆、溜滑梯上 → 玩；小動物也可以玩，大型動物坐不上去，改成在旁邊看
     if (act === 'sit') act = [a?.prop, a?.to, a?.target, a?.seat].map((v) => props.find((p) => p.id === str(v, 20))?.kind ?? propOf(v)).find((k) => RIDES.has(k)) ?? act;
-    if (RIDES.has(act) && !rideable(chars.find((c) => c.id === who))) { notes.push(`${chars.find((c) => c.id === who).name}太大了，坐不上${{ swing: '鞦韆', slide: '溜滑梯', seesaw: '蹺蹺板' }[act]}，改成在旁邊看`); act = 'look'; }
+    // 「玩沙」：有沙堡道具或在沙灘、沙漠是堆沙堡，其他地方是在沙坑玩
+    if (act === 'build' && /^(玩沙|玩沙子|堆沙)$/.test(str(a?.do, 20)) && (props.some((p) => p.kind === 'sandbox') || (!['beach', 'sea', 'desert'].includes(scene) && !props.some((p) => p.kind === 'sandcastle')))) act = 'sandbox';
+    // 海邊玩沙：沒有放沙坑就直接堆沙堡
+    if (act === 'sandbox' && (scene === 'beach' || scene === 'sea') && !props.some((p) => p.kind === 'sandbox')) act = 'build';
+    if (RIDES.has(act) && !rideable(chars.find((c) => c.id === who))) { notes.push(`${chars.find((c) => c.id === who).name}太大了，玩不了${{ swing: '鞦韆', slide: '溜滑梯', seesaw: '蹺蹺板', dome: '攀爬架', springer: '彈簧小馬', sandbox: '沙坑' }[act]}，改成在旁邊看`); act = 'look'; }
     cur = act;
     const t = Math.min(duration - 0.2, Math.max(0, num(a?.t, 0)));
     const dur = Math.min(duration - t, Math.max(0.3, num(a?.dur, ACTIONS[act][1])));
@@ -1100,7 +1112,7 @@ export function normalizeScript(raw) {
     // 盪鞦韆、溜滑梯：劇本寫的那一座，沒寫就用最近的，都沒有就放一座（離別人遠一點的地方）。
     // 鞦韆一次坐一個人：同一段時間有別人在盪就換別座，沒有就再放一座；溜滑梯大家輪流
     if (RIDES.has(act)) {
-      const seats = { swing: 1, seesaw: 2 }[act] ?? Infinity;
+      const seats = { swing: 1, seesaw: 2, dome: 2, springer: 1, sandbox: 2 }[act] ?? Infinity;
       const busy = (p) => new Set(actions.filter((b) => b.do === act && b.prop === p.id && b.who !== who && b.t < t + dur && t < b.t + b.dur).map((b) => b.who)).size >= seats;
       const ref = [a?.prop, a?.to, a?.target].map((v) => str(v, 20)).find((v) => props.find((p) => p.id === v)?.kind === act);
       let p = ref ? props.find((q) => q.id === ref && !busy(q)) : null;
@@ -1212,7 +1224,7 @@ export function normalizeScript(raw) {
     // 「推箱子」沒寫 prop 就在旁邊放一個紙箱（箱子、盒子在這裡是紙箱，不是寶箱）。to 寫位置就推到那裡，沒寫就往前推一小段
     if (act === 'push') {
       const raw = str(a?.prop, 20), boxy = /^(箱子?|盒子|紙箱|box|crate|carton)$/i;
-      const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball', 'swing', 'slide', 'seesaw'].includes(k);
+      const pushable = (k) => k && !DRIVES.has(k) && !['snowman', 'hoop', 'dock', 'boat', 'sandcastle', 'kite', 'door', 'snowball', ...RIDES].includes(k);
       let p = propIds.has(raw) ? raw : boxy.test(raw) ? null : propRef(raw, null);
       if (p && !pushable(props.find((x) => x.id === p)?.kind)) p = null;
       const cartish = !raw && /推車|購物|cart|trolley/i.test(str(a?.do, 20)), kindNew = cartish ? 'cart' : 'package';

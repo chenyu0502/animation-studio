@@ -2,7 +2,7 @@
 // 「Ultimate Animated Animals」，CC0，vendor/quaternius/License.txt）畫在一張 WebGL 畫布上，再貼回 2D 畫面的角色層。
 // 背景、道具、特效、字幕仍是 2D。模型依劇本用到的角色才下載（每個約 0.2～0.6 MB）。
 // 每一格都用「目前動作 + 動作開始後經過的秒數」直接設定動畫時間（不累加），所以同一個時間點畫出來永遠一樣，匯出影片也一致。
-import { makeSeesaw, makeSlide, makeSwing, setSwing } from './rides.js';
+import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, setSandbox, setSwing } from './rides.js';
 import { PERSON_M, propM, propM3d } from './propsize.js';
 import { CHAR_SCALE, EZ, GROUND, SHOT_REL, passArms, shootArms, clamp, lerp, supLift, supPull, PEDAL_STROKE } from './core.js';
 export { supLift, PEDAL_STROKE };
@@ -197,6 +197,9 @@ export const PEOPLE_CLIPS = {
   climb: { clip: 'Idle', loop: true },
   // 蹺蹺板：坐著握把手，低的時候膝蓋彎、高的時候腿垂下來；推鞦韆：站著，雙手照 2D 往前推（catchArms）
   seesaw: { clip: 'SitDown', hold: true },
+  springer: { clip: 'SitDown', hold: true },
+  dome: { clip: 'SitDown', hold: true },
+  sandbox: { clip: 'SitDown', hold: true },
   pushswing: { clip: 'Idle', loop: true },
   pedalboat: { clip: 'SitDown', hold: true, ride: true, pedal: true }, // 騎腳踏船：坐著，兩腳輪流踩踏板（applyPose）
   tow: { clip: 'SitDown', hold: true, ride: true }, // 開快艇（香蕉船的船長）：坐在駕駛座，雙手往前握方向盤
@@ -1522,6 +1525,21 @@ function playPose(inst, st) {
     aimArms(inst, GRIP_AIM, pl.k);
     for (const sd of ['R', 'L']) { turnHip(inst, sd, lerp(0.25, -0.45, pl.q) * pl.k); turnKnee(inst, sd, lerp(-0.35, 0.25, pl.q) * pl.k); }
     fixShoes(inst);
+  } else if (pl.kind === 'springer') {
+    if (torso) turnSide(inst, torso, 0.18 * pl.q * pl.k);
+    aimArms(inst, GRIP_AIM, pl.k);
+    for (const sd of ['R', 'L']) turnHip(inst, sd, -0.25 * pl.k);
+    fixShoes(inst);
+  } else if (pl.kind === 'sandbox') {
+    // 坐在沙坑裡腿往前伸，身體往前，兩手輪流往下拍沙子
+    if (torso) turnSide(inst, torso, -0.32 * pl.k);
+    aimArms(inst, GRIP_AIM, pl.k);
+    for (const [sd, d] of [['R', 1], ['L', -1]]) turnSide(inst, B['UpperArm' + sd], 0.6 * Math.max(0, Math.sin(pl.tau * 7) * d) * pl.k);
+  } else if (pl.kind === 'dome' && pl.phase !== 'climb') {
+    // 坐在攀爬架頂端：雙手舉高搖一搖，小腿輕輕晃
+    aimArms(inst, WHEE_AIM, pl.wave * pl.k);
+    for (const [sd, d] of [['R', 1], ['L', -1]]) { turnHip(inst, sd, -0.2 * pl.k); turnKnee(inst, sd, 0.22 * d * pl.sway * pl.k); if (pl.wave) turnSide(inst, B['UpperArm' + sd], 0.14 * d * Math.sin(pl.tau * 7) * pl.wave); }
+    fixShoes(inst);
   } else if (pl.phase === 'climb') {
     const w = Math.sin(pl.rungs * Math.PI), k = 1 - pl.step;
     for (const [sd, d] of [['R', 1], ['L', -1]]) {
@@ -1754,7 +1772,7 @@ const SOLIDS = {
   snowhat: () => { const g = new T.THREE.Group(), m = new T.THREE.Mesh(new T.THREE.CylinderGeometry(0.2, 0.22, 0.25, 10), solidMat('#2b2730')); m.position.y = 0.125; g.add(m); g.scale.setScalar(SNOW_PX); return g; },
   snowball: () => new T.THREE.Mesh(new T.THREE.IcosahedronGeometry(1, 2), solidMat('#ffffff')),
   chair: (p) => seatModel(p), sofa: (p) => seatModel(p), bench: (p) => seatModel(p),
-  swing: (p) => makeSwing(T.THREE, smoothMat, p.color), seesaw: (p) => makeSeesaw(T.THREE, smoothMat, p.color), slide: (p) => makeSlide(T.THREE, smoothMat, p.color),
+  swing: (p) => makeSwing(T.THREE, smoothMat, p.color), dome: () => makeDome(T.THREE, smoothMat), springer: (p) => makeSpringer(T.THREE, smoothMat, p.color), sandbox: () => makeSandbox(T.THREE, smoothMat), seesaw: (p) => makeSeesaw(T.THREE, smoothMat, p.color), slide: (p) => makeSlide(T.THREE, smoothMat, p.color),
   sandcastle: () => makeSandcastle(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, side: o.side }) : solidMat(c))),
   beachmat: (p) => makeBeachMat(T.THREE, (c, o = {}) => (o.side ? new T.THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.88, side: o.side }) : solidMat(c)), p.color ?? '#4fa3e8'),
 };
@@ -1784,9 +1802,10 @@ function drawSolid(ctx, p, x, y, s, facing, spin, mode) {
   g.rotation.set(0, 0, 0);
   if (p.kind === 'snowman') o.userData.hat.visible = p.hat !== false;
   // 鞦韆、溜滑梯：稍微轉一點，看得到遠的那一側
-  if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'seesaw') { const b = facing < 0 && p.kind !== 'seesaw'; g.rotation.y = b ? Math.PI - 0.2 : 0.2; }
+  if (RIDES.has(p.kind)) { const b = facing < 0 && p.kind !== 'seesaw'; g.rotation.y = b ? Math.PI - 0.2 : 0.2; }
   if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
-  if (p.kind === 'seesaw') setSwing(o, -(p.ang ?? 0));
+  if (p.kind === 'seesaw' || p.kind === 'springer') setSwing(o, -(p.ang ?? 0));
+  if (p.kind === 'sandbox') setSandbox(o, p.sand ?? 0.25);
   if (p.kind === 'sandcastle') { if ((p.build ?? 1) <= 0.01) return true; setSandcastle(o, p.build ?? 1, partK); }
   if (p.kind === 'snowball') {
     // 雪球：和 2D 一樣的半徑與位置（滾過會變大；在地上底部貼地，舉在頭上時在手的上方）

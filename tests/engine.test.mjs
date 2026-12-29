@@ -2403,3 +2403,31 @@ test('推鞦韆：站在後面，盪回來時推；蹺蹺板：兩人一上一�
   assert.equal(three.props.length, 2);
   assert.ok(charState(compile(mk([{ t: 0, who: 'a', do: 'seesaw', dur: 8 }])), 'a', 4).lift > 40);
 });
+
+test('攀爬架、彈簧小馬、沙坑：自動放好、爬上去坐著再下來、前後搖、沙堆變高', () => {
+  const people = (n) => Array.from({ length: n }, (_, i) => ({ id: 'abc'[i], kind: 'person', name: '小' + i, x: 25 + i * 25 }));
+  const mk = (actions, n = 1, o = {}) => normalizeScript({ title: 't', scene: 'playground', duration: 12, props: [], characters: people(n), actions, ...o }).script;
+  const same = (s) => { const n = normalizeScript(s).script; assert.deepEqual(n.props, s.props); assert.deepEqual(n.actions.map((a) => [a.who, a.do, a.prop]), s.actions.map((a) => [a.who, a.do, a.prop])); };
+  const smooth = (m, id, dx = 45, dy = 28) => { let p = null; for (let t = 0; t < 12; t += 1 / 24) { const c = charState(m, id, t); for (const v of [c.x, c.lift, c.tilt]) assert.ok(Number.isFinite(v)); if (p) assert.ok(Math.abs(c.lift - p.lift) < dy && Math.abs(c.x - p.x) < dx, `${id} ${t} ${c.x - p.x} ${c.lift - p.lift}`); p = c; } assert.equal(p.lift, 0); };
+  for (const [word, kind] of [['爬攀爬架', 'dome'], ['騎彈簧小馬', 'springer'], ['玩沙', 'sandbox']]) {
+    for (const dur of [3, 10]) {
+      const s = mk([{ t: 0, who: 'a', do: word, dur }]); same(s);
+      assert.equal(s.actions[0].do, kind); assert.equal(s.props.find((p) => p.id === s.actions[0].prop).kind, kind);
+      smooth(compile(s), 'a', dur < 5 ? 80 : 45, dur < 5 ? 60 : 28);
+    }
+    // 小動物也能玩；馬太大
+    const dog = mk([{ t: 0, who: 'a', do: kind, dur: 8 }], 1, { characters: [{ id: 'a', kind: 'dog', name: '狗', x: 40 }] }); smooth(compile(dog), 'a');
+    const two = mk(['a', 'b'].map((who) => ({ t: 0, who, do: kind, dur: 8 })), 2);
+    assert.equal(two.props.length, kind === 'springer' ? 2 : 1);
+    const m = compile(two), [p, q] = ['a', 'b'].map((id) => charState(m, id, 4.5)); assert.ok(q.x - p.x > 100, '左右分開');
+    assert.equal(mk(['a', 'b', 'c'].map((who) => ({ t: 0, who, do: kind, dur: 8 })), 3).props.length, kind === 'springer' ? 3 : 2);
+  }
+  const d = compile(mk([{ t: 0, who: 'a', do: 'dome', dur: 10 }])), lifts = Array.from({ length: 100 }, (_, i) => charState(d, 'a', i / 10));
+  assert.ok(Math.max(...lifts.map((c) => c.lift)) > 250); assert.ok(lifts.some((c) => c.pose.sitK > 0.99));
+  const r = compile(mk([{ t: 0, who: 'a', do: 'springer', dur: 8 }])), tl = Array.from({ length: 60 }, (_, i) => charState(r, 'a', 2 + i / 15).tilt);
+  assert.ok(Math.max(...tl) > 0.2 && Math.min(...tl) < -0.2);
+  const b = compile(mk([{ t: 0, who: 'a', do: 'sandbox', dur: 8 }])), pile = (t) => groundProps(b, t).find((p) => p.kind === 'sandbox').sand;
+  assert.ok(pile(8) > pile(3) && pile(3) > pile(0));
+  // 海邊的「玩沙」是堆沙堡
+  assert.equal(mk([{ t: 0, who: 'a', do: '玩沙', dur: 6 }], 1, { scene: 'beach' }).actions[0].do, 'build');
+});

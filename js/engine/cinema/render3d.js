@@ -2,7 +2,7 @@
 // 有 3D 模型的人物與動物用骨架動畫（three3d.js），其他動物、道具用 2D 畫在小畫布上當看板放進 3D 世界；
 // 後製有景深、泛光、ACES 色調；最後把特效、對話框、字幕、暗角疊在 2D 畫面上。
 // 時間軸、劇本、聲音和其他畫風共用（compile.js），所以每個畫風都能拍同一份劇本。
-import { makeSeesaw, makeSlide, makeSwing, setSwing } from '../rides.js';
+import { RIDES, makeDome, makeSandbox, makeSeesaw, makeSlide, makeSpringer, makeSwing, setSandbox, setSwing } from '../rides.js';
 import { ANIMAL_SCALE, CHAR_SCALE, FPS, GROUND, H, RNG, W, clamp, lerp, seg, EZ } from '../core.js';
 import { NOSE, SEATS, SEAT_H, SIZES, sizeK } from '../script.js';
 import { BANANA, HOOP, TOW, charState, flying, groundProps, rimOf, stageX } from '../compile.js';
@@ -1058,12 +1058,13 @@ export function renderCinema(ctx, model, style, tReal) {
       o.visible = (p.build ?? 1) > 0.01;
       continue;
     }
-    if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'seesaw') {
-      const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = ({ swing: makeSwing, slide: makeSlide, seesaw: makeSeesaw }[p.kind])(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
+    if (RIDES.has(p.kind)) {
+      const o = solid('play:' + p.id, () => { const mt = (c, q = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...q }), g = ({ swing: makeSwing, slide: makeSlide, seesaw: makeSeesaw, dome: makeDome, springer: makeSpringer, sandbox: makeSandbox }[p.kind])(THREE, mt, p.color); g.scale.setScalar(CHAR_SCALE / U); return g; });
       o.position.set(X, stage.world.heightAt(X, RIDE_Z), RIDE_Z);
       o.rotation.y = p.kind !== 'seesaw' && (p.facing ?? 1) < 0 ? Math.PI : 0;
       if (p.kind === 'swing') setSwing(o, p.ang ?? 0);
-      if (p.kind === 'seesaw') setSwing(o, -(p.ang ?? 0));
+      if (p.kind === 'seesaw' || p.kind === 'springer') setSwing(o, -(p.ang ?? 0));
+      if (p.kind === 'sandbox') setSandbox(o, p.sand ?? 0.25);
       continue;
     }
     if (p.kind === 'hoop') { hoop3d(p, p.wx); continue; }
@@ -1254,7 +1255,7 @@ function spread(model, t, states) {
   let tall = 1;
   if (model.script.actions.some((a) => a.do === 'shoot')) for (const p of model.script.props) if (p.kind === 'hoop') { xs.push(toX(stageX(p.x)), toX(rimOf(p).x)); tall = 1.45; }
   // 有人盪鞦韆、溜滑梯：整座設施都要在全景裡（人在上面比較高，鏡頭拉遠一點）
-  for (const p of model.script.props) if (model.script.actions.some((a) => a.prop === p.id && a.do === p.kind && (a.do === 'swing' || a.do === 'slide' || a.do === 'seesaw'))) { const w = p.kind === 'slide' ? 1.3 : 0.9; xs.push(toX(stageX(p.x)) - w, toX(stageX(p.x)) + w); }
+  for (const p of model.script.props) if (model.script.actions.some((a) => a.prop === p.id && a.do === p.kind && RIDES.has(a.do))) { const w = p.kind === 'slide' ? 1.3 : 0.9; xs.push(toX(stageX(p.x)) - w, toX(stageX(p.x)) + w); }
   if (!xs.length) return { cx: 0, span: 6 };
   const lo = Math.min(...xs), hi = Math.max(...xs);
   return { cx: lerp(0, (lo + hi) / 2, 0.85), span: Math.max(3, hi - lo + 1.5) * tall };

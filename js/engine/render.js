@@ -129,9 +129,9 @@ export function renderFrame(ctx, model, style, tReal) {
   const env = { t, frame, boil: Math.floor(frame / (style.boilEvery ?? 2)) };
   const s = model.script;
   // 劇本有沙發、長椅道具時，背景不畫原本那張（不然會有兩張）
-  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench'), beachmat = s.props.some((p) => p.kind === 'beachmat'), swing = s.props.some((p) => p.kind === 'swing'), slide = s.props.some((p) => p.kind === 'slide'), seesaw = s.props.some((p) => p.kind === 'seesaw');
-  const key = s.scene + s.time + s.weather + s.title + sofa + bench + beachmat + swing + slide + seesaw;
-  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench, beachmat, swing, slide, seesaw })); }
+  const sofa = s.props.some((p) => p.kind === 'sofa'), bench = s.props.some((p) => p.kind === 'bench'), beachmat = s.props.some((p) => p.kind === 'beachmat'), swing = s.props.some((p) => p.kind === 'swing'), slide = s.props.some((p) => p.kind === 'slide'), seesaw = s.props.some((p) => p.kind === 'seesaw'), [dome, springer, sandbox] = ['dome', 'springer', 'sandbox'].map((k) => s.props.some((p) => p.kind === k));
+  const key = s.scene + s.time + s.weather + s.title + sofa + bench + beachmat + swing + slide + seesaw + dome + springer + sandbox;
+  if (!layerCache.has(key)) { layerCache.clear(); layerCache.set(key, sceneLayers(s.scene, s.time, s.title, s.weather, { sofa, bench, beachmat, swing, slide, seesaw, dome, springer, sandbox })); }
   const layers = layerCache.get(key);
   const cam = cameraAt(model, t, style);
   const { ctx: c, finish, scale: k = 1 } = style.begin ? style.begin(ctx, env) : { ctx, finish: null };

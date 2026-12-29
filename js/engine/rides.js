@@ -1,8 +1,8 @@
-// 可以玩的遊樂設施：鞦韆（swing）、溜滑梯（slide）、蹺蹺板（seesaw）。2D、3D 動畫風、3D 電影風共用同一份尺寸與動作，人才會剛好坐在座墊、滑道上。
+// 可以玩的遊樂設施：鞦韆（swing）、溜滑梯（slide）、蹺蹺板（seesaw）、攀爬架（dome）、彈簧小馬（springer）、沙坑（sandbox）。2D、3D 動畫風、3D 電影風共用同一份尺寸與動作，人才會剛好坐在座墊、滑道上。
 // 單位是 2D 像素（s = 1），用的時候乘 CHAR_SCALE；x 從道具中心往面向（f）的方向算，y 從地面往上算。
 import { EZ, clamp, lerp } from './core.js';
 
-export const RIDES = new Set(['swing', 'slide', 'seesaw']);
+export const RIDES = new Set(['swing', 'slide', 'seesaw', 'dome', 'springer', 'sandbox']);
 /** 從側面看：A 字架，座墊往左右擺。top 橫桿高度、rope 繩長、foot A 字腳張開多少、amp 最大擺角、period 來回一次幾秒（繩長對應的真實週期） */
 export const SWING = { top: 396, rope: 334, foot: 132, seat: 40, amp: 0.46, period: 2.6, on: 0.5, off: 0.5 };
 /** 側面：梯子在後、滑道在前。deck 平台高度，ladder 梯子腳和梯子頂的 x，d0～d1 平台，c1 滑道尾端（高 low），out 溜完站起來的位置 */
@@ -10,7 +10,7 @@ export const SLIDE = { deck: 150, foot: -196, top: -150, d0: -142, d1: -66, c1: 
 /** 坐著時骨盆比座面高多少（大腿的厚度） */
 export const HIP_UP = 14;
 /** 道具左右各佔多寬（劇本的 0～100） */
-export const RIDE_HALF = { swing: 20, slide: 24, seesaw: 19 };
+export const RIDE_HALF = { swing: 20, slide: 24, seesaw: 19, dome: 20, springer: 9, sandbox: 23 };
 /** 溜一次最少、最多幾秒；超過就再爬上去溜一次 */
 export const SLIDE_MIN = 2.4, SLIDE_MAX = 5.2;
 
@@ -87,6 +87,47 @@ export function seesawNow(model, id, t) {
 /** 坐在 side 那頭的人：座位的 x、y（離地高度） */
 export const seesawSeat = (side, a) => ({ x: side * SEESAW.d * Math.cos(a), y: SEESAW.h + 6 - side * SEESAW.d * Math.sin(a) });
 
+/** 攀爬架：r 半圓半徑、sit 坐在頂端時離中間多遠 */
+export const DOME = { r: 165, sit: 44 };
+/** 攀爬架各階段：爬上去、轉身坐在頂端、站起來轉回去、爬下來（時間不夠長時每段等比例縮短） */
+export function domePhases(dur) {
+  const k = Math.min(1, dur / 5.2), up = clamp(dur * 0.32, 1.6 * k, 2.8), down = clamp(dur * 0.25, 1.3 * k, 2.2), turn = 0.7 * k;
+  return { up, sit: up + turn, stand: dur - down - turn, down: dur - down };
+}
+/**
+ * 攀爬架上的人在 tau 秒：x 離中間多遠（往自己那一側）、y 腳（或屁股）的高度、k 坐下了多少、
+ * out 有沒有轉身面向外側、turn 轉身的進度、a 身體往架子靠多少、rungs 爬了幾階
+ */
+export function domeState(tau, dur) {
+  const P = domePhases(dur), D = DOME, th0 = 0.06, th1 = 1.3, n = 6;
+  const arc = (u) => { const w = clamp(u) * n, st = Math.floor(w), r = Math.min(1, (st + EZ.io(w - st)) / n), th = lerp(th0, th1, r); return { x: (D.r + 8) * Math.cos(th), y: D.r * Math.sin(th) * clamp(r / 0.08), a: lerp(0.3, 1.0, r) * clamp(r / 0.12), rungs: w }; };
+  if (tau < P.up || tau >= P.down) { const down = tau >= P.down, s = arc(down ? 1 - (tau - P.down) / (dur - P.down) : tau / P.up); return { ...s, phase: 'climb', down, k: 0, out: false, turn: 1 }; }
+  const e = arc(1), u = tau < P.sit ? (tau - P.up) / (P.sit - P.up) : tau > P.stand ? (P.down - tau) / (P.down - P.stand) : 1;
+  const k = EZ.io(clamp((u - 0.35) / 0.65)), tn = clamp(u / 0.5);
+  return { phase: 'top', x: lerp(e.x, D.sit, EZ.io(u)), y: lerp(e.y, Math.sqrt(D.r ** 2 - D.sit ** 2) + 4, EZ.io(u)), a: e.a * (1 - EZ.io(clamp(u / 0.45))), rungs: n, k, out: tn > 0.5, turn: Math.abs(tn * 2 - 1) };
+}
+
+/** 彈簧小馬：seat 座位高度、base 搖晃的支點高度、amp 最大搖幅、period 來回一次幾秒 */
+export const SPRINGER = { seat: 84, base: 12, amp: 0.27, period: 1.25, on: 0.55 };
+/** 彈簧小馬前後搖（弧度，正的是往前低頭）：坐上去慢慢越搖越大，下來後彈幾下就停 */
+export function springNow(model, id, t) {
+  for (const list of Object.values(model.segs)) for (const s of list) {
+    if (s.act !== 'springer' || s.ride !== id || t < s.t0 || t > s.t1 + 1.2) continue;
+    const k = t <= s.t1 ? EZ.io(clamp((t - s.t0 - SPRINGER.on * 0.6) / 1.4)) * lerp(0.35, 1, EZ.io(clamp((s.t1 - t) / 1.1))) : 0.35 * (1 - (t - s.t1) / 1.2) ** 2;
+    return SPRINGER.amp * k * Math.sin(((t - s.t0) * Math.PI * 2) / SPRINGER.period);
+  }
+  return 0;
+}
+
+/** 沙坑：w 半寬、sand 沙面高度、spot 兩個人蹲的位置離中間多遠、pile 沙堆最高多高 */
+export const SANDBOX = { w: 208, sand: 12, spot: 138, pile: 82 };
+/** 沙坑中間的沙堆堆了多高（0～1）：有人在玩就慢慢變高 */
+export function sandNow(model, id, t) {
+  let v = 0.25;
+  for (const list of Object.values(model.segs)) for (const s of list) if (s.act === 'sandbox' && s.ride === id) v += Math.max(0, Math.min(t, s.t1) - s.t0 - 0.6) / 9;
+  return Math.min(1, v);
+}
+
 /** 推鞦韆的人站在鞦韆後面多遠：坐的人盪到最後面的位置，再加上手臂的長度 */
 export const PUSH_GAP = 100;
 /** 推鞦韆：[推到的時間、站的位置（往後多遠）]。s 是盪鞦韆那一段，from～to 是推的人在旁邊的時間 */
@@ -112,7 +153,7 @@ export function pushState(plan, t) {
   return { d, k, back, ready: 1 - EZ.io(clamp((t - last - 0.9) / 0.5)) };
 }
 
-const RED = '#e0523f', GRN = '#4fa35a', YEL = '#f2c230', BLUE = '#3b8fe0', ORG = '#f08a2c', STEEL = '#8a969e', DARK = '#c56a1c';
+const RED = '#e0523f', GRN = '#4fa35a', YEL = '#f2c230', BLUE = '#3b8fe0', ORG = '#f08a2c', STEEL = '#8a969e', DARK = '#c56a1c', PUR = '#8a5cc7', SAND = '#f0d596', SAND2 = '#e3bf78', WOOD = '#b9804a';
 /** 3D：鞦韆。原點在地面中央，面向 +x；userData.pivot 是會擺的繩子和座墊（setSwing） */
 export function makeSwing(THREE, mat, color) {
   const g = new THREE.Group(), Y = new THREE.Vector3(0, 1, 0), D = 62;
@@ -163,6 +204,77 @@ export function makeSeesaw(THREE, mat, color) {
     const x = s * (SEESAW.d - SEESAW.grip); add(new THREE.CylinderGeometry(3, 3, 42, 10), RED, x, 22, 0); const bar = add(new THREE.CylinderGeometry(3.4, 3.4, 44, 10), RED, x, 43, 0); bar.rotation.x = Math.PI / 2;
   }
   return g;
+}
+/** 3D：半圓攀爬架（前後壓扁一點，才不會擋到前面的人） */
+export function makeDome(THREE, mat) {
+  const g = new THREE.Group(), cols = [RED, YEL, BLUE, GRN], R = DOME.r;
+  for (let i = 0; i < 4; i++) { const o = new THREE.Mesh(new THREE.TorusGeometry(R, 4.6, 10, 40, Math.PI), mat(cols[i])); o.rotation.y = (i * Math.PI) / 4; g.add(o); }
+  [0.36, 0.7].forEach((h, i) => { const o = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(1 - h * h) * R, 4, 10, 44), mat(cols[(i + 3) % 4])); o.position.y = h * R; o.rotation.x = Math.PI / 2; g.add(o); });
+  g.scale.z = 0.7;
+  const out = new THREE.Group(); out.add(g); return out;
+}
+/** 2D：半圓攀爬架 */
+export function drawDome({ pt }, p, k, x, gy, s) {
+  const R = DOME.r, cols = [BLUE, YEL, RED];
+  const arc = (q, n) => Array.from({ length: n + 1 }, (_, j) => { const a = Math.PI * (1 + j / n); return [x + Math.cos(a) * R * q * s, gy + Math.sin(a) * R * s]; });
+  const pipe = (P, c, w, key) => pt.line(P, c, w * s, { key: k + key, outline: false });
+  pipe([[x, gy], [x, gy - R * s]], GRN, 7, 'm');
+  [0.38, 0.72].forEach((q, i) => pipe(arc(q, 16), cols[i], 7, 'v' + i));
+  [0.36, 0.7].forEach((h, i) => { const w = Math.sqrt(1 - h * h) * R; pipe(Array.from({ length: 11 }, (_, j) => { const u = (j / 10) * 2 - 1; return [x + u * w * s, gy - (h * R - (1 - u * u) * 9) * s]; }), GRN, 7, 'h' + i); });
+  pipe(arc(1, 22), RED, 10, 'o');
+}
+/** 3D：彈簧小馬。userData.pivot 是會搖的部分（setSwing，傳 -搖晃角度） */
+export function makeSpringer(THREE, mat, color) {
+  const g = new THREE.Group(), pv = new THREE.Group(), S = SPRINGER, col = color ?? PUR, up = (y) => y - S.base;
+  const add = (geo, c, x, y, z, p = pv) => { const o = new THREE.Mesh(geo, mat(c)); o.position.set(x, y, z); p.add(o); return o; };
+  add(new THREE.CylinderGeometry(30, 34, 8, 24), STEEL, 0, 4, 0, g);
+  pv.position.y = S.base; pv.scale.x = 1.22; g.add(pv); g.userData.pivot = pv;
+  const coil = Array.from({ length: 81 }, (_, i) => new THREE.Vector3(Math.cos((i / 80) * Math.PI * 10) * 15, (i / 80) * 42 - 4, Math.sin((i / 80) * Math.PI * 10) * 15));
+  pv.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 160, 3, 6), mat(STEEL)));
+  const body = add(new THREE.SphereGeometry(27, 24, 16), col, 0, up(58), 0); body.scale.set(1.75, 0.86, 0.85);
+  add(new THREE.BoxGeometry(44, 6, 40), YEL, -6, up(S.seat - 4), 0);
+  const nk = add(new THREE.CylinderGeometry(11, 17, 62, 16), col, 50, up(92), 0); nk.rotation.z = -0.35;
+  const hd = add(new THREE.SphereGeometry(17, 20, 14), col, 70, up(124), 0); hd.scale.set(1.5, 0.9, 0.85); hd.rotation.z = -0.2;
+  const mn = add(new THREE.BoxGeometry(10, 62, 8), YEL, 40, up(102), 0); mn.rotation.z = -0.35;
+  for (const z of [-1, 1]) { add(new THREE.SphereGeometry(2.8, 10, 8), '#2b2730', 76, up(129), z * 13.5); const e = add(new THREE.ConeGeometry(5, 14, 10), col, 58, up(143), z * 8); e.rotation.z = 0.2; }
+  for (const [x, y, w] of [[36, 100, 50], [16, 34, 62]]) { const o = add(new THREE.CylinderGeometry(3, 3, w, 10), RED, x, up(y), 0); o.rotation.x = Math.PI / 2; }
+  return g;
+}
+/** 2D：彈簧小馬（側面） */
+export function drawSpringer({ pt }, p, k, x, gy, s, f, a) {
+  const S = SPRINGER, c = Math.cos(a), n = Math.sin(a), col = p.color ?? PUR;
+  const at = (u, y) => { const v = y - S.base; u *= 1.22; return [x + f * (u * c + v * n) * s, gy - (S.base + v * c - u * n) * s]; };
+  const fill = (P, cl, key, o = {}) => pt.fill(P.map((q) => at(...q)), cl, { key: k + key, ...o }), oval = (u, y, rx, ry, m = 24) => Array.from({ length: m }, (_, i) => [u + Math.cos((i / m) * Math.PI * 2) * rx, y + Math.sin((i / m) * Math.PI * 2) * ry]);
+  pt.fill([[x - 34 * s, gy], [x - 28 * s, gy - 8 * s], [x + 28 * s, gy - 8 * s], [x + 34 * s, gy]], STEEL, { key: k + 'base' });
+  pt.line(Array.from({ length: 10 }, (_, i) => at(i % 2 ? 15 : -15, 8 + i * 4.2)), '#5a636e', 6 * s, { key: k + 'sp', outline: false });
+  fill([[-44, 66], [-62, 78], [-66, 52], [-56, 44], [-46, 54]], YEL, 'tail');
+  fill([[30, 78], [38, 138], [52, 134], [44, 76]], YEL, 'mane');
+  fill([[34, 62], [46, 134], [52, 146], [58, 136], [96, 122], [98, 108], [92, 102], [70, 106], [60, 66]], col, 'neck');
+  fill(oval(0, 58, 48, 23), col, 'body');
+  fill(oval(70, 124, 3.4, 4, 10), '#2b2730', 'eye', { outline: false });
+  fill([[-28, 78], [18, 78], [18, 85], [-28, 85]], YEL, 'seat');
+  pt.line([at(30, 100), at(46, 100)], RED, 8 * s, { key: k + 'bar', outline: false }); pt.line([at(8, 34), at(26, 34)], RED, 8 * s, { key: k + 'foot', outline: false });
+}
+/** 3D：沙坑。userData.pile 是中間會變高的沙堆 */
+export function makeSandbox(THREE, mat) {
+  const g = new THREE.Group(), W = SANDBOX.w, D = 74, add = (geo, c, x, y, z) => { const o = new THREE.Mesh(geo, mat(c)); o.position.set(x, y, z); g.add(o); return o; };
+  for (const z of [-D, D]) add(new THREE.BoxGeometry(W * 2 + 14, 22, 12), WOOD, 0, 11, z);
+  for (const x of [-W, W]) add(new THREE.BoxGeometry(12, 22, D * 2), WOOD, x, 11, 0);
+  add(new THREE.BoxGeometry(W * 2 - 8, SANDBOX.sand, D * 2 - 8), SAND, 0, SANDBOX.sand / 2, 0);
+  const pile = add(new THREE.ConeGeometry(48, SANDBOX.pile, 20), SAND2, 0, 0, 0); pile.geometry.translate(0, SANDBOX.pile / 2, 0); pile.position.y = SANDBOX.sand - 2; g.userData.pile = pile;
+  add(new THREE.CylinderGeometry(15, 11, 25, 18), RED, 46, SANDBOX.sand + 11, -46);
+  const h = add(new THREE.CylinderGeometry(2.4, 2.4, 44, 8), BLUE, -48, SANDBOX.sand + 20, -44); h.rotation.z = 0.3;
+  return g;
+}
+export function setSandbox(o, v) { const p = o.userData.pile; if (p) p.scale.set(lerp(0.75, 1, v), v, lerp(0.75, 1, v)); }
+/** 2D：沙坑（從前上方看：後框、沙面、前框） */
+export function drawSandbox({ pt }, p, k, x, gy, s, v) {
+  const W = SANDBOX.w, P = (q, c, key, o = {}) => pt.fill(q.map(([a, b]) => [x + a * s, gy - b * s]), c, { key: k + key, ...o }), h = SANDBOX.pile * v, w = lerp(38, 58, v), y = SANDBOX.sand;
+  P([[-W + 12, 34], [W - 12, 34], [W - 12, 20], [-W + 12, 20]], WOOD, 'back');
+  P([[-W + 14, 24], [W - 14, 24], [W, -20], [-W, -20]], SAND, 'sand', { outline: false });
+  P([[62, y + 34], [92, y + 34], [87, y + 6], [67, y + 6]], RED, 'pail'); pt.line([[x - 74 * s, gy - (y + 8) * s], [x - 88 * s, gy - (y + 52) * s]], BLUE, 6 * s, { key: k + 'sh', outline: false });
+  P([[-w, y - 4], [-w * 0.55, y + h * 0.55], [-w * 0.14, y + h * 0.97], [w * 0.14, y + h * 0.97], [w * 0.6, y + h * 0.5], [w, y - 4]], SAND2, 'pile');
+  P([[-W - 6, -15], [W + 6, -15], [W + 6, -37], [-W - 6, -37]], WOOD, 'front');
 }
 /** 2D：蹺蹺板（側面） */
 export function drawSeesaw({ pt }, p, k, x, gy, s, a) {

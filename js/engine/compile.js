@@ -6,7 +6,7 @@ import { EXTRA_PROPS } from './fluent.js';
 import { CREATURES, creatureChoices, lenCap } from './creatures3d.js';
 import { SNOWMAN_K } from './things.js';
 import { propPx2d } from './propsize.js';
-import { HIP_UP, RIDES, SEESAW, pushPlan, pushState, seesawNow, seesawSeat, SLIDE, SLIDE_MAX, SLIDE_MIN, SWING, slidePhases, slideState, swingNow, swingState } from './rides.js';
+import { HIP_UP, RIDES, SANDBOX, SEESAW, SPRINGER, domePhases, domeState, sandNow, springNow, pushPlan, pushState, seesawNow, seesawSeat, SLIDE, SLIDE_MAX, SLIDE_MIN, SWING, slidePhases, slideState, swingNow, swingState } from './rides.js';
 
 /** 有彈性的球：落地會彈幾下、滾一小段才停（不是一碰到地就停住） */
 export const BOUNCY = new Set(['ball', 'soccer', 'basketball', 'volleyball']);
@@ -449,14 +449,23 @@ export function compile(script) {
       for (const c of plan) sfx.push({ t: c.t, kind: 'whoosh', vol: 0.3, pan: panOf(px) });
       return;
     }
-    if (a.do === 'seesaw') {
-      // 蹺蹺板：坐離自己近的那頭；已經有人坐就坐另一頭
-      const used = Object.entries(segs).flatMap(([id, l]) => (id === who ? [] : l)).filter((q) => q.act === 'seesaw' && q.ride === p.id && q.t0 < end && q.t1 > a.t).map((q) => q.side);
+    if (a.do === 'springer') {
+      // 彈簧小馬：走到旁邊坐上去，前後搖
+      const t0 = goTo(who, a.t, from, px, Math.max((end - a.t) * 0.3, end - a.t - 2), { rideIn: true, face: f });
+      segs[who].push({ t0, t1: end, act: 'springer', ride: p.id, x0: px, x1: px, move: false, facing: f, text: a.text ?? null, target: null, dist0: 0 });
+      for (let t = t0 + 0.9; t < end - 0.5; t += SPRINGER.period) sfx.push({ t, kind: 'creak', vol: 0.25, pan: panOf(px) });
+      return;
+    }
+    if (a.do === 'seesaw' || a.do === 'dome' || a.do === 'sandbox') {
+      // 蹺蹺板（攀爬架、沙坑也是一人一邊）：坐離自己近的那頭；已經有人坐就坐另一頭
+      const used = Object.entries(segs).flatMap(([id, l]) => (id === who ? [] : l)).filter((q) => q.act === a.do && q.ride === p.id && q.t0 < end && q.t1 > a.t).map((q) => q.side);
       // 和一起玩的人比左右：在左邊的坐左頭，兩個人不用交叉走過去
-      const pal = script.actions.find((b) => b !== a && b.do === 'seesaw' && b.prop === p.id && b.who !== who && b.t < end && b.t + b.dur > a.t), ref = pal && !used.length ? placeAt(pal.who, pal.t).x : px;
-      const near = from >= ref ? 1 : -1, side = used.includes(near) ? -near : near, x = px + side * SEESAW.d * C;
-      const t0 = goTo(who, a.t, from, x, Math.max(0.35, end - a.t - 2.4), { rideIn: true, face: -side });
-      segs[who].push({ t0, t1: end, act: 'seesaw', ride: p.id, side, x0: x, x1: x, move: false, facing: -side, text: a.text ?? null, target: null, dist0: 0 });
+      const pal = script.actions.find((b) => b !== a && b.do === a.do && b.prop === p.id && b.who !== who && b.t < end && b.t + b.dur > a.t), ref = pal && !used.length ? placeAt(pal.who, pal.t).x : px;
+      const near = from >= ref ? 1 : -1, side = used.includes(near) ? -near : near, x = px + side * { seesaw: SEESAW.d, dome: domeState(0, 8).x, sandbox: SANDBOX.spot }[a.do] * C;
+      const t0 = goTo(who, a.t, from, x, Math.max((end - a.t) * 0.3, end - a.t - (a.do === 'dome' ? 4.6 : 2.4)), { rideIn: true, face: -side });
+      segs[who].push({ t0, t1: end, act: a.do, ride: p.id, side, x0: x, x1: x, move: false, facing: -side, text: a.text ?? null, target: null, dist0: 0 });
+      if (a.do === 'dome') { const P = domePhases(end - t0); for (const [b, d] of [[t0, P.up], [t0 + P.down, end - t0 - P.down]]) for (let i = 0; i < 6; i++) sfx.push({ t: b + (d * (i + 0.6)) / 6, kind: 'step', soft: true, pan: panOf(x) }); return; }
+      if (a.do === 'sandbox') { for (let t = t0 + 0.8; t < end - 0.6; t += 0.9) sfx.push({ t, kind: 'step', soft: true, vol: 0.5, pan: panOf(x) }); return; }
       for (let t = t0 + 1; t < end - 0.6; t += SEESAW.period) sfx.push({ t, kind: 'creak', vol: 0.3, pan: panOf(x) });
       return;
     }
@@ -1922,6 +1931,36 @@ export function charState(model, id, t) {
       x = px + s.x * C; lift = s.y * C * k; tilt = a * facing * k;
       play = { kind: 'seesaw', k, q };
       pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [lerp(1.85, 1.0, q), lerp(2.0, 0.75, q)], legB: [lerp(1.72, 0.85, q), lerp(2.05, 0.8, q)], armF: [0.85, 0.35], armB: [0.75, 0.4], lean: lerp(0.12, -0.02, q), head: -0.06, mouth: 0.3 + 0.5 * q }, k), expr: 'happy', sitK: k, seatH: HIP_UP * S } : { ...stand, sit: k, expr: 'happy' };
+    } else if (cur.act === 'springer') {
+      // 彈簧小馬：坐著握把手，往前低頭時身體往後仰、往後時身體往前，保持平衡
+      const a = springNow(model, cur.ride, t), h = SPRINGER.seat - SPRINGER.base, k = EZ.io(clamp(tau / SPRINGER.on)) * EZ.io(clamp((dur - tau) / SPRINGER.on)), q = a / SPRINGER.amp;
+      x = px + facing * (Math.sin(a) * h - 8) * C * k; lift = (SPRINGER.base + Math.cos(a) * h) * C * k; tilt = a * k;
+      play = { kind: 'springer', k, q };
+      pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [1.05, 1.15], legB: [0.9, 1.2], armF: [1.0, 0.3], armB: [0.9, 0.35], lean: 0.1 - 0.16 * q, head: -0.05 + 0.08 * q, mouth: 0.45 + 0.25 * q }, k), expr: 'happy', sitK: k, seatH: HIP_UP * S } : { ...stand, sit: k, expr: 'happy' };
+    } else if (cur.act === 'dome') {
+      // 攀爬架：手腳輪流沿著弧形爬上去，在頂端轉身坐下揮手，再轉回去倒著爬下來
+      const s = domeState(tau, dur), P = domePhases(dur), side = cur.side;
+      x = px + side * s.x * C; lift = s.y * C; tilt = s.a; facing = s.out ? side : -side;
+      play = { kind: 'dome', phase: s.phase, k: s.k, rungs: s.rungs, step: s.phase === 'climb' ? 0 : 1 };
+      if (s.phase === 'climb') {
+        const w = Math.sin(s.rungs * Math.PI), near = clamp(Math.min(s.rungs, 6 - s.rungs) / 0.4), g = { ...stand, legF: [0.5 + 0.5 * w, 0.8 + 0.6 * w], legB: [0.5 - 0.5 * w, 0.8 - 0.6 * w], armF: [1.7 - 0.45 * w, 0.4], armB: [1.7 + 0.45 * w, 0.4], lean: 0.1, head: -0.12, bodyY: 0 };
+        play.step = 1 - near;
+        pose = isPerson ? { ...blendPose(stand, g, near), expr: 'happy' } : { ...poseFn('walk', tau, 0, { time: t, dist: lift, moving: true }), tilt: -0.5 * near, expr: 'happy' };
+        act = isPerson ? 'climb' : 'walk';
+        if (!isPerson) anim.dist = dist + lift;
+        else if (s.down) Object.assign(anim, { tau: tau - P.down, dur: dur - P.down, prevAct: 'dome', prevTau: 9, prevDur: 9 });
+      } else {
+        const wv = clamp((tau - P.sit) / 0.4) * clamp((P.stand - tau) / 0.4), sw = Math.sin((tau - P.sit) * 2.6);
+        pose = isPerson ? { ...blendPose(stand, { ...stand, legF: [1.25 + 0.08 * sw, 1.05 - 0.2 * sw], legB: [1.15 - 0.08 * sw, 1.1 + 0.2 * sw], armF: [lerp(0.6, 2.2, wv), 0.2 + 0.3 * Math.sin(tau * 9) * wv], armB: [-0.35, 0.2], lean: -0.05, mouth: 0.4 + 0.3 * wv }, s.k), expr: 'happy', sitK: s.k, seatH: HIP_UP * S } : { ...stand, sit: s.k, expr: 'happy' };
+        pose.sx = Math.max(0.05, s.turn);
+        play.wave = wv; play.sway = sw; play.tau = tau;
+        Object.assign(anim, { tau: tau - P.up, dur: P.down - P.up, prevAct: isPerson ? 'climb' : 'walk', prevTau: 0, prevDur: 1 });
+      }
+    } else if (cur.act === 'sandbox') {
+      // 沙坑：蹲在沙子上，兩隻手輪流堆沙；沙堆的高度由 sandNow 算
+      const k = EZ.io(clamp(tau / 0.6)) * EZ.io(clamp((dur - tau) / 0.6)), u = tau < 0.6 ? tau * 0.2 : dur - tau < 0.6 ? 1 - (dur - tau) / 6 : 0.5;
+      lift = SANDBOX.sand * C * k; play = { kind: 'sandbox', k, tau };
+      pose = isPerson ? { ...poseFn('build', tau, u, { time: t, dist: 0, moving: false }), expr: 'happy', sitK: k, seatH: 10 * S, floor: 1 } : { ...stand, sit: k, expr: 'happy' };
     } else {
       const s = slideState(tau, dur), P = slidePhases(dur);
       x = px + facing * s.x * C; lift = s.y * C; tilt = s.a * s.k * (isPerson ? 1 : 0.8);
@@ -2034,7 +2073,7 @@ export function groundProps(model, t) {
         out.push({ ...p, wx: m.x, ground: true, scale, facing: m.facing, bob: m.moving ? Math.abs(Math.sin(t * 26)) * 3 * Math.min(1, m.speed) : 0 });
         continue;
       }
-      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'swing' ? { ang: swingNow(model, p.id, t).a } : p.kind === 'seesaw' ? { ang: seesawNow(model, p.id, t) } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
+      out.push({ ...p, wx: x, ground: true, scale, hat, ...(lane ? { pusher: lane, laneK: 1 } : {}), ...(x2d !== null ? { wx2d: x2d } : {}), ...(face ? { facing: face } : {}), ...(p.kind === 'swing' ? { ang: swingNow(model, p.id, t).a } : p.kind === 'seesaw' ? { ang: seesawNow(model, p.id, t) } : p.kind === 'springer' ? { ang: springNow(model, p.id, t) } : p.kind === 'sandbox' ? { sand: sandNow(model, p.id, t) } : {}), ...(p.kind === 'sandcastle' ? { build: buildK(model, p.id, t) } : {}), ...(p.kind === 'chest' ? { open: t >= (model.opened?.[p.id] ?? Infinity) ? clamp((t - model.opened[p.id]) / 0.35) : 0 } : {}) });
     }
   }
   for (const p of inCart) {
