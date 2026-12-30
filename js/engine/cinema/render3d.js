@@ -10,7 +10,7 @@ import { drawCharacter } from '../rig.js';
 import { drawEffect, drawProp, fxDuration, partK, propFoot } from '../things.js';
 import { propM, propM3d } from '../propsize.js';
 import { captionRect, drawBubble, drawCaption, makePainter } from '../painter.js';
-import { ANIMALS, applyNudge, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, gripRopes, rideAnimal, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
+import { ANIMALS, applyNudge, dunkBody, dunkSide, brightFood, KAYAK_STROKE, supLift, PEDAL_STROKE, swimBody, applyPose, assign, gripBars, gripRopes, rideAnimal, liftLying, lookTargets, load3d, tiltRide, seatPelvis, setPhase, makeInstance, modelLoaded, modelScene, poseYaw, three, want } from '../three3d.js';
 import { PROPS3D, heldProp, props3dFiles } from './props3d.js';
 import { makeToy3d, turnPage } from './toys3d.js';
 import { BALLS3D, BALL_DY, BALL_R, DISC_DY, DISC_R, DISC_TILT, makeBall3d } from './balls3d.js';
@@ -767,7 +767,7 @@ export function renderCinema(ctx, model, style, tReal) {
       const playPel = st.play && (st.pose?.sitK ?? 0) > 0 && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.play.kind) : null;
       const ridePel = (st.ride === 'jetski' || st.ride === 'kayak' || st.ride === 'banana' || st.ride === 'pedal') && !a.animal && !a.cat && !a.beast ? seatPelvis(inst, heightPx(ch, a), st.act) : null;
       if (a.cat || a.beast) inst.pose(st, t, hm, U); else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, heightPx(ch, a));
-      inst.root.rotation.set(0, poseYaw(inst, st, st.play || st.act === 'pushswing' ? Math.PI / 2 - 0.12 : a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45), 0);
+      inst.root.rotation.set(0, poseYaw(inst, st, st.play || st.act === 'pushswing' ? Math.PI / 2 - 0.12 : a.animal ? Math.PI / 2 - 0.2 : Math.PI / 2 - 0.45 + 0.3 * dunkSide(st)), 0);
       inst.root.scale.setScalar(hm * inst.unit); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
       inst.root.position.set(X, Y, Z);
       swimBody(inst, st, hm, st.back ? hm * 0.06 * st.swim : ((st.swimUp ?? 0) * S) / U);
@@ -937,6 +937,7 @@ export function renderCinema(ctx, model, style, tReal) {
         const now = inst.root.localToWorld(pel.clone()), want = new THREE.Vector3(X, Y + (st.pose?.seatH ?? SEAT_H * CHAR_SCALE) / U, SEAT_Z + 0.08 + (SEAT3D[propKindOf(st.seat)]?.fz ?? 0) * SEAT_TOP);
         inst.root.position.add(want.sub(now).multiplyScalar(sk));
       }
+      if (st.dunk3d) dunkBody(inst, st, (gx, gy) => new THREE.Vector3(X + (gx - st.x) / U, stage.world.heightAt(X, HOOP_Z) + ((GROUND - gy) / U) * FLY_K, HOOP_Z));
       applyNudge(inst);
       inst.root.visible = true;
       inst.root.updateMatrixWorld(true);

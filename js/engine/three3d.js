@@ -214,7 +214,7 @@ export const PEOPLE_CLIPS = {
   winded: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5 }, // 快攻追不到：彎腰撐膝蓋喘氣，蹲多深、上身前傾照 2D（st.crouch3d），手照 2D（catchArms）
   screen: { clip: 'Idle', loop: true }, // 擋拆：站穩，手照 2D 的角度交叉護在胸前；切完舉手要球（catchArms）
   layupRun: { clip: 'Jog_Fwd_Loop', loop: true, stride: 1.47 }, // 上籃收球跨兩步：跑步的步伐，手照 2D（catchArms）
-  dunk: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.4, idleArms: true }, // 灌籃起跳：跳躍片段的最高點對準扣籃，掛籃框時整個人再抬高（rebLift），手照 2D（catchArms）
+  dunk: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5, dunk: true }, // 灌籃：跳躍片段的手腳太收斂，改用站姿（落地時混蹲姿）加上 2D 的腿和手；身體高度、抓籃框在 dunkBody
   layup: { clip: 'Jump', fit: true, apex: 0.42, apexAt: 0.33, idleArms: true }, // 上籃起跳：跳躍片段的最高點對準出手，手照 2D（catchArms）
   boxout: { clip: 'Crouch_Idle_Loop', loop: true, guard: true, mixIdle: 0.5 }, // 卡位：蹲姿，蹲多深、上身前傾照 2D（st.crouch3d），雙手和防守一樣往兩邊撐開佔位置
   steal: { clip: 'Crouch_Idle_Loop', loop: true, mixIdle: 0.5 }, // 抄截：蹲姿，蹲多深照 2D（st.crouch3d），手照 2D 算好的角度（catchArms）
@@ -1439,6 +1439,12 @@ export function applyPose(inst, st, t, height) {
       turnSide(inst, B.UpperArmR, F[0] - base); if (B.LowerArmR) turnSide(inst, B.LowerArmR, F[1] * 0.85 - straight);
       if (two && B.UpperArmL) { turnSide(inst, B.UpperArmL, Bk[0] - base); if (B.LowerArmL) turnSide(inst, B.LowerArmL, Bk[1] * 0.85 - straightB); }
     } else if (st.catchK > 0 && B.UpperArmR) { turnSide(inst, B.UpperArmR, 1.5 * st.catchK); if (B.LowerArmR) turnSide(inst, B.LowerArmR, 0.2 * st.catchK); }
+    // 灌籃：腿照 2D 的角度（一腳抬膝、一腳往後甩，掛著時前後盪）
+    if (C.dunk && st.dunk3d && B.UpperLegR) {
+      const mix = 1 - clamp((st.crouch3d ? 1 - st.crouch3d.mix : 0) * 2); // 蹲姿本身腿就是彎的
+      for (const [sd, l] of [['R', st.pose.legF], ['L', st.pose.legB]]) { turnHip(inst, sd, l[0] * 1.25 * mix); turnKnee(inst, sd, -l[1] * 0.85 * mix); }
+      fixShoes(inst);
+    }
     playPose(inst, st);
     // 坐在地上（沙灘墊）：坐下的動畫是坐椅子的姿勢，小腿往前轉到和大腿一樣平，腿伸直
     const fl = st.pose?.floor ? clamp(st.pose.sitK ?? 0) : 0;
@@ -1597,6 +1603,33 @@ function reachArms(inst, arms, k) {
   }
   inst.root.updateMatrixWorld(true);
   fixShoes(inst);
+}
+/** 灌籃時轉得更側面（0～1），腿一前一後張開才看得出來 */
+export const dunkSide = (st) => (st.dunk3d ? st.dunk3d.rise * (1 - st.dunk3d.fall) : 0);
+/**
+ * 灌籃的身體位置與手（compile.js 的 st.dunk3d）。3D 人物的身高、手長和 2D 不一樣，所以用模型自己的肩膀高度與手臂長度算：
+ * 扣籃時肩膀到籃框的高度、手臂往前伸到籃框上；掛框時手臂往上拉直。to(x, y) 把 2D 舞台座標換成世界座標；要在定好根節點的位置後呼叫
+ */
+export function dunkBody(inst, st, to) {
+  const D = st.dunk3d, B = inst.bones, { THREE } = T;
+  if (!D || inst.animal || !B.UpperArmR || !B.UpperArmL) return;
+  const P = (b) => b.getWorldPosition(new THREE.Vector3()), arm = (s) => ({ up: B['UpperArm' + s], lo: B['LowerArm' + s], fist: B['Fist' + s] ?? B['Hand' + s] ?? B['Wrist' + s] });
+  const R = arm('R'), L = arm('L');
+  if (![R, L].every((a) => a.lo && a.fist)) return;
+  inst.root.updateMatrixWorld(true);
+  for (const a of [R, L]) { const e = P(a.lo); a.l1 = P(a.up).distanceTo(e); a.l2 = e.distanceTo(P(a.fist)); }
+  const len = R.l1 + R.l2, sh = P(R.up).add(P(L.up)).multiplyScalar(0.5), f = st.facing;
+  const slam = to(D.sx, D.sy), grip = to(D.gx, D.gy), z = lerp(sh.z, grip.z, D.rise * (1 - D.fall));
+  // 肩膀該在哪裡：扣籃時在籃框後上方，掛框時在手的下面
+  const wx = lerp(slam.x - f * len * 0.8, grip.x - f * len * 0.42, D.sag), wy = lerp(slam.y - len * 0.42, grip.y - len * 0.88, D.sag), k = D.rise * (1 - D.fall);
+  const a = P(inst.root); a.x += (wx - sh.x) * k * k; a.y += (wy - sh.y) * k; a.z += z - sh.z;
+  inst.root.position.copy(inst.root.parent ? inst.root.parent.worldToLocal(a) : a);
+  inst.root.updateMatrixWorld(true);
+  const wide = len * 0.22, side = Math.sign(P(R.up).z - P(L.up).z) || 1;
+  R.t = slam.clone().lerp(grip, D.g); R.t.z += side * wide * D.g;
+  L.t = grip.clone(); L.t.z -= side * wide;
+  if (D.q > 0) reachArms(inst, [R], D.q);
+  if (D.gb > 0) reachArms(inst, [L], D.gb);
 }
 /**
  * 盪鞦韆：兩手各握住自己那一側的繩子，高度在肩膀旁邊。lines 是兩條繩子的 [上端, 座墊]（父座標）
@@ -1779,7 +1812,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
   for (const s of list) {
     const h = heightOf(s), wide = s.a.animal ? 1.6 : 0.9, pad = opt.outline ? opt.outline * 2 / m.a : 0;
-    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * (s.st.play && s.a.animal ? 2 : 1.5) - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + Math.max(0, s.st.rebLift ?? 0) + 12) * sizeK(s.ch) * CHAR_SCALE - (s.st.lift ?? 0) - pad);
+    x0 = Math.min(x0, s.st.x - h * wide - pad); x1 = Math.max(x1, s.st.x + h * wide + pad); y0 = Math.min(y0, GROUND - h * (s.st.play && s.a.animal ? 2 : 1.5) - ((s.ch.critter ? CRITTERS[s.ch.critter]?.lift ?? 0 : 0) + (s.ch.swimY ?? 0) + Math.max(0, s.st.rebLift ?? 0) + (s.st.dunk3d ? Math.max(0, s.st.pose?.bodyY ?? 0) + 60 : 0) + 12) * sizeK(s.ch) * CHAR_SCALE - (s.st.lift ?? 0) - pad);
   }
   const Q = 64;
   const px0 = clamp(Math.floor((x0 * m.a + m.e) / Q) * Q, 0, cw), px1 = clamp(Math.ceil((x1 * m.a + m.e) / Q) * Q, 0, cw);
@@ -1809,7 +1842,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
     else applyPose(inst, looks.has(ch.id) ? { ...st, look: looks.get(ch.id) } : st, t, height);
     const B = inst.bones;
     // 方向：側面偏向鏡頭；轉身時 sx 從 -1 經過 0 到 1，模型跟著轉過正面。動物轉得更側面，看得出身形
-    inst.root.rotation.set(0, poseYaw(inst, st, lerp(inst.animal ? Math.PI / 2 - 0.35 : YAW, Math.PI / 2 - 0.3, st.play || st.act === 'pushswing' ? 1 : 0)), 0);
+    inst.root.rotation.set(0, poseYaw(inst, st, lerp(inst.animal ? Math.PI / 2 - 0.35 : YAW, Math.PI / 2 - 0.3, st.play || st.act === 'pushswing' ? 1 : dunkSide(st))), 0);
     inst.root.scale.setScalar(k); if (a.look) { inst.root.scale.x *= a.look.wk; inst.root.scale.z *= a.look.wk; }
     // 飛行、游動的全身動物離地（critters.js 的 lift，加上海底場景的 swimY），上下輕輕浮動；躺下、坐下時落回地面
     const C = ch.critter ? CRITTERS[ch.critter] : null, flier = C && (C.move === 'fly' || C.move === 'swim');
@@ -1840,6 +1873,7 @@ export function drawPeople3d(ctx, states, t, drawHeld, cast, opt = {}) {
       const r = st.play.rope, lines = [1, -1].map((sd) => ropeLine(r, sd, RIDE_YAW).map(([rx, ry, rz]) => new THREE.Vector3(r.x + rx, ry - GROUND, rz)));
       gripRopes(inst, st.play.k, lines); nearRope(ropes++, lines[0]);
     }
+    if (st.dunk3d) dunkBody(inst, st, (gx, gy) => { const v = new THREE.Vector3(gx, -gy, 0); return inst.root.parent ? inst.root.parent.localToWorld(v) : v; });
     applyNudge(inst);
     inst.root.visible = true;
     inst.root.updateMatrixWorld(true);

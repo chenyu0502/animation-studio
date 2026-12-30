@@ -1947,7 +1947,7 @@ test('上籃：運球切入、收球跨兩步、單腳起跳抬膝，最高點�
   assert.ok(m2.sfx.some((e) => e.kind === 'clank') && !m2.sfx.some((e) => e.kind === 'swish'));
 });
 
-test('灌籃：切入收球跨兩步、雙手把球舉到頭後面，飛到籃框前往下扣進去、掛在籃框上，落地；不會隨機不進', () => {
+test('灌籃：切入收球跨兩步、單手把球舉到頭後面，飛到籃框前由上往下砸進去、掛在籃框上，落地；不會隨機不進', () => {
   const r = normalizeScript({ title: '灌籃', scene: 'park', duration: 5,
     characters: [{ id: 'a', name: '阿明', x: 20 }], props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }],
     actions: [{ t: 0.5, who: 'a', do: '灌籃', prop: 'bb' }] });
@@ -1966,9 +1966,9 @@ test('灌籃：切入收球跨兩步、雙手把球舉到頭後面，飛到籃�
   assert.ok(m.rumbles.some((u) => Math.abs(u.t - fl.t1) < 1e-9));
   // 掛在籃框上：前手搆到籃框（人在籃框前不動），之後落地
   const hang = charState(m, 'a', tr + 0.18);
-  assert.ok(hang.pose.bodyY > 60 && hang.pose.armF[0] > 1.6 && hang.rebLift > 0);
+  assert.ok(hang.pose.bodyY > 60 && hang.pose.armF[0] > 1.6 && hang.dunk3d.g === 1);
   assert.ok(Math.abs(m.placeAt('a', tr + 0.3).x - m.placeAt('a', tr).x) < 1 && (m.placeAt('a', tr).x - stageX(hoop.x)) * side > 0);
-  assert.ok(charState(m, 'a', tr + 0.85).pose.bodyY < -5, '落地屈膝');
+  assert.ok(charState(m, 'a', tr + 1.15).pose.bodyY < -5, '落地屈膝');
   assert.equal(charState(m, 'a', air.t1 - 0.05).pose.expr, 'happy');
 });
 

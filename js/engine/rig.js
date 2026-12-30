@@ -292,26 +292,28 @@ export function personPose(act, tau, u, ctx) {
     }
     case 'dunk': case 'layupRun': case 'layup': {
       if (ctx.dunk) {
-        // 灌籃（d：離扣進還有幾秒，compile.js 給）。收球跨兩步（第二步壓得比上籃低），雙腳用力蹬地；
-        // 起跳：雙手把球從胸前舉過頭、往後拉到頭後面（身體微微後仰），最高點雙手往前下甩把球扣進籃框；
-        // 前手抓住籃框掛一下（腳垂著、輕輕晃），放手落下，雙腳落地深蹲緩衝，站起來握拳大吼
-        const d = ctx.lay ?? tau - 0.82, sp = (a, b) => s(seg(d, a, b) * Math.PI), mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
-        const s1 = sp(-0.82, -0.6), s2 = sp(-0.6, -0.4), load = sp(-0.55, -0.36);
-        const rise = EZ.o(seg(d, -0.4, -0.04)), sink = EZ.io(seg(d, 0, 0.12)), fall = EZ.i(seg(d, 0.32, 0.6)), land = sp(0.56, 1.15);
-        const hang = seg(d, 0.02, 0.36) * (1 - seg(d, 0.36, 0.4)), air = clamp(seg(d, -0.4, -0.34) * 3) * (1 - seg(d, 0.56, 0.6));
-        p.bodyY = -6 * (s1 + s2) - 18 * load + (105 * rise - 30 * sink) * (1 - fall) - 26 * land;
-        p.lean = 0.24 * (1 - EZ.io(seg(d, -0.4, -0.15))) - 0.12 * EZ.io(seg(d, -0.3, -0.1)) * (1 - EZ.o(seg(d, -0.1, 0))) - 0.06 * EZ.o(seg(d, -0.08, 0)) * (1 - sink) + 0.2 * land;
-        // 腿：跨兩步 → 起跳雙腳收起（膝蓋往前抬）→ 掛著時腳垂下、前後輕輕晃 → 落地雙腳彎
-        const run = 1 - EZ.io(seg(d, -0.42, -0.3)), tuck = EZ.o(seg(d, -0.36, -0.12)) * (1 - EZ.io(seg(d, -0.05, 0.12))), sw = 0.12 * Math.sin(d * 14) * hang;
-        p.legF = [lerp((0.65 * s1 - 0.35 * s2) * run, 1.1 * tuck + 0.1 + sw, air) * (1 - land) + 0.45 * land, lerp(0.25 + 0.35 * s2 + 0.4 * load, 1.4 * tuck + 0.2, air) * (1 - land) + 0.95 * land];
-        p.legB = [lerp((-0.45 * s1 + 0.6 * s2 + 0.15 * load) * run, 0.25 * tuck - 0.1 - sw, air) * (1 - land) - 0.35 * land, lerp(0.25 + 0.4 * s1 + 0.6 * load, 0.45 * tuck + 0.25, air) * (1 - land) + 0.95 * land];
-        // 手：收球到胸前 → 雙手舉過頭往後拉 → 往前下扣 → （前手抓籃框在 compile.js）後手垂下 → 放手 → 握拳
-        const lift = EZ.io(seg(d, -0.78, -0.4)), cock = EZ.io(seg(d, -0.38, -0.17)), slam = EZ.o(seg(d, -0.1, 0)), drop = EZ.io(seg(d, 0.05, 0.3)), rel = EZ.io(seg(d, 0.34, 0.55)), flex = EZ.o(seg(d, 0.85, 1.05));
-        let f = mix([0.5, 1.2], [1.05, 1.45], lift); f = mix(f, [4.0, 0.3], cock); f = mix(f, [2.85, 0.1], slam); f = mix(f, [0.35, 0.35], rel); f = mix(f, [1.25, 2.1], flex);
-        let b = mix([0.45, 1.3], [1.0, 1.5], lift); b = mix(b, [3.9, 0.35], cock); b = mix(b, [2.75, 0.15], slam); b = mix(b, [0.55, 0.4], drop); b = mix(b, [0.3, 0.3], rel); b = mix(b, [1.15, 2.1], flex);
+        // 灌籃（d：離扣進還有幾秒，compile.js 的 DUNK 給各段的時間）。收球跨兩步、第二步壓低，用力蹬地；
+        // 飛行：前腿膝蓋高高抬起、後腿往後甩開，單手把球高舉往後拉（身體後仰拉滿），另一手往前張開平衡；
+        // 肩膀到籃框的高度時，手從頭上往前往下把球砸進籃框（身體往前壓）→ 身體往下掉到手臂拉直，雙手抓著籃框，腿往前盪再盪回來
+        // → 放手，落地深蹲緩衝，站起來握拳大吼。peak、hangY：扣籃、掛框時身體的高度（照籃框高度和手長算好）
+        const { up: U, hang: Hg, down: Dn, peak, hangY } = ctx.dunk;
+        const d = ctx.lay ?? tau - 0.97, sp = (a, b) => s(seg(d, a, b) * Math.PI), mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+        const s1 = sp(-U - 0.42, -U - 0.2), s2 = sp(-U - 0.2, -U), load = sp(-U - 0.2, -U + 0.07);
+        const v = 1 - seg(d, -U, 0), rise = 1 - v * v, sag = EZ.io(seg(d, 0.05, 0.24)), fall = seg(d, Hg, Hg + Dn) ** 2, land = sp(Hg + Dn - 0.03, Hg + Dn + 0.5);
+        const air = seg(d, -U, -U + 0.1) * (1 - seg(d, Hg + Dn - 0.08, Hg + Dn)), hang = seg(d, 0.05, 0.2) * (1 - seg(d, Hg, Hg + 0.12));
+        p.bodyY = -6 * (s1 + s2) - 24 * load + lerp(peak, hangY, sag) * rise * (1 - fall) - 32 * land;
+        const cock = EZ.io(seg(d, -U + 0.08, -0.24)), slam = EZ.i(seg(d, -0.13, 0)), sway = Math.sin((d - 0.06) * 8.5) * Math.exp(-Math.max(0, d) * 1.6) * hang;
+        p.lean = 0.24 * (1 - EZ.io(seg(d, -U, -U + 0.2))) - 0.24 * cock * (1 - slam) + 0.2 * slam * (1 - sag) - 0.22 * sway + 0.22 * land;
+        const run = 1 - EZ.io(seg(d, -U - 0.03, -U + 0.1)), split = EZ.o(seg(d, -U, -U + 0.24)) * (1 - EZ.io(seg(d, -0.06, 0.14)));
+        p.legF = [lerp((0.65 * s1 - 0.35 * s2) * run, 1.45 * split + 0.12 * (1 - split) + 0.95 * sway, air) * (1 - land) + 0.5 * land, lerp(0.25 + 0.35 * s2 + 0.5 * load, 1.75 * split + 0.3 * (1 - split) + 0.35 * Math.max(0, -sway), air) * (1 - land) + 1.05 * land];
+        p.legB = [lerp((-0.45 * s1 + 0.6 * s2 + 0.15 * load) * run, -0.6 * split - 0.05 * (1 - split) + 0.8 * sway, air) * (1 - land) - 0.4 * land, lerp(0.25 + 0.4 * s1 + 0.6 * load, 0.95 * split + 0.4 * (1 - split), air) * (1 - land) + 1.05 * land];
+        // 手：雙手收球到胸前 → 前手把球往上往後拉到頭後上方、後手往前伸 → 砸（手對準籃框、雙手抓框在 compile.js 算）→ 放手 → 握拳
+        const lift = EZ.io(seg(d, -U - 0.38, -U)), rel = EZ.io(seg(d, Hg, Hg + 0.25)), flex = EZ.o(seg(d, Hg + Dn + 0.28, Hg + Dn + 0.5));
+        let f = mix([0.5, 1.2], [1.05, 1.45], lift); f = mix(f, [4.2, 0.1], cock); f = mix(f, [2.4, 0.1], slam); f = mix(f, [0.7, 0.4], rel); f = mix(f, [1.25, 2.1], flex);
+        let b = mix([0.45, 1.3], [1.0, 1.5], lift); b = mix(b, [1.75, 0.25], cock); b = mix(b, [1.2, 0.5], slam); b = mix(b, [-0.5, 0.4], rel); b = mix(b, [1.15, 2.1], flex);
         p.armF = f; p.armB = b;
-        p.head = -0.3 - 0.15 * cock * (1 - slam) + 0.25 * slam * (1 - rel) + 0.1 * land - 0.2 * flex;
-        p.expr = d < 0 ? 'focus' : ctx.layMiss ? 'wow' : 'happy'; p.mouth = d < 0 ? 0.25 : ctx.layMiss ? 0.4 : 0.55 + 0.35 * flex; break;
+        p.head = -0.28 - 0.1 * cock * (1 - slam) + 0.5 * slam * (1 - rel) + 0.1 * land - 0.2 * flex;
+        p.expr = d < -0.13 ? 'focus' : ctx.layMiss && d > 0.05 ? 'wow' : d < 0.1 ? 'angry' : 'happy'; p.mouth = d < -0.13 ? 0.3 : ctx.layMiss ? 0.4 : 0.6 + 0.35 * flex; break;
       }
       // 上籃（d：離出手還有幾秒，compile.js 給）。收球：最後一下運球收到雙手、護在腰側往胸前抬，跨兩大步（前腳、後腳），第二步壓低準備起跳；
       // 起跳：後腳蹬地、前腳膝蓋往上抬，身體往籃框飛，投籃的手托著球往上伸直、另一手護球再離開，最高點出手（手腕輕輕往上送）；
