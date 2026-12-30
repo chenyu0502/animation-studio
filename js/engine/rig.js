@@ -2,11 +2,12 @@
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
 import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, shootArms, passArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
-import { accessoriesOf, extrasOf, skirtOf, wornOf } from './looks.js';
+import { accessoriesOf, extrasOf, printOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
 import { CRITTERS, critterArt } from './critters.js';
 import { PEEP } from './peeps.js';
+import { isEmblem, print2d } from './print.js';
 
 const dir = (a) => [Math.sin(a), Math.cos(a)];
 const SKIN0 = '#ffd9bf';
@@ -799,6 +800,15 @@ function drawPerson(pt, ch, st, drawProp) {
   const male = ch.look?.gender !== 'female', top = kit?.swim && male ? SKIN : outfit, legUp = kit?.swim && !male ? SKIN : null;
 
   // 呼拉圈：套在腰上繞著轉；後半圈畫在身體後面、前半圈畫在身體前面（手上不再畫）
+  // 衣服圖案（print.js）：a → b 是布料的上下方向，圖案跟著身體傾斜、跟著手臂轉；胸前的圖只印在身體上
+  const print = printOf(ch.look), chest = print && isEmblem(print.kind);
+  const printOn = (P, a, b, size = 34 * S) => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+    print2d(pt.ctx, ch.look, P, tr(a), tr([a[0] + u[1], a[1] - u[0]]), tr([a[0] + u[0], a[1] + u[1]]), size);
+  };
+  const sleeved = print && !chest, pj = sleeved && (ch.look.outfit === 'pajamas' || ['suit', 'tuxedo', 'uniform'].includes(ch.look.outfit)); // 褲子也印：睡衣、西裝
+  const limbOf = (a, b, w, col, k, on, o = {}) => { const P = T(capsulePts(...a, ...b, w)); pt.fill(P, col, { key: key + k, ...o }); if (on) printOn(P, a, b); };
+
   const hoop = st.hold?.kind === 'hulahoop' && p.hula != null ? hulaRing(hip, neck, S, p.hula) : null;
   const ringCol = st.hold?.color ?? '#f04f8a';
   const drawRing = (half) => {
@@ -809,8 +819,8 @@ function drawPerson(pt, ch, st, drawProp) {
   };
   if (hoop) drawRing('back');
   // 後方四肢
-  pt.fill(T(capsulePts(...shB, ...elB, armW)), armUp === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB1', z: 'back' });
-  pt.fill(T(capsulePts(...elB, ...handB, armW * 0.92)), armLo === outfit ? sleeve : shade(SKIN, -0.08), { key: key + 'aB2', z: 'back' });
+  limbOf(shB, elB, armW, armUp === outfit ? sleeve : shade(SKIN, -0.08), 'aB1', sleeved && armUp === outfit, { z: 'back' });
+  limbOf(elB, handB, armW * 0.92, armLo === outfit ? sleeve : shade(SKIN, -0.08), 'aB2', sleeved && armLo === outfit, { z: 'back' });
   const mitt = ch.look ? accessoriesOf(ch.look).find((a) => a.kind === 'mittens') : null;
   // 連指手套：手換成圓圓的毛線手套，手腕一圈反摺
   const drawHand = (h, e, r, col, k) => {
@@ -820,8 +830,8 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T(capsulePts(h[0] - u[0] * r * 0.9 - u[1] * r, h[1] - u[1] * r * 0.9 + u[0] * r, h[0] - u[0] * r * 0.9 + u[1] * r, h[1] - u[1] * r * 0.9 - u[0] * r, r * 0.42, r * 0.42, 8)), shade(mitt.color, -0.2), { key: key + k + 'c' });
   };
   drawHand(handB, elB, 11 * S, shade(SKIN, -0.08), 'hB');
-  pt.fill(T(capsulePts(...hipB, ...kneeB, legW)), shade(legUp ?? pants, -0.15), { key: key + 'lB1' });
-  pt.fill(T(capsulePts(...kneeB, ...footB, legW * 0.92)), shade(legLo ?? pants, -0.15), { key: key + 'lB2' });
+  limbOf(hipB, kneeB, legW, shade(legUp ?? pants, -0.15), 'lB1', pj);
+  limbOf(kneeB, footB, legW * 0.92, shade(legLo ?? pants, -0.15), 'lB2', pj);
   pt.fill(T(ellipsePts(footB[0] + 8 * S, footB[1] - 4 * S, 18 * S, 10 * S, 0, 16)), shoe, { key: key + 'sB' });
   // 手繪繪本風：頭換成 Open Peeps 的手繪頭與表情臉（style.headArt，engine/peeps.js）
   const peep = pt.style.headArt?.(ch, p.expr, p.mouth) ?? null;
@@ -846,7 +856,13 @@ function drawPerson(pt, ch, st, drawProp) {
   // 身體
   // 角色建立的性別：女生身體窄一點、男生寬一點
   const tw = ch.look?.gender === 'female' ? 0.9 : ch.look?.gender === 'male' ? 1.06 : 1;
-  pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12)), top, { key: key + 'torso', role: 'outfit' });
+  const trunk = T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.82), lerp(hip[1], neck[1], 0.82)], 34 * S * tw, 30 * S * tw, 12));
+  pt.fill(trunk, top, { key: key + 'torso', role: 'outfit' });
+  const printTrunk = (t, dx, size) => { const c = along(t, dx); printOn(trunk, c, [c[0] + hip[0] - neck[0], c[1] + hip[1] - neck[1]], size * S); };
+  // 胸前的圖：手垂在胸前會擋住，和領帶一樣等手臂畫完再印；抬手、留長鬍子時照順序印在身體上
+  const lateChest = chest && Math.abs(p.armF[0]) < 0.6 && ch.look.beard !== 'long';
+  if (sleeved && top === outfit) printTrunk(0.6, 0, 34);
+  else if (chest && !lateChest && top === outfit) printTrunk(0.62, 11, 36);
   if (top !== outfit) pt.fill(T(capsulePts(...hip, ...[lerp(hip[0], neck[0], 0.08), lerp(hip[1], neck[1], 0.08)], 34.5 * S * tw, 34 * S * tw, 12)), pants, { key: key + 'trunks', role: 'outfit' }); // 泳褲
   else pt.fill(T(ellipsePts(neck[0], neck[1] + 6 * S, 18 * S, 9 * S, p.lean, 14)), shade(outfit, 0.25), { key: key + 'collar' });
   // 高領毛衣：脖子一圈高領；羽絨外套：毛毛領（頭畫在後面會蓋住上緣）
@@ -873,8 +889,8 @@ function drawPerson(pt, ch, st, drawProp) {
   if (hasEx('puffer')) for (const t of [0.2, 0.38, 0.56, 0.74]) pt.line(T([along(t, -bodyW / S + 3), along(t - 0.03, 0), along(t, bodyW / S - 3)]), shade(outfit, -0.2), 2.5 * S, { key: key + 'puf' + t });
   if (hasEx('pocket')) pt.fill(T([along(0.7, 12), along(0.7, 24), along(0.56, 24), along(0.56, 12)]), shade(hasEx('pocket'), -0.08), { key: key + 'pocket' });
   // 前方腿
-  pt.fill(T(capsulePts(...hipF, ...kneeF, legW)), legUp ?? pants, { key: key + 'lF1' });
-  pt.fill(T(capsulePts(...kneeF, ...footF, legW * 0.92)), legLo ?? pants, { key: key + 'lF2' });
+  limbOf(hipF, kneeF, legW, legUp ?? pants, 'lF1', pj);
+  limbOf(kneeF, footF, legW * 0.92, legLo ?? pants, 'lF2', pj);
   pt.fill(T(ellipsePts(footF[0] + 8 * S, footF[1] - 4 * S, 19 * S, 10 * S, 0, 16)), shoe, { key: key + 'sF' });
   if (skirt) {
     // 裙子：腰到裙長的梯形，下擺依張開的倍數變寬；百褶裙的下擺畫成鋸齒
@@ -883,24 +899,27 @@ function drawPerson(pt, ch, st, drawProp) {
     const n = skirt.pleats ? 8 : 1;
     for (let i = 0; i <= n; i++) { const u = i / n; hem.push([hip[0] + w1 - u * 2 * w1, bot + (skirt.pleats && i % 2 ? -5 * S : 0)]); }
     const col = skirt.color === 'second' ? ch.pants : skirt.color === 'accent' ? ch.look?.accent ?? outfit : outfit;
-    pt.fill(T([[hip[0] - w0, top], [hip[0] + w0, top], ...hem]), col, { key: key + 'skirt', role: 'outfit' });
+    const cloth = T([[hip[0] - w0, top], [hip[0] + w0, top], ...hem]);
+    pt.fill(cloth, col, { key: key + 'skirt', role: 'outfit' });
+    if (sleeved && skirt.color === 'main') printOn(cloth, [hip[0], top], [hip[0], bot]);
     if (hasEx('apron')) pt.fill(T([[hip[0] + w0 * 0.2, top + 2 * S], [hip[0] + w0 + 2 * S, top + 2 * S], [hip[0] + w1 + 2 * S, bot - 8 * S], [hip[0] + w1 * 0.1, bot - 8 * S]]), hasEx('apron'), { key: key + 'apron', role: 'outfit' });
   }
   if (hoop) drawRing('front');
 
   // 頭
   const hc = [neck[0] + Math.sin(p.lean + p.head) * R * 0.86, neck[1] - Math.cos(p.lean + p.head) * R * 0.86];
-  if (peep) drawPeepHead(pt.ctx, peep, tr([neck[0], neck[1] + 2 * S]), R, (p.lean + p.head + (p.rot || 0)) * f, f * Math.sign(p.sx || 1), Math.abs(p.sx ?? 1) * sqX, sq);
+  if (peep) drawPeepHead(pt, peep, tr([neck[0], neck[1] + 2 * S]), R, (p.lean + p.head + (p.rot || 0)) * f, f * Math.sign(p.sx || 1), Math.abs(p.sx ?? 1) * sqX, sq, ch, SKIN);
   else {
     drawHair(pt, ch, T, hc, R, p, 'back');
     pt.fill(T(circlePts(hc[0], hc[1], R, 40)), SKIN, { key: key + 'head', role: 'skin' });
-    const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]);
-    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f, eye: ch.look?.eyes, gender: ch.look?.gender, brow: ch.hairColor });
+    const eyeC = tr([hc[0] + R * 0.2, hc[1] + R * 0.12]), beard = ch.look?.beard ?? 'none';
+    if (beard !== 'none') drawBeard(pt, beard, ch.hairColor, SKIN, ([x, y]) => tr([hc[0] + R * (0.3 + x), hc[1] + R * (0.52 + y)]), key);
+    pt.face(eyeC[0], eyeC[1], R / 60, f * Math.sign(p.sx || 1), p.expr, p.mouth, { key, t: st.t, kind: 'person', rot: (p.rot || 0) * f, eye: ch.look?.eyes, gender: ch.look?.gender, blush: !['full', 'long'].includes(beard), brow: ch.hairColor });
     drawHair(pt, ch, T, hc, R, p, 'front');
   }
   // 前方手臂與手上的東西
-  pt.fill(T(capsulePts(...shF, ...elF, armW)), armUp, { key: key + 'aF1' });
-  pt.fill(T(capsulePts(...elF, ...handF, armW * 0.92)), armLo, { key: key + 'aF2' });
+  limbOf(shF, elF, armW, armUp, 'aF1', sleeved && armUp === outfit);
+  limbOf(elF, handF, armW * 0.92, armLo, 'aF2', sleeved && armLo === outfit);
   const hand = tr(p.kiteB ? handB : handF); // 放風箏而風箏在身後：用後手拉線
   if (st.hold && drawProp && !hoop) drawProp(st.hold, hand[0], hand[1], S, f);
   // 手提包：掛在前面的手下面（手上拿著東西時不畫）；先畫包包，手指再蓋在握把上
@@ -914,6 +933,7 @@ function drawPerson(pt, ch, st, drawProp) {
     pt.fill(T(circlePts(w[0], w[1], 5 * S, 12)), '#ece6d6', { key: key + 'watchF' });
     pt.line(T(circlePts(w[0], w[1], 5 * S, 12)), '#c9a646', 1.6 * S, { key: key + 'watchR', noJitter: true });
   }
+  if (lateChest && top === outfit) printTrunk(0.62, 11, 36);
   // 運動服：前面的手臂、腿外側一條直條；拉鍊；睡衣、大衣的扣子；大衣翻領
   if (hasEx('stripes')) {
     const c = hasEx('stripes');
@@ -959,11 +979,17 @@ function drawPerson(pt, ch, st, drawProp) {
  * Open Peeps 的頭：圖上脖子的位置對齊骨架的脖子，臉型寬度約 1.55 個頭半徑（頭髮會再大一圈）；
  * 依頭的角度旋轉、面向左時鏡射，再疊上表情臉（臉在頭圖裡的位置固定）。
  */
-function drawPeepHead(ctx, { head: Hd, face: Fc }, at, R, angle, dirX, kx, ky) {
-  const k = (1.55 * R) / Hd.skinW;
+function drawPeepHead(pt, { head: Hd, face: Fc }, at, R, angle, dirX, kx, ky, ch, skin) {
+  const { ctx } = pt, k = (1.55 * R) / Hd.skinW, beard = ch.look?.beard ?? 'none';
   ctx.save();
   ctx.translate(at[0], at[1]); ctx.rotate(angle); ctx.scale(dirX * k * kx, k * ky);
   ctx.drawImage(Hd.img, -Hd.neckX, -Hd.neckY, Hd.w, Hd.h);
+  if (beard !== 'none') {
+    // 鬍子畫在頭和臉之間；座標換成頭圖的單位（嘴巴在臉圖的下半部）
+    // 手繪頭的臉比較窄、頭髮固定是黑色（爺爺是白髮）：鬍子縮窄一點，顏色跟著頭髮
+    const u = (Hd.skinW / 1.55) * 0.76, col = /^old-/.test(ch.voice ?? '') ? ch.hairColor : '#1c1a1e';
+    drawBeard(pt, beard, col, skin, ([x, y]) => [PEEP.faceX + PEEP.faceW * PEEP.mouthX - Hd.neckX + x * u, PEEP.faceY + PEEP.faceH * PEEP.mouthY - Hd.neckY + y * u], ch.id);
+  }
   ctx.drawImage(Fc.img, PEEP.faceX - Hd.neckX, PEEP.faceY - Hd.neckY, Fc.w, Fc.h);
   ctx.restore();
 }
@@ -987,6 +1013,24 @@ function smoothPts(P, n = 6) {
  * 雙馬尾、辮子（2D）。layer 'behind'：畫在身體後面（辮子、雙辮子後面那條）；
  * 'over'：畫在身體前面、頭後面（雙馬尾、雙辮子前面那條垂在胸前）。座標以頭的半徑為單位，跟著頭轉。
  */
+/**
+ * 2D 的鬍子（looks.js 的 BEARDS）：畫在頭和表情臉之間。at 把臉的座標（嘴巴是原點、往前 +x、往下 +y、單位是頭的半徑）換成畫面座標；
+ * 落腮鬍在嘴巴的地方留一塊皮膚，才看得到表情。
+ */
+function drawBeard(pt, kind, col, skin, at, key) {
+  const fill = (P, c, k, o = {}) => pt.fill(smoothPts(P, 5).map(at), c, { key: key + k, role: 'hair', ...o });
+  const stache = (w, h) => fill([[0, -0.2], [w * 0.5, -0.21 - h * 0.2], [w, -0.04], [w * 0.5, -0.1 + h * 0.2], [0, -0.1], [-w * 0.5, -0.1 + h * 0.2], [-w, -0.04], [-w * 0.5, -0.21 - h * 0.2], [0, -0.2]], col, 'bdM', { outline: false });
+  if (kind === 'mustache') return stache(0.4, 0.4);
+  if (kind === 'goatee') { fill([[-0.13, 0.17], [0.13, 0.17], [0.17, 0.36], [0.06, 0.66], [-0.06, 0.6], [-0.17, 0.36], [-0.13, 0.17]], col, 'bdG'); return stache(0.3, 0.25); }
+  // 沿著臉頰的外緣（頭的圓往外一點點），上緣從鬢角彎到嘴巴上方
+  const rim = [], cx = -0.3, cy = -0.52, long = kind === 'long';
+  for (let i = 0; i <= 12; i++) { const a = (0.04 + (i / 12) * 0.82) * Math.PI, d = 1.02 + (long ? 0.75 : 0.06) * Math.sin(Math.PI * (i / 12)) ** (long ? 2.5 : 1); rim.push([cx + Math.cos(a) * d, cy + Math.sin(a) * d]); }
+  const shape = [...rim, [-0.95, -0.3], [-0.62, -0.12], [-0.3, -0.24], [0, -0.26], [0.3, -0.22], [0.58, -0.26], rim[0]];
+  if (kind === 'stubble') return fill(shape, col, 'bdS', { alpha: 0.28, outline: false, flat: true });
+  fill(shape, col, 'bdF');
+  fill([[-0.24, 0.03], [0, -0.09], [0.24, 0.03], [0.17, 0.2], [0, 0.25], [-0.17, 0.2], [-0.24, 0.03]], skin, 'bdL', { outline: false, flat: true });
+}
+
 function drawTails(pt, ch, T, hc, R, p, layer) {
   const c = ch.hairColor, k = ch.id + 'tl', a = p.lean + p.head, cs = Math.cos(a), sn = Math.sin(a);
   const P = (x, y) => [hc[0] + (x * cs - y * sn) * R, hc[1] + (x * sn + y * cs) * R];

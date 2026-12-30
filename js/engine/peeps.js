@@ -31,7 +31,7 @@ const FACES = {
   yum: ['eating-happy', 'eating-happy'], love: ['loving-grin-1', 'loving-grin-1'],
 };
 // 臉在頭圖裡的位置（Sketch 元件「a person」量出來的，頭 473×567、臉 289×293）
-export const PEEP = { headW: 473, headH: 567, faceX: 159, faceY: 186, faceW: 289, faceH: 293 };
+export const PEEP = { headW: 473, headH: 567, faceX: 159, faceY: 186, faceW: 289, faceH: 293, mouthX: 0.55, mouthY: 0.75 }; // mouthX、mouthY：嘴巴在臉圖裡的位置（比例）
 const SKIN_SRC = '#d08b5b';
 const RES = 0.5; // 點陣化解析度（相對 Sketch 的單位）；頭在畫面上大約 200 像素寬，夠用
 

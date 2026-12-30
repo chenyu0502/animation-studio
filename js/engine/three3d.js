@@ -8,6 +8,7 @@ import { CHAR_SCALE, EZ, GROUND, SHOT_REL, passArms, shootArms, clamp, lerp, sup
 export { supLift, PEDAL_STROKE };
 import { SEA_K, SEA_Y } from './compile.js';
 import { SEAT_H, SIZES, sizeK } from './script.js';
+import { print3d } from './print.js';
 import { FABRICS, FULL_HELMET, HEADWEAR, OUTFIT_HIDE, OUTFIT_SLOTS, accessoriesOf, extrasOf, hairPlan, lookModel, normalizeLook, skirtOf } from './looks.js';
 import { dressHead, shapeBody } from './hair3d.js';
 import { CREATURES, clipKey, creatureChoices, lenCap } from './creatures3d.js';
@@ -495,6 +496,11 @@ export function makeInstance(a) {
   for (const w of a.wear ?? []) if (!ex.some((e) => e[0] === w.kind)) ex.push([w.kind, w.color]);
   const skirtShape = sk ? addSkirt(THREE, root, bones, box, sk, L[sk.color], FABRICS[L.fabric]) : null;
   if (ex.length) addExtras(THREE, root, bones, box, ex, skirtShape);
+  if (L && L.pattern !== 'none') {
+    // 衣服圖案：印在主色的材質上（睡衣連褲子）；被當成皮膚的（泳褲的上身）不印
+    const names = Object.keys(recolor).filter((n) => recolor[n][1] && (recolor[n][0] === L.main && OUTFIT_SLOTS[L.outfit]?.[0].includes(n) || L.outfit === 'pajamas' && n === 'Pants'));
+    print3d(THREE, root, bones, box.max.y - box.min.y, L, names, sk?.color === 'main' ? skirtShape : null);
+  }
   // 裙子跟腿彎的基準用站著待機的姿勢量（預設姿勢兩腿角度不一樣，一腳本來就往前抬）
   let rig = null;
   if (skirtShape && actions.Idle) {

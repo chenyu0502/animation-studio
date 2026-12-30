@@ -469,7 +469,7 @@ function dressUp(chars, props, actions, scene, weather) {
       hair: hairSet ? c.hair : (FEMALE_VOICES.has(voice) ? ['long', 'ponytail', 'bob'] : ['short', 'spiky', 'buzz'])[i % 3], hairColor: c.hairColor,
     };
     // 款式換了，配色重來：沒有外觀的人物用原本的上衣顏色當主色（每個人顏色不同，分得出誰是誰）
-    const look = normalizeLook({ ...base, outfit, main: undefined, second: undefined, accent: undefined, fabric: undefined, voice: VOICE_PRESETS[voice] ? voice : base.voice });
+    const look = normalizeLook({ ...base, outfit, main: undefined, second: undefined, accent: undefined, fabric: undefined, pattern: undefined, patternColor: undefined, voice: VOICE_PRESETS[voice] ? voice : base.voice });
     // 主色：沒有外觀的人物用上衣顏色，班底用原本服裝的主色（每個人顏色不同，分得出誰是誰）
     const main = c.look ? c.look.main ?? c.color : c.color;
     if (main) {

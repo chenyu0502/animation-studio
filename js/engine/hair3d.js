@@ -248,6 +248,7 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
   const H = measureHead(THREE, root, head);
   if (!H) return;
   paintFace(THREE, H, look);
+  shaveModel(THREE, root, H);
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true, ...o });
   const parts = new THREE.Group();
   // 局部座標：原點在頭的中心，+z 朝臉前方，單位是頭的半徑
@@ -375,6 +376,7 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
       add(geo, curlMat[i % 2], [x * 1.08, y * 1.08 + 0.04, z * 1.08 - 0.03], [k, k, k], [i, i * 2, 0]);
     }
   }
+  if (look.beard !== 'none' && sk) growBeard(THREE, sk.skin, parts, add, mat, look, { mouth: eyeBot - 0.3, ear: eyeBot + 0.05 });
   // ---- 頭上的配件：眼鏡、墨鏡、耳機、帽子（looks.js 的 accessoriesOf，可以同時戴好幾個）
   for (const acc of accs) {
     if (acc.where !== 'head') continue;
@@ -477,6 +479,79 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     }
   }
   head.attach(parts);
+}
+
+/** 牛仔模型自帶一撇八字鬍（和帽子同一種材質）：帽子材質裡低於眼睛上緣、在臉前面的三角形拿掉，鬍子一律由外觀的 beard 決定 */
+function shaveModel(THREE, root, H) {
+  const eyeY = Math.max(H.sides[0].eye.max.y, H.sides[1].eye.max.y), v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !/^Hat/.test(o.material?.name ?? '')) return;
+    const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count, keep = [];
+    for (let t = 0; t + 2 < n; t += 3) {
+      const ids = [0, 1, 2].map((k) => (g.index ? g.index.getX(t + k) : t + k));
+      const low = ids.every((i) => { o.getVertexPosition(i, v); o.localToWorld(v); return v.y < eyeY && v.y > H.c.y - H.r.y * 1.1 && Math.abs(v.x - H.c.x) < H.r.x * 0.7 && v.z > H.c.z; });
+      if (!low) keep.push(...ids);
+    }
+    if (keep.length < n) { o.geometry = g.clone(); o.geometry.setIndex(keep); }
+  });
+}
+
+/**
+ * 鬍子（looks.js 的 BEARDS）：從外面往頭的中心軸打光線，量出臉的表面，鬍子沿著表面長出一層（邊緣貼著臉、中間鼓起來）。
+ * 局部座標同 parts：原點在頭中心、+z 朝臉前方；mouth 嘴巴高度、ear 鬢角的高度。
+ */
+function growBeard(THREE, skin, parts, add, mat, look, { mouth, ear }) {
+  parts.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(), V3 = THREE.Vector3;
+  /** 角度 a（0 是正面）、高度 y 的臉部表面離中心軸多遠；沒打到回 null */
+  const surf = (a, y) => {
+    const from = parts.localToWorld(new V3(Math.sin(a) * 2.2, y, Math.cos(a) * 2.2)), to = parts.localToWorld(new V3(0, y, 0));
+    ray.set(from, to.clone().sub(from).normalize()); ray.far = from.distanceTo(to);
+    const h = ray.intersectObject(skin, false)[0];
+    if (!h) return null;
+    const p = parts.worldToLocal(h.point.clone());
+    return Math.hypot(p.x, p.z);
+  };
+  /** 下巴的底：往下找到表面突然縮進去（變成脖子）的高度 */
+  const chinAt = (a) => { const r0 = surf(a, mouth) ?? 0.9; let y = mouth; while (y > mouth - 1.1) { const r = surf(a, y - 0.04); if (r === null || r < r0 * 0.72) break; y -= 0.04; } return y; };
+  const kind = look.beard, hair = new THREE.Color(look.hairColor);
+  const m = kind === 'stubble' ? mat(hair.lerp(new THREE.Color(look.skin), 0.45), { roughness: 1 }) : mat(hair, { roughness: 0.95 });
+  m.side = THREE.DoubleSide;
+  /** 一片貼著臉的鬍子：左右 ±wide 弧度，top(u) 上緣高度（u 0 正面～1 最旁邊），thick 中間鼓起多少，drop 下巴往下多長 */
+  const patch = (wide, top, thick, drop = 0) => {
+    const nx = 20, ny = 8, pos = [], idx = [];
+    for (let i = 0; i <= nx; i++) {
+      const w = (i / nx) * 2 - 1, a = w * wide, y1 = top(Math.abs(w)), chin = Math.min(chinAt(a), y1 - 0.05), y0 = chin - drop * Math.cos(w * Math.PI / 2) ** 1.5;
+      let last = 0.85;
+      for (let j = 0; j <= ny; j++) {
+        const v = j / ny, y = y1 + (y0 - y1) * v, low = Math.max(0, (chin - y) / Math.max(0.01, drop)); // low：垂到下巴以下多少
+        const r = surf(a, Math.max(y, chin + 0.02)) ?? last; last = r;
+        const puff = thick * Math.sin(Math.PI * Math.min(1, 0.08 + v * 0.92)) ** 0.5 * Math.min(1, (1 - Math.abs(w)) * 5);
+        // 最下面一排收到下巴底下，看不到開口
+        const rr = j === ny ? r * 0.72 : r + 0.012 + puff;
+        pos.push(Math.sin(a) * rr * (1 - 0.45 * low), j === ny ? y - thick * 0.6 : y, Math.cos(a) * rr);
+      }
+    }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const p = i * (ny + 1) + j, q = p + ny + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    add(g, m, [0, 0, 0]);
+  };
+  /** 嘴唇上面的鬍子：左右各一撇，中間粗、尾端細，尾端垂下 sag */
+  const stache = (wide, r0, sag) => {
+    for (const sx of [1, -1]) {
+      const pts = [0.02, 0.35, 0.7, 1].map((u) => { const a = sx * u * wide, y = mouth + 0.13 - sag * Math.sin(u * 2.6); return new V3(Math.sin(a) * ((surf(a, y) ?? 0.95) + 0.02), y, Math.cos(a) * ((surf(a, y) ?? 0.95) + 0.02)); });
+      const curve = new THREE.CatmullRomCurve3(pts), seg = 10, rad = 7, g = new THREE.TubeGeometry(curve, seg, 1, rad, false), p = g.attributes.position, c = new V3(), v = new V3();
+      for (let i = 0; i <= seg; i++) { curve.getPointAt(i / seg, c); const k = r0 * (1 - (i / seg) ** 1.6 * 0.85); for (let j = 0; j <= rad; j++) { const n = i * (rad + 1) + j; v.fromBufferAttribute(p, n).sub(c).multiplyScalar(k).add(c); p.setXYZ(n, v.x, v.y, v.z); } }
+      g.computeVertexNormals(); add(g, m, [0, 0, 0]);
+    }
+  };
+  // 上緣：正面在嘴巴下面，越往旁邊越高，接到鬢角
+  const jaw = (u) => mouth - 0.1 + (ear - mouth + 0.1) * Math.max(0, (u - 0.18) / 0.82) ** 0.8;
+  if (kind === 'mustache') stache(0.56, 0.11, 0.08);
+  else if (kind === 'goatee') { stache(0.4, 0.075, 0.07); patch(0.36, () => mouth - 0.12, 0.08, 0.3); }
+  else if (kind === 'stubble') patch(1.45, (u) => Math.max(jaw(u), mouth + 0.16 - u * 0.5), 0.012);
+  else { stache(0.5, 0.11, 0.09); patch(1.4, jaw, kind === 'long' ? 0.12 : 0.1, kind === 'long' ? 1.15 : 0.08); }
 }
 
 /** 幾何座標的哪一軸和世界座標的某一軸最相關（絕對相關係數最大） */

@@ -12,6 +12,15 @@ export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: 
 export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
 /** 髮型（pigtails 是舊資料的鍵，現在畫成雙髮髻） */
 export const HAIR_STYLES = { short: '短髮', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', twintails: '雙馬尾', braid: '辮子', braids: '雙辮子', curly: '捲髮', wavy: '波浪捲', bald: '光頭' };
+/** 鬍子（顏色跟髮色）：3D 在 hair3d.js 的 growBeard，2D 在 rig.js 的 drawBeard */
+export const BEARDS = { none: '無', stubble: '鬍渣', mustache: '八字鬍', goatee: '山羊鬍', full: '落腮鬍', long: '長鬍子' };
+/** 衣服圖案（印在上衣、洋裝的主色上）：[名稱, all 滿版｜chest 胸前]；圖樣在 print.js */
+export const PATTERNS = {
+  none: ['素面', null], stripes: ['橫條紋', 'all'], pinstripe: ['直條紋', 'all'], plaid: ['格紋', 'all'], dots: ['圓點', 'all'], floral: ['碎花', 'all'], camo: ['迷彩', 'all'],
+  star: ['星星', 'chest'], heart: ['愛心', 'chest'], bolt: ['閃電', 'chest'], smile: ['笑臉', 'chest'], flower: ['花朵', 'chest'], badge: ['圓形標誌', 'chest'],
+};
+/** 要印的圖案與顏色；素面回 null */
+export const printOf = (look) => (PATTERNS[look?.pattern]?.[1] ? { kind: look.pattern, color: look.patternColor } : null);
 /** 有帽子或頭盔的服裝：3D 的髮型照樣換，帽子裡面的頭髮拿掉（engine/hair3d.js） */
 export const HEADWEAR = new Set(['pirate', 'elf', 'worker', 'cowboy', 'mage', 'classy', 'knight', 'soldier']);
 /** 整個包住頭的頭盔（騎士）：不做頭髮，也不加臉部細節，免得穿出頭盔 */
@@ -127,7 +136,7 @@ export const GENDER_STYLE = {
 const styleOf = (look) => (look ? GENDER_STYLE[look.outfit]?.[look.gender === 'female' ? 'female' : 'male'] ?? null : null);
 export const skirtOf = (look) => styleOf(look)?.skirt ?? null;
 /** 配件：[[種類, 實際顏色, 只有 2D 畫]]；flat 為 false 時（3D）略過只有 2D 畫的 */
-export const extrasOf = (look, flat = true) => (styleOf(look)?.extras ?? []).filter((e) => flat || e[2] !== '2d').map(([k, c, d]) => [k, c.startsWith('#') ? c : look[c], d === '2d']);
+export const extrasOf = (look, flat = true) => (styleOf(look)?.extras ?? []).filter((e) => (flat || e[2] !== '2d') && !(e[0] === 'knitband' && printOf(look))).map(([k, c, d]) => [k, c.startsWith('#') ? c : look[c], d === '2d']);
 
 /** 各模型的材質名稱：哪些是主色、輔色、點綴（換色時用） */
 export const OUTFIT_SLOTS = {
@@ -207,6 +216,8 @@ export const PALETTES = {
 const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : d);
 const pick = (v, table, d) => (Object.hasOwn(table, v) ? v : d);
 
+const colorGap = (a, b) => [1, 3, 5].reduce((t, i) => t + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0);
+
 /** 整理成固定欄位（缺的補預設值）；給角色建立頁、劇本、AI 回來的資料共用 */
 export function normalizeLook(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -229,11 +240,15 @@ export function normalizeLook(raw = {}) {
     fabric: pick(swapped ? null : r.fabric, FABRICS, OUTFITS[outfit][4]),
     main: hex(swapped ? null : r.main, m), second: hex(swapped ? null : r.second, s), accent: hex(swapped ? null : r.accent, a),
     shoes: hex(r.shoes, '#3a2a22'),
+    beard: pick(r.beard, BEARDS, 'none'),
+    pattern: pick(r.pattern, PATTERNS, 'none'),
     // 配件可以同時選好幾個；舊資料的 accessory（單選）也認得
     accessories: normalizeAccessories(r.accessories ?? r.accessory),
     // 固定的配音聲音（VOICE_PRESETS 的 id）；null 表示依性別與年齡自動分配
     voice: VOICE_PRESETS[r.voice] ? r.voice : null,
   };
+  // 圖案顏色沒給時：用點綴色；和主色太接近就看主色深淺改用白色或深色
+  look.patternColor = hex(r.patternColor, colorGap(look.accent, look.main) > 200 ? look.accent : colorGap(look.main, '#ffffff') > 200 ? '#ffffff' : '#3a4256');
   look.hk = +(AGES[age][1] * HEIGHTS[look.height][1]).toFixed(3);
   look.wk = BUILDS[look.build][1];
   return look;
@@ -312,5 +327,6 @@ export function describeLook(look) {
   const accs = look.accessories ?? [], name = (k) => ACCESSORIES[k][0];
   const worn = accs.filter((k) => !['backpack', 'handbag'].includes(k)).map(name);
   const acc = (worn.length ? `，戴${worn.join('、')}` : '') + (accs.includes('backpack') ? '，揹背包' : '') + (accs.includes('handbag') ? '，提著手提包' : '');
-  return `${who}，${HAIR_STYLES[look.hair]}，穿${outfitName(look.outfit, look.gender)}${acc}`;
+  const beard = BEARDS[look.beard] && look.beard !== 'none' ? `，${BEARDS[look.beard]}` : '', print = printOf(look) ? PATTERNS[look.pattern][0] : '';
+  return `${who}，${HAIR_STYLES[look.hair]}${beard}，穿${print}${outfitName(look.outfit, look.gender)}${acc}`;
 }

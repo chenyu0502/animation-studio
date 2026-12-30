@@ -90,7 +90,7 @@ export function defaultFace(pt, x, y, s, f, expr, mouth, o = {}) {
   else if (expr === 'think' || expr === 'sly') line([[mx - 7 * s, my + 2 * s], [mx + 7 * s, my - 1 * s]], 3.5 * s);
   else arc(mx, my - 4 * s, 9 * s, Math.PI * 0.2, Math.PI * 0.8, 3.5 * s);
   // 腮紅與眼淚
-  if (o.kind === 'person' && expr !== 'angry') for (const cx of ex) pt.fill(ellipsePts(cx - 2 * s * f, 18 * s, 9 * s, 5 * s, 0, 12), '#ff8f8f', { key: o.key + 'bl' + cx, outline: false, flat: true, alpha: 0.45 });
+  if (o.kind === 'person' && expr !== 'angry' && o.blush !== false) for (const cx of ex) pt.fill(ellipsePts(cx - 2 * s * f, 18 * s, 9 * s, 5 * s, 0, 12), '#ff8f8f', { key: o.key + 'bl' + cx, outline: false, flat: true, alpha: 0.45 });
   if (expr === 'cry') for (const cx of ex) { const d = ((o.t * 1.6) % 1) * 30 * s; pt.fill(ellipsePts(cx, 10 * s + d, 4 * s, 7 * s, 0, 10), '#8fd0f4', { key: o.key + 'tear' + cx, outline: false, flat: true }); }
   ctx.restore();
 }

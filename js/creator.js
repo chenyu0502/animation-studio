@@ -1,7 +1,7 @@
 // 角色建立：像 RPG 開場建角色一樣設定外觀，存成「演員班底」，之後生成動畫時可以指定讓他們上場。
 // 外觀資料與規則在 engine/looks.js；3D 預覽用 three3d.js 的同一套模型與換色，和動畫裡看到的一致。
 import {
-  ACCESSORIES, AGES, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, SKIN_TONES,
+  ACCESSORIES, AGES, BEARDS, BUILDS, EYE_TONES, FABRICS, GENDERS, HAIR_STYLES, HAIR_TONES, HEIGHTS, OUTFITS, PALETTES, PATTERNS, SKIN_TONES,
   VOICE_PRESETS, describeLook, lookModel, normalizeLook, outfitName, outfitsFor, voiceOf,
 } from './engine/looks.js';
 import { decodePcm } from './engine/voice.js';
@@ -120,15 +120,17 @@ export function initCreator({ store, uid, onChange, speak, readLook }) {
       row('膚色', swatches('skin', SKIN_TONES)),
       row('髮型', radios('hair', HAIR_STYLES)),
       row('髮色', swatches('hairColor', HAIR_TONES)),
+      row('鬍子', radios('beard', BEARDS)),
       row('瞳孔', swatches('eyes', EYE_TONES)),
       row('聲音', el('div', { className: 'voice-pick' }, [voiceSel, voiceTry, voiceMsg])),
     ]),
     fieldset('穿搭風格', [
       row('服裝', outfitSel),
       row('材質', fabricSel),
+      row('圖案', radios('pattern', PATTERNS)),
       row('配件', accBox),
       row('配色偏好', paletteBox),
-      row('細部配色', el('div', { className: 'color-picks' }, [colorPick('main', '主色'), colorPick('second', '輔色'), colorPick('accent', '點綴'), colorPick('shoes', '鞋子')])),
+      row('細部配色', el('div', { className: 'color-picks' }, [colorPick('main', '主色'), colorPick('second', '輔色'), colorPick('accent', '點綴'), colorPick('shoes', '鞋子'), colorPick('patternColor', '圖案')])),
     ]),
   );
 
@@ -295,13 +297,13 @@ export function initCreator({ store, uid, onChange, speak, readLook }) {
     clearPhoto();
     const r = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
     const rv = (o) => o[r(o)];
-    const gender = r(GENDERS), outs = outfitsFor(gender), outfit = outs[Math.floor(Math.random() * outs.length)];
+    const gender = r(GENDERS), age = r(AGES), outs = outfitsFor(gender), outfit = outs[Math.floor(Math.random() * outs.length)];
     const pal = Math.random() < 0.5 ? rv(PALETTES) : OUTFITS[outfit][3];
     // 髮型：三分頭只抽給男生、單馬尾只抽給女生（手動選不限）
     const hairs = Object.keys(HAIR_STYLES).filter((h) => gender === 'female' ? h !== 'buzz' : !['ponytail', 'twintails', 'braid', 'braids'].includes(h));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
-    S.look = normalizeLook({ gender, age: r(AGES), height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.12) });
+    S.look = normalizeLook({ gender, age, height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), beard: gender === 'male' && ['adult', 'elder'].includes(age) && Math.random() < 0.4 ? r(BEARDS) : 'none', pattern: Math.random() < 0.4 ? r(PATTERNS) : 'none', hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.12) });
     sync();
   };
   function reset() {

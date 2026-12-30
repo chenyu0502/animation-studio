@@ -2495,3 +2495,17 @@ test('從圖片建立：縮小時長邊不超過上限、不放大；只挑圖�
   assert.equal(imageFrom({ files: [] }), null);
   assert.equal(imageFrom(null), null);
 });
+
+test('鬍子與衣服圖案：外觀欄位整理、描述、圖案顏色看得出來、換活動服裝時不印', async () => {
+  const { BEARDS, PATTERNS, describeLook, normalizeLook, printOf } = await import('../js/engine/looks.js');
+  const L = normalizeLook({ beard: 'full', pattern: 'plaid', main: '#202020', accent: '#222222' });
+  assert.equal(L.beard, 'full'); assert.deepEqual(printOf(L), { kind: 'plaid', color: '#ffffff' });
+  assert.equal(normalizeLook({ pattern: 'dots', main: '#ffffff', accent: '#f0f0f0' }).patternColor, '#3a4256');
+  assert.match(describeLook(L), /落腮鬍，穿格紋/);
+  const old = normalizeLook({ beard: 'toString', pattern: 'x' }); // 舊角色、不認得的值
+  assert.equal(old.beard, 'none'); assert.equal(printOf(old), null); assert.equal(printOf(undefined), null);
+  assert.ok(Object.keys(BEARDS).length > 3 && Object.values(PATTERNS).filter((p) => p[1]).length > 8);
+  const { script } = normalizeScript({ scene: 'beach', duration: 8, characters: [{ id: 'a', name: '爸爸', x: 40, look: { pattern: 'stripes', beard: 'goatee' } }], actions: [{ t: 1, who: 'a', do: 'swim', dur: 4 }] });
+  const look = script.characters[0].look;
+  assert.equal(look.beard, 'goatee'); if (look.outfit === 'swimsuit') assert.equal(look.pattern, 'none');
+});
