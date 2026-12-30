@@ -1972,7 +1972,8 @@ test('灌籃：切入收球跨兩步、單手把球舉到頭後面，飛到籃�
   assert.equal(charState(m, 'a', air.t1 - 0.05).pose.expr, 'happy');
 });
 
-test('快攻：抄到球後全速推進運球（球推在身體前面），接上籃；被抄的人從後面追，晚一步到、彎腰喘氣', () => {
+test('快攻：抄到球後全速推進運球（球推在身體前面），接上籃；被抄的人從後面追，晚一步到、彎腰喘氣', async () => {
+  const { planShots } = await import('../js/engine/cinema/director.js');
   const r = normalizeScript({ title: '快攻', scene: 'park', duration: 7,
     characters: [{ id: 'a', name: '阿明', x: 22 }, { id: 'b', name: '小華', x: 12 }], props: [{ id: 'bb', kind: 'basketball', holder: 'b' }, { id: 'h', kind: 'hoop', x: 93 }],
     actions: [{ t: 0.3, who: 'b', do: '運球', prop: 'bb', dur: 2 }, { t: 0.5, who: 'a', do: '抄截', target: 'b' }, { t: 2.4, who: 'a', do: '快攻', prop: 'bb' }] });
@@ -1993,6 +1994,16 @@ test('快攻：抄到球後全速推進運球（球推在身體前面），接�
   assert.ok((m.placeAt('b', wd.t0 + 0.5).x - m.placeAt('a', wd.t0 + 0.5).x) * side > 150, '停在後面');
   const w = charState(m, 'b', wd.t0 + 0.8);
   assert.ok(w.pose.lean > 0.45 && w.crouch3d.lean < -0.3);
+  // 劇本自己寫「追」：一樣換成快攻的追法，不會貼到灌籃的人身上
+  const r3 = normalizeScript({ title: '快攻', scene: 'park', duration: 7, characters: [{ id: 'a', name: '阿明', x: 20 }, { id: 'b', name: '小華', x: 6 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 88 }],
+    actions: [{ t: 0.4, who: 'a', do: '快攻灌籃', prop: 'bb' }, { t: 0.6, who: 'b', do: 'chase', target: 'a', dur: 2.5 }] });
+  const c3 = r3.script.actions.filter((a) => a.do === 'chase'), m3 = compile(r3.script), w3 = m3.segs.b.find((s) => s.act === 'winded');
+  assert.ok(c3.length === 1 && c3[0].fbChase === 'a' && w3);
+  // 3D 電影風：扣籃、掛框時鏡頭拍全景（人和籃框），不會切去拍追的人
+  const tr3 = m3.segs.a.find((s) => s.act === 'dunk').tr;
+  for (const d of [0, 0.3, 0.8]) assert.ok(['establish', 'wide'].includes(planShots(m3).findLast((s) => s.t0 <= tr3 + d).type));
+  assert.ok(m3.placeAt('a', w3.t0 + 0.3).x - m3.placeAt('b', w3.t0 + 0.3).x > 150);
   // 沒有可以追的人：只有快攻
   const m2 = normalizeScript({ title: '快攻', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 20 }],
     props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }], actions: [{ t: 0.5, who: 'a', do: 'fast break', prop: 'bb' }] });

@@ -693,16 +693,19 @@ export function ballGames(chars, props, actions, duration) {
       else if (b.t >= a.t && b.t < a.t + a.dur) b.t = +(a.t + a.dur).toFixed(2);
     }
   }
-  // 快攻：時間至少給到 3 秒（全速推進再上籃）；被抄、被搶到籃板的人（或 target）從後面追，
+  // 快攻：時間至少給到 3 秒（全速推進再上籃）；劇本寫好追他的人（chase）、被抄、被搶到籃板的人（或 target）從後面追，
   // 晚一步才到，停在他後面喘氣（compile.js 的 FB）。追的人那段時間有別的事（防守以外）就不追
   for (const a of actions.filter((b) => b.do === 'shoot' && b.fastbreak)) {
     a.dur = +Math.max(a.dur, Math.min(3.2, duration - a.t)).toFixed(2);
     const isP = (id) => id && id !== a.who && people.some((c) => c.id === id);
-    const c = [a.target, actions.filter((b) => b.stealBy === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who,
+    // 劇本已經寫「追他」：一般的追逐會一路貼到人身上，換成快攻的追法
+    const mine = actions.filter((b) => b.do === 'chase' && !b.fbChase && b.target === a.who && b.t < a.t + a.dur && b.t + b.dur > a.t && isP(b.who));
+    const c = [a.target, mine[0]?.who, actions.filter((b) => b.stealBy === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who,
       actions.filter((b) => b.do === 'shoot' && b.rebBy?.[0] === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who].find(isP);
     delete a.target;
     if (!c) continue;
     const t0 = +(a.t + 0.35).toFixed(2), t1 = a.t + a.dur;
+    for (const b of mine) if (b.who === c) { if (b.t < t0 - 0.3) b.dur = +(t0 - b.t).toFixed(2); else b.dur = 0; }
     if (actions.some((b) => b.who === c && b.do !== 'guard' && b.do !== 'idle' && b.t < t1 - 0.05 && b.t + b.dur > t0 + 0.05)) continue;
     for (const b of actions.filter((b) => b.who === c && b.do === 'guard' && b.t < t1 && b.t + b.dur > t0)) {
       if (b.t < t0) b.dur = +Math.max(0.2, t0 - b.t).toFixed(2); else b.dur = 0;
