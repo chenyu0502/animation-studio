@@ -43,7 +43,9 @@ const BOX = { gap: 112 };
 const LAY = { gather: 330, take: 175, land: 55, steps: 0.42, up: 0.33, down: 0.3, after: 0.65 };
 /** 灌籃：收球的地方、起跳的地方、扣籃時人在籃框前多遠（×CHAR_SCALE）；跨兩步、起跳到扣進、掛在籃框上、落下、落地後幾秒；slam 球從手上被壓進籃框、drop 從籃框砸到地上幾秒 */
 /** 快攻：全速推進的速度（像素／秒）、推進運球一拍幾秒、球推在身體前面多遠；追的人停在落地的人後面多遠、晚幾秒到（×CHAR_SCALE） */
-const FB = { speed: 700, P: 0.46, fx: 60, trail: 240, late: 0.3 };
+const FB = { speed: 700, P: 0.46, fx: 60, trail: 240, late: 0.3, run: 0.46, min: 0.55, back: 0.62 };
+/** 快攻的助跑：離落點 room 像素時，衝刺（至少 FB.run 秒）、跨步、起跳照同一個比例縮短放慢，前後速度才接得上。1＝全速；K 是 LAY 或 DUNK，end 是落點（同 CHAR_SCALE 單位） */
+const fbFull = (K, end, S) => (K.gather - end) * S + FB.speed * FB.run;
 const DUNK = { gather: 480, take: 300, at: 78, steps: 0.42, up: 0.52, hang: 0.62, down: 0.32, after: 0.85, slam: 0.09, drop: 0.2, back: 18 };
 /** 扣籃時肩膀大約和籃框一樣高（手才能從上面往下壓）、掛框時手臂拉直：身體各要離地多高（角色自己的單位，S 是角色的縮放） */
 function dunkHeights(rim, S) {
@@ -704,14 +706,27 @@ export function compile(script) {
     let laySeg = null, layRel = null;
     if (a.do === 'shoot' && (a.layup || a.dunk) && a.hoop && propById[a.hoop]) {
       const K = a.dunk ? DUNK : LAY, h = propById[a.hoop], rim = rimOf(h), side = h.facing ?? 1, S = CHAR_SCALE * sizeK(ch);
-      const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, CLO, CHI), take = clamp(rim.x + side * K.take * S, CLO, CHI);
+      const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, CLO, CHI), end = a.dunk ? DUNK.at : LAY.land;
       const din = (here.x - rim.x) * side, rest = a.dunk ? DUNK.hang + DUNK.down : LAY.down;
-      let g = din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, CLO, CHI);
+      // 快攻離籃框不夠遠：照比例縮短，還是先運球衝刺再收球；太近（籃下）就先運球拉開，轉身再衝
+      let q = 1, goT = t0;
+      if (a.fastbreak) {
+        const full = fbFull(K, end, S), out = clamp(rim.x + side * (end * S + FB.back * full), CLO, CHI), db = (out - here.x) * side, wb = clamp(db / 500, 0.35, 1.2);
+        q = (din - end * S) / full;
+        if (q < FB.min && db > 6 && t0 + wb + FB.run + K.steps + K.up + rest + 0.3 < Math.min(script.duration, ...script.actions.filter((b) => b.who === a.who && b.t > a.t).map((b) => b.t))) {
+          segs[a.who].push({ t0, t1: t0 + wb, act: db / wb > 380 ? 'run' : 'dribble', x0: here.x, x1: out, move: true, facing: side, text: null, target: null, dist0: 0 });
+          for (let t = t0 + 0.13; t < t0 + wb - 0.05; t += 0.26) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, out, (t - t0) / wb)) });
+          t0 += wb; goT = t0; here.x = out; q = ((out - rim.x) * side - end * S) / full;
+        }
+        q = clamp(q, 0.2, 1);
+      }
+      const near = a.fastbreak && q < 1, spot = (k) => clamp(rim.x + side * (end + (k - end) * q) * S, CLO, CHI), take = spot(K.take);
+      let g = near ? spot(K.gather) : din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, CLO, CHI);
       const d = Math.abs(g - here.x);
       if (d > 6) {
-        const w = clamp(d / (a.fastbreak ? FB.speed : 520), 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
+        const w = near ? FB.run : clamp(d / (a.fastbreak ? FB.speed : 520), 0.35, Math.max(0.35, t1 - t0 - (K.steps + K.up + rest + K.after))), f = g > here.x ? 1 : -1;
         // 快攻：等速全速衝刺（不先慢後快），推進運球：球推在身體前面、一拍比較長
-        segs[a.who].push({ t0, t1: t0 + w, act: a.fastbreak || d / w > 380 ? 'run' : 'dribble', x0: here.x, x1: g, move: true, facing: f, text: null, target: null, dist0: 0, ...(a.fastbreak ? { fb: true, lin: true } : {}) });
+        segs[a.who].push({ t0, t1: t0 + w, act: (a.fastbreak && !near) || d / w > 380 ? 'run' : 'dribble', x0: here.x, x1: g, move: true, facing: f, text: null, target: null, dist0: 0, ...(a.fastbreak ? { fb: true, lin: true, ph0: DRIB_TOP, P: w / Math.max(1, Math.round(w / FB.P)) } : {}) });
         for (let t = t0 + 0.13; t < t0 + w - 0.05; t += a.fastbreak ? 0.21 : d / w > 380 ? 0.26 : 0.4) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, g, (t - t0) / w)) });
         t0 += w;
       }
@@ -722,20 +737,25 @@ export function compile(script) {
       if (a.dunk) rumbles.push({ t: tr + rest, dur: 0.25, k: 0.4 });
       t0 += K.steps; t1 = Math.max(t1, tr + rest + K.after);
       here.x = take; x1 = land; facing = -side;
-      if (a.fastbreak) fbPlan[a.who] = { tr, land, side, end: tr + rest };
+      if (a.fastbreak) fbPlan[a.who] = { tr, land, side, end: tr + rest, go: goT };
       laySeg = { act: a.dunk ? 'dunk' : 'layup', mv: a.dunk ? tr : tr + LAY.down, tr, layMiss: !!a.miss, ...dk };
       layRel = tr;
     }
     // 快攻被追：從後面全速追，晚一步才到（對方已經起跳），停在他後面，雙手撐膝蓋喘氣、抬頭看籃框
     let fbSeg = null;
     if (a.do === 'chase' && a.fbChase && fbPlan[a.fbChase]) {
-      const P = fbPlan[a.fbChase], S = CHAR_SCALE * sizeK(ch), dest = clamp(P.land + P.side * FB.trail * S, CLO, CHI);
+      const P = fbPlan[a.fbChase], S = CHAR_SCALE * sizeK(ch), far = P.land + P.side * FB.trail * S, near = P.land + P.side * 110 * S;
+      // 本來就比停下來的位置更靠近籃框：不用倒著跑回去，留在原地（不擋在落點上）
+      const dest = clamp((here.x - far) * P.side < 0 ? ((here.x - near) * P.side > 0 ? here.x : near) : far, CLO, CHI);
+      // 對方先運球拉開的時候留在原地，等他轉身開始衝才追
+      if (P.go > a.t) t0 = Math.max(t0, P.go + 0.25);
       const ta = Math.min(t1 - 0.3, P.end + FB.late), f = dest > here.x ? 1 : -1;
       if (ta > t0 + 0.3 && Math.abs(dest - here.x) > 6) {
         segs[a.who].push({ t0, t1: ta, act: 'chase', x0: here.x, x1: dest, move: true, lin: true, facing: f, text: null, target: null, dist0: 0 });
         for (let t = t0 + 0.12; t < ta - 0.05; t += 0.23) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, dest, (t - t0) / (ta - t0))), vol: 0.8 });
-        t0 = ta; here.x = dest;
+        here.x = dest;
       }
+      t0 = Math.max(t0, ta);
       x1 = here.x; facing = -P.side;
       fbSeg = { act: 'winded' };
       autoFx.push({ t: t0 + 0.2, kind: 'sweat', at: a.who, auto: true });

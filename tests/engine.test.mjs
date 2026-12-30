@@ -2004,6 +2004,17 @@ test('快攻：抄到球後全速推進運球（球推在身體前面），接�
   const tr3 = m3.segs.a.find((s) => s.act === 'dunk').tr;
   for (const d of [0, 0.3, 0.8]) assert.ok(['establish', 'wide'].includes(planShots(m3).findLast((s) => s.t0 <= tr3 + d).type));
   assert.ok(m3.placeAt('a', w3.t0 + 0.3).x - m3.placeAt('b', w3.t0 + 0.3).x > 150);
+  // 離籃框近：半場的距離直接運球衝刺（跨步、起跳照比例縮短）；籃下先運球拉開再衝，追的人等他開始衝才追
+  for (const [x, act] of [[30, '快攻灌籃'], [30, '快攻'], [50, '快攻灌籃'], [70, '快攻'], [70, '快攻灌籃']]) {
+    const r4 = normalizeScript({ title: '快攻', scene: 'park', duration: 8, characters: [{ id: 'a', name: '阿明', x }, { id: 'b', name: '小華', x: x - 14 }],
+      props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 88 }], actions: [{ t: 0.4, who: 'a', do: act, prop: 'bb' }, { t: 0.5, who: 'b', do: 'chase', target: 'a', dur: 2 }] });
+    const m4 = compile(r4.script), s4 = m4.segs.a, i = s4.findIndex((s) => s.fb), go = s4[i], step = s4[i + 1], v = (s) => (s.x1 - s.x0) / (s.t1 - s.t0);
+    assert.ok(go && go.t1 - go.t0 > 0.4 && v(go) > 380 && Math.abs(v(step) - v(go)) < 90, `x ${x} ${act}：先運球衝刺，跨步速度接得上`);
+    assert.equal(i > 0, x >= 50, `x ${x}：太近才先拉開`);
+    const cb = m4.segs.b.find((s) => s.act === 'chase'), wb = m4.segs.b.find((s) => s.act === 'winded');
+    assert.ok(wb && wb.t0 > go.t1 && (!cb || (cb.t0 >= go.t0 && cb.x1 > cb.x0)), `x ${x} ${act}：追的人等他開始衝才追、不倒著跑`);
+    assert.ok(Math.abs(r4.script.actions.find((a) => a.do === 'shoot').dur + 0.4 - s4[i + 2].t1) < 0.15, `x ${x} ${act}：時間留得夠`);
+  }
   // 沒有可以追的人：只有快攻
   const m2 = normalizeScript({ title: '快攻', scene: 'park', duration: 6, characters: [{ id: 'a', name: '阿明', x: 20 }],
     props: [{ id: 'bb', kind: 'basketball', holder: 'a' }, { id: 'h', kind: 'hoop', x: 92 }], actions: [{ t: 0.5, who: 'a', do: 'fast break', prop: 'bb' }] });

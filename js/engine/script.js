@@ -696,7 +696,11 @@ export function ballGames(chars, props, actions, duration) {
   // 快攻：時間至少給到 3 秒（全速推進再上籃）；劇本寫好追他的人（chase）、被抄、被搶到籃板的人（或 target）從後面追，
   // 晚一步才到，停在他後面喘氣（compile.js 的 FB）。追的人那段時間有別的事（防守以外）就不追
   for (const a of actions.filter((b) => b.do === 'shoot' && b.fastbreak)) {
-    a.dur = +Math.max(a.dur, Math.min(3.2, duration - a.t)).toFixed(2);
+    // 離籃框太近：要先運球拉開再衝（compile.js 的 FB.back），多給一秒；後面緊接著有別的事就不拉開
+    const from = actions.filter((b) => b.who === a.who && b.t < a.t && typeof b.to === 'number').at(-1)?.to ?? people.find((c) => c.id === a.who)?.x, rim = props.find((p) => p.id === a.hoop)?.x;
+    const next = Math.min(duration, ...actions.filter((b) => b !== a && b.who === a.who && b.t > a.t).map((b) => b.t)) - a.t;
+    const close = typeof from === 'number' && typeof rim === 'number' && Math.abs(from - rim) < (a.dunk ? 50 : 41);
+    a.dur = +Math.max(a.dur, Math.min(3.2, duration - a.t), close && next > 3.4 ? Math.min(4.3, next) : 0).toFixed(2);
     const isP = (id) => id && id !== a.who && people.some((c) => c.id === id);
     // 劇本已經寫「追他」：一般的追逐會一路貼到人身上，換成快攻的追法
     const mine = actions.filter((b) => b.do === 'chase' && !b.fbChase && b.target === a.who && b.t < a.t + a.dur && b.t + b.dur > a.t && isP(b.who));
