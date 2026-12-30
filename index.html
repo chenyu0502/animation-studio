@@ -150,6 +150,7 @@
           <canvas id="ccPreview" aria-label="3D 角色預覽（可以拖曳旋轉）"></canvas>
           <canvas id="ccPreview2d" width="1920" height="1080" aria-label="2D 角色預覽" hidden></canvas>
           <div class="cc-loading" id="ccLoading">正在載入 3D 模型…</div>
+          <figure class="cc-ref" id="ccRef" hidden><img id="ccRefImg" alt="參考圖片"><button type="button" id="ccRefClose" aria-label="拿掉參考圖片">×</button></figure>
         </div>
         <div class="row cc-bar">
           <div class="seg" id="ccView" role="radiogroup" aria-label="預覽方式">
@@ -177,6 +178,12 @@
       <div class="card">
         <div class="card-head"><h2>建立角色</h2>
           <div class="btns"><button class="btn ghost small" id="ccRandom" type="button">隨機</button><button class="btn ghost small" id="ccNew" type="button">新角色</button></div></div>
+        <div class="cc-photo" id="ccPhoto">
+          <input type="file" id="ccPhotoFile" accept="image/*" hidden>
+          <button class="btn" id="ccPhotoBtn" type="button">從圖片建立</button>
+          <p class="muted small">選一張人物照片或插畫，也可以拖進來或貼上，AI 會模擬成 3D／2D 角色。全身、正面、光線充足的效果最好。圖片會傳給 Google Gemini 分析，本站不儲存。</p>
+          <p class="alert" id="ccPhotoMsg" role="status" hidden></p>
+        </div>
         <label class="field">角色名字 <input id="ccName" maxlength="12" placeholder="例如：小明、阿嬤、船長"></label>
         <div id="ccForm"></div>
         <div class="row"><button class="btn primary grow" id="ccSave" type="button">儲存角色</button></div>

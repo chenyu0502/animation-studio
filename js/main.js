@@ -481,7 +481,8 @@ renderWorks(); syncKey();
 // ---------------------------------------------------------------- 角色建立與演員班底
 state.cast = []; state.castSel = new Set();
 const creator = initCreator({ store, uid: () => state.uid, onChange: (cast) => { state.cast = cast; renderCastPick(); },
-  speak: (lines) => (state.bridge ? state.bridge.speak(lines, { geminiKey: readKey(state.uid) }) : Promise.resolve({ available: false, reason: '從 Claude Flow 登入後才能試聽' })) });
+  speak: (lines) => (state.bridge ? state.bridge.speak(lines, { geminiKey: readKey(state.uid) }) : Promise.resolve({ available: false, reason: '從 Claude Flow 登入後才能試聽' })),
+  readLook: async (image) => state.bridge?.readLook?.(image, { geminiKey: readKey(state.uid) }) });
 function renderCastPick() {
   for (const id of [...state.castSel]) if (!state.cast.some((c) => c.id === id)) state.castSel.delete(id);
   $('castPick').hidden = !state.cast.length;

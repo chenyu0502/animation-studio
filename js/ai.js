@@ -6,6 +6,8 @@
 //   ClaudeFlowAnimate.writeScript(prompt, { duration, geminiKey }) → { available, script?, model?, reason? }
 //   ClaudeFlowAnimate.speak(lines, { mood, geminiKey }) → { available, clips?, model?, reason? }
 //     lines：[{ text, speaker, voice }]；clips 和 lines 一一對應，每個是 { sampleRate, pcm（16 位元 PCM 的 base64） }
+//   ClaudeFlowAnimate.readLook(image, { geminiKey }) → { available, look?, note?, model?, reason? }
+//     image：縮小過的人物圖（data URL）；look 是角色外觀（engine/looks.js 的欄位）
 // 直接打開這個資料夾（沒有 Claude Flow）時沒有這個物件，只能玩範例。
 
 export function waitForBridge(timeoutMs = 8000) {

@@ -2485,3 +2485,13 @@ test('動物爬溜滑梯、攀爬架：身體順著梯子和弧形頭朝上，�
     assert.ok(most > 1);
   }
 });
+
+test('從圖片建立：縮小時長邊不超過上限、不放大；只挑圖片檔', async () => {
+  const { fitSize, imageFrom } = await import('../js/photo.js');
+  assert.deepEqual(fitSize(4000, 3000, 1000), [1000, 750]);
+  assert.deepEqual(fitSize(300, 500, 1000), [300, 500]);
+  assert.deepEqual(fitSize(9000, 2, 1000), [1000, 1]);
+  assert.equal(imageFrom({ files: [{ type: 'text/plain' }, { type: 'image/png', n: 1 }] }).n, 1);
+  assert.equal(imageFrom({ files: [] }), null);
+  assert.equal(imageFrom(null), null);
+});

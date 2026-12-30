@@ -11,16 +11,18 @@ import { normalizeScript } from './engine/script.js';
 import { compile } from './engine/compile.js';
 import { renderFrame } from './engine/render.js';
 import cozy from './styles/cozy.js';
+import { imageFrom, readPhoto } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_CAST = 24;
 const el = (tag, props = {}, kids = []) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 /**
- * @param {{ store, uid: () => string, onChange: (cast) => void, speak?: (lines) => Promise<object> }} o
+ * @param {{ store, uid: () => string, onChange: (cast) => void, speak?: (lines) => Promise<object>, readLook?: (image: string) => Promise<object> }} o
+ *   readLook：Claude Flow 看圖片填外觀（ai.js 的 readLook），用來從圖片建立角色；沒登入時沒有
  *   speak：Claude Flow 的配音（ai.js 的 speak），用來試聽角色的聲音；沒登入時沒有
  */
-export function initCreator({ store, uid, onChange, speak }) {
+export function initCreator({ store, uid, onChange, speak, readLook }) {
   const key = () => `animate-cast:${uid()}`;
   const list = () => store.get(key(), []);
   const S = { look: normalizeLook({}), name: '', editing: null, view: '3d', clip: 'Idle' };
@@ -229,6 +231,49 @@ export function initCreator({ store, uid, onChange, speak }) {
     lastSig = ''; draw();
   };
 
+  // ---------------------------------------------------------------- 從圖片建立
+  let photoJob = 0; // 分析到一半又換圖、按「新角色」時，舊的結果不套用
+  function photoNote(text, kind = '') { const n = $('ccPhotoMsg'); n.hidden = !text; n.textContent = text; n.className = `alert ${kind}`; }
+  function clearPhoto() { photoJob++; $('ccPhotoBtn').disabled = false; $('ccRef').hidden = true; $('ccRefImg').removeAttribute('src'); photoNote(''); }
+  async function fromPhoto(file) {
+    const job = ++photoJob;
+    $('ccPhotoBtn').disabled = true; photoNote('讀取圖片中…');
+    try {
+      const image = await readPhoto(file);
+      if (job !== photoJob) return;
+      $('ccRefImg').src = image; $('ccRef').hidden = false;
+      photoNote('AI 正在看圖片，大約需要 10 秒…');
+      const res = await readLook?.(image) ?? { available: false, reason: '從 Claude Flow 登入後才能從圖片建立角色。' };
+      if (job !== photoJob) return;
+      if (!res.available || !res.look) { photoNote(res.reason ?? '圖片分析失敗，請再試一次。', 'error'); return; }
+      // 和「隨機」一樣當成新角色，不覆蓋正在編輯的那位（名字也清掉，免得和原本的重複）
+      if (S.editing) { S.editing = null; S.name = ''; $('ccName').value = ''; }
+      $('ccSave').textContent = '儲存角色'; note('');
+      S.look = normalizeLook(res.look);
+      if (P) P.yaw = -0.5; // 轉回正面，方便和參考圖對照
+      sync();
+      if (canvas.parentElement.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: 'smooth' }); // 手機上預覽在表單上面
+      photoNote(`已模擬成角色：${describeLook(S.look)}。${res.note ? `${res.note.replace(/[。\s]*$/, '')}。` : ''}可以和參考圖對照，用下面的欄位微調，取好名字再儲存。`, 'ok');
+    } catch (e) {
+      console.error(e);
+      if (job === photoJob) photoNote(e.message || '圖片讀取失敗，請換一張。', 'error');
+    } finally { if (job === photoJob) $('ccPhotoBtn').disabled = false; }
+  }
+  $('ccPhotoBtn').onclick = () => $('ccPhotoFile').click();
+  $('ccPhotoFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) fromPhoto(f); }; // 清掉才能重選同一張
+  $('ccRefClose').onclick = () => { $('ccRef').hidden = true; };
+  // 拖放到整個角色建立頁都可以，不用對準
+  const view = $('castView'), hot = (on) => $('ccPhoto').classList.toggle('drop', on);
+  view.addEventListener('dragover', (e) => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); hot(true); });
+  view.addEventListener('dragleave', (e) => { if (!view.contains(e.relatedTarget)) hot(false); });
+  view.addEventListener('drop', (e) => {
+    if (![...e.dataTransfer.types].includes('Files')) return;
+    e.preventDefault(); hot(false);
+    const f = imageFrom(e.dataTransfer);
+    if (f) fromPhoto(f); else photoNote('這不是圖片檔，請選 JPG、PNG 或 WebP。', 'error');
+  });
+  window.addEventListener('paste', (e) => { const f = !view.hidden && imageFrom(e.clipboardData); if (f) { e.preventDefault(); fromPhoto(f); } });
+
   // ---------------------------------------------------------------- 儲存與班底
   $('ccName').oninput = () => { S.name = $('ccName').value.trim(); if (S.view === '2d') draw2d(); };
   $('ccSave').onclick = () => {
@@ -245,8 +290,9 @@ export function initCreator({ store, uid, onChange, speak }) {
     S.editing = id; $('ccSave').textContent = '更新角色';
     renderList();
   };
-  $('ccNew').onclick = () => reset();
+  $('ccNew').onclick = () => { clearPhoto(); reset(); };
   $('ccRandom').onclick = () => {
+    clearPhoto();
     const r = (o) => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; };
     const rv = (o) => o[r(o)];
     const gender = r(GENDERS), outs = outfitsFor(gender), outfit = outs[Math.floor(Math.random() * outs.length)];
@@ -271,7 +317,7 @@ export function initCreator({ store, uid, onChange, speak }) {
       const L = normalizeLook(c.look);
       const dots = el('span', { className: 'dots' }, [L.skin, L.hairColor, L.main, L.second, L.accent].map((col) => { const d = el('i'); d.style.background = col; return d; }));
       const open = el('button', { type: 'button', className: 'open' }, [el('strong', { textContent: c.name }), el('span', { className: 'muted small', textContent: describeLook(L) }), dots]);
-      open.onclick = () => { S.editing = c.id; S.name = c.name; S.look = L; $('ccName').value = c.name; $('ccSave').textContent = '更新角色'; note(''); sync(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      open.onclick = () => { clearPhoto(); S.editing = c.id; S.name = c.name; S.look = L; $('ccName').value = c.name; $('ccSave').textContent = '更新角色'; note(''); sync(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
       const del = el('button', { type: 'button', className: 'btn ghost small', textContent: '刪除', ariaLabel: `刪除${c.name}` });
       del.onclick = () => {
         if (!confirm(`確定刪除「${c.name}」？`)) return;
