@@ -2509,3 +2509,15 @@ test('鬍子與衣服圖案：外觀欄位整理、描述、圖案顏色看得�
   const look = script.characters[0].look;
   assert.equal(look.beard, 'goatee'); if (look.outfit === 'swimsuit') assert.equal(look.pattern, 'none');
 });
+
+test('男生短髮造型：每一款 3D 有做法、劇本認得、AI 沒填髮型時的預設不變', async () => {
+  const { HAIR_STYLES, hairPlan, normalizeLook } = await import('../js/engine/looks.js');
+  const { HAIRS } = await import('../js/engine/script.js');
+  for (const h of Object.keys(HAIR_STYLES)) assert.ok(HAIRS.includes(h), h);
+  for (const h of ['sidepart', 'fringe', 'bowl', 'slick', 'curlytop', 'mohawk']) {
+    const p = hairPlan(normalizeLook({ hair: h }));
+    assert.ok(p.donor || p.extra, h);
+  }
+  assert.equal(hairPlan(normalizeLook({ hair: 'short', outfit: 'chef' })).own, false); // 廚師模型的頭髮連著八字鬍
+  assert.deepEqual(hairPlan(normalizeLook({ hair: 'slick', outfit: 'basketball' })), { own: true, donor: null, extra: null });
+});

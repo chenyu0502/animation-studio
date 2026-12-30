@@ -34,7 +34,7 @@ function measureHead(THREE, root, head) {
     const eye = new THREE.Box3(), brow = new THREE.Box3();
     for (const q of side) (q.p.y > cut ? brow : eye).expandByPoint(q.p);
     const up = side.filter((q) => q.p.y > cut);
-    return { eye, brow, browIdx: up.map((q) => q.i), browWorld: up.map((q) => q.p) };
+    return { eye, brow, eyeIdx: side.filter((q) => q.p.y <= cut).map((q) => q.i), browIdx: up.map((q) => q.i), browWorld: up.map((q) => q.p) };
   });
   // 臉朝的方向：兩眼連線的垂直方向（模型的綁定姿勢頭微微轉向一邊）
   const eL = sides[0].eye.getCenter(new THREE.Vector3()), eR = sides[1].eye.getCenter(new THREE.Vector3());
@@ -234,6 +234,113 @@ function buzzCut(THREE, H, sk, center, look, maxY = Infinity, k = 1.05, fringe =
   m.bind(skin.skeleton, skin.bindMatrix.clone());
 }
 
+/** 莫霍克：維京模型的頭髮連著鬍子，只留頭頂那一排（眉毛以上），壓低一點 */
+function crestOnly(THREE, root, H) {
+  const brow = Math.max(H.sides[0].brow.max.y, H.sides[1].brow.max.y), top = H.c.y + H.r.y;
+  for (const m of hairMeshes(root)) {
+    const up = [];
+    hairVerts(THREE, m, (v, i) => { up[i] = v.y > brow; if (v.y > top) v.y = top + (v.y - top) * 0.62; });
+    const g = m.geometry, idx = g.index, n = idx ? idx.count : g.attributes.position.count, tri = [];
+    for (let t = 0; t < n; t += 3) {
+      const q = [0, 1, 2].map((k) => (idx ? idx.getX(t + k) : t + k));
+      if (q.every((i) => up[i])) tri.push(...q);
+    }
+    g.setIndex(tri);
+  }
+}
+
+/**
+ * 男生短髮：旁分 sidepart、碎瀏海 fringe、西瓜皮 bowl。照 Quaternius 頭髮的樣子，用一束束扁平、尾端收尖的髮束沿著頭皮鋪；
+ * 西瓜皮是一整片齊邊的髮帽。座標同 parts（原點頭中心、+z 臉前方、單位是頭的半徑）；cut 以上的三角形不要（帽子裡面）。
+ */
+function boyHair(THREE, skin, parts, add, mat, kind, { eyeTop, eyeBot, cut }) {
+  const V3 = THREE.Vector3, tris = [], g = skin.geometry, idx = g.index, n = idx ? idx.count : g.attributes.position.count;
+  parts.updateMatrixWorld(true);
+  const at = (i) => { const v = new V3(); skin.getVertexPosition(i, v); return parts.worldToLocal(skin.localToWorld(v)); };
+  for (let t = 0; t < n; t += 3) {
+    const q = [0, 1, 2].map((k) => at(idx ? idx.getX(t + k) : t + k));
+    if (q.every((v) => v.y > -1.1 && v.length() < 1.9)) tris.push(q);
+  }
+  const ray = new THREE.Ray(), hit = new V3();
+  /** 頭皮在方向 d（單位向量）離中心多遠 */
+  const scalp = (d) => { let far = 0; ray.origin.set(0, 0, 0); ray.direction.copy(d); for (const q of tris) if (ray.intersectTriangle(q[0], q[1], q[2], false, hit)) far = Math.max(far, hit.length()); return far || 1; };
+  /** 做成網格；戴帽子時沿帽緣的高度把三角形切開，只留下面（不會從帽子穿出來，也不會有縫） */
+  const mesh = (pos, index) => {
+    const geo = new THREE.BufferGeometry();
+    if (cut === Infinity) { geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(index); } else {
+      const out = [], P = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+      for (let i = 0; i < index.length; i += 3) {
+        const tri = [P(index[i]), P(index[i + 1]), P(index[i + 2])], poly = [];
+        tri.forEach((a, k) => {
+          const b = tri[(k + 1) % 3];
+          if (a[1] <= cut) poly.push(a);
+          if (a[1] <= cut !== b[1] <= cut) { const t = (cut - a[1]) / (b[1] - a[1]); poly.push(a.map((v, e) => v + (b[e] - v) * t)); }
+        });
+        for (let k = 1; k + 1 < poly.length; k++) out.push(...poly[0], ...poly[k], ...poly[k + 1]);
+      }
+      if (!out.length) return;
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    }
+    geo.computeVertexNormals();
+    add(geo, mat, [0, 0, 0]);
+  };
+  /** 髮帽：從頭頂蓋到每個方位（a，0 是正面）的下緣高度 edge(a)，thick 多厚；下緣往內收一圈，看不到空心 */
+  const cap = (edge, thick, lump = 0) => {
+    const na = 60, nv = 9, pos = [], index = [], d = new V3();
+    for (let i = 0; i <= na; i++) {
+      const a = (i / na) * Math.PI * 2 - Math.PI, y1 = edge(a);
+      let th = 1.2, r = 1;
+      for (let k = 0; k < 4; k++) { d.set(Math.sin(a) * Math.sin(th), Math.cos(th), Math.cos(a) * Math.sin(th)); r = scalp(d) + thick; th = Math.acos(Math.max(-0.95, Math.min(0.95, y1 / r))); }
+      for (let j = 0; j <= nv + 1; j++) {
+        const v = Math.min(1, j / nv), t = Math.max(0.001, th * v);
+        d.set(Math.sin(a) * Math.sin(t), Math.cos(t), Math.cos(a) * Math.sin(t));
+        const rr = scalp(d) + (j > nv ? 0 : thick * (0.8 + 0.4 * Math.sin(v * 2.6)) + lump * (i % 2) * v);
+        pos.push(d.x * rr, d.y * rr, d.z * rr);
+      }
+    }
+    const w = nv + 2;
+    for (let i = 0; i < na; i++) for (let j = 0; j <= nv; j++) { const p = i * w + j, q = p + w; index.push(p, p + 1, q, q, p + 1, q + 1); }
+    mesh(pos, index);
+  };
+  /** 一束頭髮：沿著方向點 dirs 貼著頭皮走，寬 w、厚 th，離頭皮 lift，尾端收尖、微微翹起 flick */
+  const lock = (dirs, w, lift, { th = 0.09, flick = 0.03 } = {}) => {
+    const curve = new THREE.CatmullRomCurve3(dirs.map((q) => new V3(...q))), seg = 9, rad = 6, pts = [], pos = [], index = [];
+    for (let i = 0; i <= seg; i++) { const t = i / seg, d = curve.getPoint(t).normalize(); pts.push(d.clone().multiplyScalar(scalp(d) + lift * (0.75 + 0.5 * Math.sin(Math.PI * t)) + flick * t * t)); }
+    const T = new V3(), N = new V3(), B = new V3();
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg; T.subVectors(pts[Math.min(seg, i + 1)], pts[Math.max(0, i - 1)]).normalize(); N.copy(pts[i]).normalize(); B.crossVectors(T, N).normalize(); N.crossVectors(B, T).normalize();
+      const k = Math.min(1, 0.45 + t * 2.2) * Math.sqrt(Math.max(0.0004, 1 - t ** 2.4));
+      for (let j = 0; j < rad; j++) { const q = (j / rad) * Math.PI * 2, b = Math.cos(q) * w * k, m = Math.sin(q) * th * k; pos.push(pts[i].x + B.x * b + N.x * m, pts[i].y + B.y * b + N.y * m, pts[i].z + B.z * b + N.z * m); }
+    }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) { const p = i * rad + j, q = i * rad + (j + 1) % rad; index.push(p, p + rad, q, q, p + rad, q + rad); }
+    mesh(pos, index);
+  };
+  /** 依方位在正面、側面、後面三個高度之間平順過渡 */
+  const ring = (f, s, b, aF = 0.75) => (a) => { const u = Math.abs(a), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }; return u < 1.7 ? f + (s - f) * sm((u - aF) / 0.35) : s + (b - s) * sm((u - 1.7) / 0.7); };
+  if (kind === 'curltop' || kind === 'mohawk') { cap(ring(0.66, eyeBot + 0.12, -0.55, 0.85), 0.03); return; }
+  if (kind === 'bowl') { cap(ring(eyeTop + 0.2, eyeBot, -0.45, 0.8), cut < 2 ? 0.1 : 0.17, 0.022); return; }
+  if (kind === 'fringe') {
+    const edge = ring(eyeTop + 0.16, eyeBot + 0.02, -0.55);
+    cap((a) => edge(a) + (Math.abs(a) < 1 ? 0.3 : 0.18), 0.07);
+    const N = 26;
+    for (const layer of [0, 1]) for (let i = 0; i < N; i++) {
+      const a = ((i + layer * 0.5) / N) * Math.PI * 2 - Math.PI, j = ((i * 37 + layer * 11) % 7) / 7, a1 = a + 0.16 + j * 0.1;
+      const y = edge(a1) + (layer ? 0.24 : 0) - 0.02 + j * 0.13, m = Math.sqrt(Math.max(0.1, 1 - y * y));
+      lock([[Math.sin(a) * 0.2, 1, Math.cos(a) * 0.2 - 0.2], [Math.sin(a) * 0.75, 0.85, Math.cos(a) * 0.75 - 0.05], [Math.sin(a1) * m, y, Math.cos(a1) * m]], 0.17, 0.1 + layer * 0.06, { flick: 0.05 });
+    }
+    return;
+  }
+  // 旁分：分線在頭頂一側，頭髮多的那邊往對側梳過去、額前斜斜帶過，另一邊往下梳
+  const px = 0.45;
+  cap(ring(0.72, eyeBot + 0.14, -0.5, 0.95), 0.06);
+  for (let i = 0; i < 9; i++) { // 往對側
+    const z = 0.78 - i * 0.2, f = cut < Infinity ? 0 : Math.max(0, z); // f：額前蓬起來多少（戴帽子時壓平）
+    lock([[px, 1, z * 0.9], [-0.15, 1 - f * 0.12, z + f * 0.25], [-0.8, 0.72 - f * 0.12, z * 0.95 + f * 0.1], [-1.02, 0.1 - (i % 3) * 0.08 + f * 0.3, z * 0.75 - 0.08]], 0.21, 0.15 + f * 0.2, { th: 0.11, flick: 0.06 });
+  }
+  for (let i = 0; i < 7; i++) { const z = 0.66 - i * 0.24; lock([[px - 0.03, 1, z * 0.9], [0.8, 0.78, z], [1, 0.02 - (i % 2) * 0.1, z * 0.75 - 0.06]], 0.19, 0.09); } // 短的那邊
+  for (let i = 0; i < 9; i++) { const x = -0.9 + i * 0.225; lock([[x * 0.5, 1, -0.4], [x * 0.9, 0.55, -0.95], [x * 0.85, -0.5 - (i % 2) * 0.08, -0.95]], 0.19, 0.1); } // 後腦
+}
+
 /**
  * @param look normalizeLook 的結果
  * @param hat 'full'：整個包住頭的頭盔，不做頭髮與臉部細節，原本的頭髮也藏起來。
@@ -277,14 +384,16 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
   if (donor) borrowHair(THREE, root, donor, look.hairColor);
   // 戴帽子：帽子裡的頭髮拿掉；帽緣壓得低（巫師帽、牛仔帽）時短髮幾乎整片被切掉，看起來像光頭，
   // 所以在帽緣下面沿著頭皮補一圈頭髮（瀏海、鬢角、後腦）
+  let hatTop = null;
   if (hat) {
-    const top = trimUnderHat(THREE, root, H);
+    const top = (hatTop = trimUnderHat(THREE, root, H));
     if (look.hair !== 'bald' && sk && center) buzzCut(THREE, H, sk, center, look, top, 1.08, true);
   }
   if (look.hair === 'long') lengthenHair(THREE, root, H);
   if (plan.extra === 'waves') { lengthenHair(THREE, root, H, 1.6); waveHair(THREE, root, H); }
   // 三分頭的貼頭短髮；捲髮也先鋪一層，上面再加一顆顆小捲
-  if ((plan.extra === 'buzz' || plan.extra === 'curls') && sk && center) buzzCut(THREE, H, sk, center, look);
+  if (plan.extra === 'mohawk') crestOnly(THREE, root, H);
+  if (['buzz', 'curls'].includes(plan.extra) && sk && center) buzzCut(THREE, H, sk, center, look);
   const hair = mat(look.hairColor), tie = mat(new THREE.Color(look.hairColor).multiplyScalar(0.7));
   const S = () => new THREE.SphereGeometry(1, 12, 9);
   const knot = (p, k, ring) => { // 髮髻：一顆圓球，根部一圈髮圈
@@ -362,15 +471,23 @@ export function dressHead(THREE, root, bones, look, hat = false, plan = { own: t
     }
     hatR = Math.min(Math.max(hatR, 1.1), 1.25); // 至少比頭皮（三分頭、捲髮的貼頭短髮）大一圈
   }
+  // ---- 男生短髮（旁分、碎瀏海、西瓜皮）；戴帽子時只留帽緣以下的
+  if (['sidepart', 'fringe', 'bowl', 'curltop', 'mohawk'].includes(plan.extra) && sk && look.outfit !== 'soldier') { // 軍盔連耳朵都蓋住，只留後頸的頭髮
+    const shaved = ['curltop', 'mohawk'].includes(plan.extra); // 兩側推短：透出一點膚色
+    const brim = hatTop !== null ? (hatTop - H.c.y) / Ry + 0.14 : Infinity; // 服裝帽子的帽緣（量的是最低點，往上接到帽身）
+    boyHair(THREE, sk.skin, parts, add, shaved ? mat(new THREE.Color(look.hairColor).lerp(new THREE.Color(look.skin), 0.15), { roughness: 0.95 }) : hair, plan.extra, { eyeTop, eyeBot, cut: capHat ? hatBase : brim });
+    if (capHat && !shaved) hatR = 1.25;
+  }
   // ---- 捲髮：頭頂、兩側、後腦一顆顆低多邊形的小捲（球面上平均分布的點）；戴帽子時帽子裡的不做
-  if (plan.extra === 'curls') {
+  if (plan.extra === 'curls' || plan.extra === 'curltop') {
+    const topOnly = plan.extra === 'curltop'; // 捲瀏海：兩側推短，只有頭頂到額頭是捲的
     const curlMat = [mat(look.hairColor, { roughness: 0.95 }), mat(new THREE.Color(look.hairColor).multiplyScalar(0.82), { roughness: 0.95 })];
     const geo = new THREE.IcosahedronGeometry(1, 1), cut = capHat ? hatBase : hat ? eyeTop + 0.3 : Infinity, N = 90;
     for (let i = 0; i < N; i++) {
       const y = 1 - (2 * (i + 0.5)) / N, rr = Math.sqrt(1 - y * y), t = i * 2.399963;
       const x = Math.cos(t) * rr, z = Math.sin(t) * rr;
       // 臉的前面只留額頭以上；兩側到耳朵上方；後腦到頸背
-      const ok = z > 0.35 ? y > eyeTop + 0.28 : z > -0.2 ? y > -0.15 : y > -0.7;
+      const ok = topOnly ? y > (z > 0.35 ? eyeTop + 0.32 : 0.62) : z > 0.35 ? y > eyeTop + 0.28 : z > -0.2 ? y > -0.15 : y > -0.7;
       if (!ok || y * 1.08 > cut) continue;
       const k = 0.24 + ((i * 37) % 7) * 0.012;
       add(geo, curlMat[i % 2], [x * 1.08, y * 1.08 + 0.04, z * 1.08 - 0.03], [k, k, k], [i, i * 2, 0]);
@@ -568,6 +685,16 @@ function axisOf(pos, ids, world, w) {
   return best;
 }
 
+/** 網格分成幾塊：每個頂點屬於哪一塊（三角形相連、或位置相同的頂點算同一塊） */
+function pieces(g) {
+  const pos = g.attributes.position, idx = g.index, n = pos.count, up = Array.from({ length: n }, (_, i) => i), seen = new Map();
+  const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((a) => pos.getComponent(i, a).toPrecision(5)).join(); if (seen.has(k)) up[root(i)] = root(seen.get(k)); else seen.set(k, i); }
+  const m = idx ? idx.count : n;
+  for (let t = 0; t + 2 < m; t += 3) { const [a, b, c] = [0, 1, 2].map((e) => root(idx ? idx.getX(t + e) : t + e)); up[a] = b; up[root(b)] = root(c); }
+  return up.map((_, i) => root(i));
+}
+
 /** 臉：Face 材質改用頂點顏色（眼睛＝瞳色、眉毛＝髮色），眉毛依性別加粗或變細 */
 function paintFace(THREE, H, look) {
   const m = H.face;
@@ -575,6 +702,7 @@ function paintFace(THREE, H, look) {
   const g = m.geometry, pos = g.attributes.position, n = pos.count;
   const col = new Float32Array(n * 3), eye = new THREE.Color(look.eyes), brow = new THREE.Color(look.hairColor).multiplyScalar(0.75);
   for (let i = 0; i < n; i++) eye.toArray(col, i * 3);
+  const part = pieces(g);
   const thick = look.gender === 'female' ? 0.6 : 1.35, wide = look.gender === 'female' ? 1.05 : 1.1;
   for (const s of H.sides) {
     // 眉毛的頂點在幾何座標裡（模型是 Z 軸朝上匯出的），先找出幾何座標哪一軸對應畫面的上下、左右
@@ -582,8 +710,10 @@ function paintFace(THREE, H, look) {
     if (ids.length < 3) continue;
     const ax = axisOf(pos, ids, s.browWorld, 'y'), aw = axisOf(pos, ids, s.browWorld, 'x');
     const mid = [0, 1, 2].map((k) => ids.reduce((t, i) => t + pos.getComponent(i, k), 0) / ids.length);
+    // 高度的分界有時落在眼睛中間：和眼睛下半部連在一起的頂點還是眼睛，不染髮色
+    const eyes = new Set(s.eyeIdx.map((i) => part[i])), isBrow = ids.some((i) => !eyes.has(part[i])) ? (i) => !eyes.has(part[i]) : () => true;
     for (const i of ids) {
-      brow.toArray(col, i * 3);
+      if (isBrow(i)) brow.toArray(col, i * 3);
       pos.setComponent(i, ax, mid[ax] + (pos.getComponent(i, ax) - mid[ax]) * thick);
       if (aw !== ax) pos.setComponent(i, aw, mid[aw] + (pos.getComponent(i, aw) - mid[aw]) * wide);
     }

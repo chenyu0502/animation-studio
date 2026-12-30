@@ -71,7 +71,7 @@ export const KINDS = { person: '人', cat: '貓', dog: '狗' };
 export const SIZES = { small: 0.78, normal: 1, big: 1.18 };
 /** 角色的身高倍數：大小（small／normal／big）乘上角色建立設定的年齡與身高 */
 export const sizeK = (ch) => (SIZES[ch.size] ?? 1) * (ch.look?.hk ?? 1);
-export const HAIRS = ['short', 'long', 'spiky', 'bun', 'pigtails', 'bald', 'bob', 'ponytail', 'buzz', 'curly', 'wavy', 'twintails', 'braid', 'braids'];
+export const HAIRS = ['short', 'long', 'spiky', 'sidepart', 'fringe', 'bowl', 'slick', 'curlytop', 'mohawk', 'bun', 'pigtails', 'bald', 'bob', 'ponytail', 'buzz', 'curly', 'wavy', 'twintails', 'braid', 'braids'];
 
 /** 動作：名稱 → [說明, 預設秒數, 是否移動位置] */
 export const ACTIONS = {
@@ -883,7 +883,7 @@ export function normalizeScript(raw) {
       kind,
       name: str(c?.name, 12) || id,
       color: colorOf(c?.color, palette[i % palette.length]),
-      hair: HAIRS.includes(str(c?.hair).toLowerCase()) ? str(c?.hair).toLowerCase() : HAIRS[i % 3],
+      hair: HAIRS.includes(str(c?.hair).toLowerCase()) ? str(c?.hair).toLowerCase() : ['short', 'long', 'spiky'][i % 3],
       hairColor: colorOf(c?.hairColor, HAIR_COLORS[i % HAIR_COLORS.length]),
       pants: colorOf(c?.pants, '#33405a'),
       size: SIZES[str(c?.size).toLowerCase()] ? str(c?.size).toLowerCase() : 'normal',

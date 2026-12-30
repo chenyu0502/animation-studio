@@ -8,6 +8,7 @@ const HEADS = {
   buzz: ['shaved-2', 'flat-top'],
   short: ['short-1', 'short-2', 'short-3', 'short-4', 'short-5', 'pomp', 'flat-top', 'shaved-2'],
   spiky: ['twists', 'twists-2', 'mohawk', 'dreads-2'],
+  sidepart: ['short-2'], fringe: ['short-5'], bowl: ['short-1'], slick: ['pomp'], curlytop: ['shaved-2'], mohawk: ['mohawk'],
   long: ['long', 'long-bangs', 'medium-straight', 'bangs', 'bangs-2', 'long-curly', 'medium-bangs'],
   bob: ['bangs', 'bangs-2', 'medium-straight'],
   ponytail: ['long-bangs', 'medium-bangs'],

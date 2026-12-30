@@ -11,7 +11,7 @@ export const HEIGHTS = { short: ['嬌小', 0.92], mid: ['中等', 1], tall: ['�
 export const BUILDS = { slim: ['纖瘦', 0.88], regular: ['標準', 1], sturdy: ['壯碩', 1.15] };
 export const SKIN_TONES = { 白皙: '#f7dcc8', 自然: '#f3c6a5', 小麥: '#e0ac83', 蜜糖: '#c98e62', 古銅: '#a8714a', 深棕: '#7a4e33' };
 /** 髮型（pigtails 是舊資料的鍵，現在畫成雙髮髻） */
-export const HAIR_STYLES = { short: '短髮', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', twintails: '雙馬尾', braid: '辮子', braids: '雙辮子', curly: '捲髮', wavy: '波浪捲', bald: '光頭' };
+export const HAIR_STYLES = { short: '短髮', sidepart: '旁分', fringe: '碎瀏海', bowl: '西瓜皮', slick: '後梳', curlytop: '捲瀏海', mohawk: '莫霍克', buzz: '三分頭', spiky: '刺蝟頭', bob: '鮑伯頭', long: '長髮', ponytail: '單馬尾', bun: '包包頭', pigtails: '雙髮髻', twintails: '雙馬尾', braid: '辮子', braids: '雙辮子', curly: '捲髮', wavy: '波浪捲', bald: '光頭' };
 /** 鬍子（顏色跟髮色）：3D 在 hair3d.js 的 growBeard，2D 在 rig.js 的 drawBeard */
 export const BEARDS = { none: '無', stubble: '鬍渣', mustache: '八字鬍', goatee: '山羊鬍', full: '落腮鬍', long: '長鬍子' };
 /** 衣服圖案（印在上衣、洋裝的主色上）：[名稱, all 滿版｜chest 胸前]；圖樣在 print.js */
@@ -297,7 +297,8 @@ export function lookModel(look) {
 // 3D 髮型盡量用 Quaternius 模型本身做好的頭髮：模型原本就是這種髮型就直接用，不是的話從別的模型借一份頭髮來綁到骨架上
 /** 模型原本就是這種髮型（直接用自己的頭髮） */
 const OWN_HAIR = {
-  short: new Set(['casual_male', 'casual3_male', 'suit_male', 'doctor_male_young', 'doctor_male_old', 'chef_male', 'oldclassy_male', 'cowboy_male']),
+  short: new Set(['casual_male', 'suit_male', 'doctor_male_young', 'cowboy_male']), // 廚師、紳士的頭髮連著八字鬍，不用
+  slick: new Set(['casual3_male', 'doctor_male_old']), // 往後梳、露出額頭
   long: new Set(['casual3_female', 'doctor_female_young', 'doctor_female_old', 'viking_female', 'pirate_female', 'witch']), // 披肩、沒有綁起來
   wavy: new Set(['casual3_female', 'doctor_female_young', 'doctor_female_old', 'viking_female', 'pirate_female', 'witch']), // 長髮再做成波浪
   ponytail: new Set(['casual_female', 'casual2_female', 'suit_female', 'soldier_female', 'cowboy_female', 'worker_female']), // 後面綁成一束
@@ -306,6 +307,8 @@ const OWN_HAIR = {
 const HAIR_DONOR = {
   short: ['casual_male'], spiky: ['casual2_male', 'buzz'], bob: ['chef_female'], long: ['casual3_female'], ponytail: ['ninja_female'],
   bun: ['kimono_female', 'bun'], pigtails: ['kimono_female', 'buns'], buzz: [null, 'buzz'], bald: [null],
+  // 男生短髮：後梳、莫霍克有現成的頭髮（維京人的連著鬍子，只留頭頂）；其他款是 hair3d.js 的 boyHair 照模型的髮束風格做的
+  slick: ['casual3_male'], mohawk: ['viking_male', 'mohawk'], sidepart: [null, 'sidepart'], fringe: [null, 'fringe'], bowl: [null, 'bowl'], curlytop: [null, 'curltop'],
   curly: [null, 'curls'], wavy: ['casual3_female', 'waves'],
   // 雙馬尾、辮子：往後梳的頭髮（和髮髻同一份），馬尾和麻花辮用程式做
   twintails: ['kimono_female', 'twintails'], braid: ['kimono_female', 'braid'], braids: ['kimono_female', 'braids'],

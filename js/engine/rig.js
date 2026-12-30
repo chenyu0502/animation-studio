@@ -1,7 +1,7 @@
 // 角色骨架：動作 → 姿勢（關節角度），姿勢 → 形狀（交給畫風去畫）。
 //
 // 角度以「朝下」為 0，正值往角色面向的方向轉。人物的四肢分成前（靠鏡頭）與後；動物有四隻腳、頭、尾巴。
-import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, seg, EZ, shade, shootArms, passArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
+import { ANIMAL_SCALE, CHAR_SCALE, GROUND, TAU, capsulePts, circlePts, clamp, ellipsePts, lerp, mix as blend, seg, EZ, shade, shootArms, passArms, SUP_STROKE, PEDAL_STROKE, supLift, supPull } from './core.js';
 import { accessoriesOf, extrasOf, printOf, skirtOf, wornOf } from './looks.js';
 import { sizeK } from './script.js';
 import { animalHead } from './kenney.js';
@@ -1066,6 +1066,25 @@ function drawTails(pt, ch, T, hc, R, p, layer) {
   }
 }
 
+/** 頭頂的圓弧：半徑 r，從後面 a0 到前面 a1（π 的倍數） */
+const arcTop = (r, a0 = 1, a1 = 2, n = 20) => Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * (a0 + (a1 - a0) * (i / n)); return [Math.cos(t) * r, Math.sin(t) * r]; });
+const shortSides = (fill, c) => fill([...arcTop(1.02, 0.92, 1.92), [0.75, -0.5], [-0.2, -0.55], [-0.7, 0.05]], c, 'side');
+/** 男生短髮的前層（單位是頭的半徑，臉朝 +x）；c 髮色，thin 兩側推短、透出膚色的髮色 */
+const BOY_HAIR = {
+  // 旁分：額前往後斜斜帶過，頭頂比較蓬
+  sidepart(fill, c) { fill([...arcTop(1.09, 0.95, 1.86), [0.72, -0.62], [0.5, -0.5], [0.1, -0.3], [-0.3, -0.22], [-0.62, -0.2], [-0.72, 0.12], [-1.0, 0.24]], c, 'cap'); fill([[0.98, -0.42], [0.86, -0.74], [0.6, -0.72], [0.8, -0.48], [0.92, -0.12]], c, 'sp1'); },
+  // 碎瀏海：一撮撮尖尖的瀏海蓋住額頭
+  fringe(fill, c) { fill([...arcTop(1.08, 0.94, 1.97), [0.98, -0.02], [0.82, -0.36], [0.68, -0.08], [0.5, -0.4], [0.32, -0.1], [0.12, -0.42], [-0.06, -0.08], [-0.26, -0.36], [-0.42, 0.06], [-0.58, -0.16], [-0.72, 0.24], [-1.0, 0.3]], c, 'cap'); },
+  // 西瓜皮：整齊的一直線
+  bowl(fill, c) { fill([...arcTop(1.12, 0.9, 1.95), [1.06, -0.14], [0.4, -0.1], [-0.25, -0.12], [-0.34, 0.26], [-0.7, 0.36], [-1.02, 0.38]], c, 'cap'); },
+  // 後梳：露出額頭，髮尾在後頸翹起
+  slick(fill, c) { fill([[-1.12, 0.36], ...arcTop(1.07, 1.02, 1.78), [0.62, -0.72], [0.1, -0.66], [-0.34, -0.42], [-0.46, 0.08], [-0.66, 0.02], [-0.86, 0.34]], c, 'cap'); },
+  // 捲瀏海：兩側推短，頭頂到額頭一顆顆小捲
+  curlytop(fill, c, thin) { shortSides(fill, thin); for (let i = 0; i < 7; i++) { const t = Math.PI * (1.2 + i * 0.105); fill(circlePts(Math.cos(t) * 0.98, Math.sin(t) * 1.02, 0.27, 14), c, 'ct' + i); } for (let i = 0; i < 5; i++) fill(circlePts(-0.35 + i * 0.27, -0.66 + (i % 2) * 0.05, 0.22, 12), c, 'cu' + i); },
+  // 莫霍克：兩側推短，中間一排立起來
+  mohawk(fill, c, thin) { shortSides(fill, thin); fill([[-1.0, -0.28], [-1.28, -0.62], [-1.02, -0.78], [-1.02, -1.18], [-0.68, -1.14], [-0.5, -1.5], [-0.18, -1.34], [0.12, -1.58], [0.34, -1.3], [0.68, -1.38], [0.7, -1.02], [0.8, -0.66], [0.4, -0.86], [-0.1, -0.94], [-0.6, -0.74]], c, 'crest'); },
+};
+
 function drawHair(pt, ch, T, hc, R, p, layer) {
   const c = ch.hairColor, k = ch.id + 'hair', a = p.lean + p.head;
   const rot = (P) => P.map(([x, y]) => { const dx = x - hc[0], dy = y - hc[1], cs = Math.cos(a), sn = Math.sin(a); return [hc[0] + dx * cs - dy * sn, hc[1] + dx * sn + dy * cs]; });
@@ -1113,6 +1132,9 @@ function drawHair(pt, ch, T, hc, R, p, layer) {
       const t = Math.PI * 1.08 + (i / 5) * Math.PI * 0.84;
       pt.fill(T(rot(circlePts(hc[0] + Math.cos(t) * R * 0.98, hc[1] + Math.sin(t) * R * 0.98 + R * 0.06, R * 0.22, 12))), c, { key: k + 'cf' + i, role: 'hair' });
     }
+  } else if (BOY_HAIR[ch.hair]) {
+    const capped = ['mohawk', 'curlytop'].includes(ch.hair) && wornOf(ch).some((x) => x.kind === 'cap' || x.kind === 'beanie'); // 戴帽子：立起來的頭髮收在帽子裡
+    (capped ? shortSides : BOY_HAIR[ch.hair])((P, col, id) => pt.fill(T(rot(P.map(([x, y]) => [hc[0] + x * R, hc[1] + y * R]))), col, { key: k + id, role: 'hair' }), c, blend(c, ch.look?.skin ?? SKIN0, 0.35));
   } else if (ch.hair === 'buzz') {
     // 三分頭：貼著頭皮的一層，髮際線高、沒有瀏海
     const buzz = [];

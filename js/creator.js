@@ -300,7 +300,7 @@ export function initCreator({ store, uid, onChange, speak, readLook }) {
     const gender = r(GENDERS), age = r(AGES), outs = outfitsFor(gender), outfit = outs[Math.floor(Math.random() * outs.length)];
     const pal = Math.random() < 0.5 ? rv(PALETTES) : OUTFITS[outfit][3];
     // 髮型：三分頭只抽給男生、單馬尾只抽給女生（手動選不限）
-    const hairs = Object.keys(HAIR_STYLES).filter((h) => gender === 'female' ? h !== 'buzz' : !['ponytail', 'twintails', 'braid', 'braids'].includes(h));
+    const hairs = Object.keys(HAIR_STYLES).filter((h) => gender === 'female' ? !['buzz', 'sidepart', 'fringe', 'bowl', 'slick', 'curlytop', 'mohawk'].includes(h) : !['ponytail', 'twintails', 'braid', 'braids'].includes(h));
     // 隨機一律當成新角色，不覆蓋正在編輯的那位
     S.editing = null; $('ccSave').textContent = '儲存角色'; note('');
     S.look = normalizeLook({ gender, age, height: r(HEIGHTS), build: r(BUILDS), skin: rv(SKIN_TONES), beard: gender === 'male' && ['adult', 'elder'].includes(age) && Math.random() < 0.4 ? r(BEARDS) : 'none', pattern: Math.random() < 0.4 ? r(PATTERNS) : 'none', hair: hairs[Math.floor(Math.random() * hairs.length)], hairColor: rv(HAIR_TONES), eyes: rv(EYE_TONES), outfit, main: pal[0], second: pal[1], accent: pal[2], shoes: pal[3], accessories: Object.keys(ACCESSORIES).filter((k) => k !== 'none' && Math.random() < 0.12) });
