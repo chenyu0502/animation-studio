@@ -485,7 +485,24 @@ function dressUp(chars, props, actions, scene, weather) {
   });
 }
 
+/**
+ * 打籃球不跑出場外：AI 寫快攻常寫「run 到 110」（一般劇情是離場），球員就帶著球跑出畫面。
+ * 比賽中的移動都停在場內（籃框那一側停在籃框前）；最後一球打完之後走路離開的照演。站在場外、沒寫怎麼進場的人直接站進來
+ */
+function keepInCourt(chars, props, actions, game) {
+  const isBall = (id) => props.find((p) => p.id === id)?.kind === 'basketball';
+  const ids = new Set(game?.players.map((c) => c.id) ?? []);
+  for (const c of chars) if (c.kind === 'person' && (isBall(props.find((p) => p.holder === c.id && p.kind === 'basketball')?.id) || actions.some((a) => a.who === c.id && isBall(a.prop) && ['dribble', 'shoot', 'throw'].includes(a.do)))) ids.add(c.id);
+  if (!ids.size) return;
+  const over = Math.max(-1, ...actions.filter((a) => (isBall(a.prop) && ['dribble', 'shoot', 'throw'].includes(a.do)) || ['steal', 'rebound', 'block', 'guard'].includes(a.do) || a.fastbreak).map((a) => a.t + a.dur));
+  const hoops = props.filter((p) => p.kind === 'hoop'), right = hoops.find((h) => h.x > 50), left = hoops.find((h) => h.x <= 50);
+  const lo = Math.max(6, left ? Math.min(left.x + 12, 40) : 6), hi = Math.min(94, right ? Math.max(right.x - 12, 60) : 94);
+  for (const a of actions) if (ids.has(a.who) && typeof a.to === 'number' && (a.to < 0 || a.to > 100) && !(a.do === 'walk' && over >= 0 && a.t >= over - 0.05)) a.to = a.to < 0 ? lo : hi;
+  for (const c of chars) if (ids.has(c.id) && (c.x < 0 || c.x > 100) && !actions.some((a) => a.who === c.id && (typeof a.to === 'number' || a.do === 'shoot'))) c.x = c.x < 0 ? lo : hi;
+}
+
 export function ballGames(chars, props, actions, duration) {
+  keepInCourt(chars, props, actions, hoopsTeams(chars, props, actions));
   const game0 = hoopsTeams(chars, props, actions);
   const kindOf = (id) => props.find((p) => p.id === id)?.kind;
   const people = chars.filter((c) => c.kind === 'person');
@@ -586,7 +603,20 @@ export function ballGames(chars, props, actions, duration) {
     const near = (p, q) => Math.abs(p.t - a.t) - Math.abs(q.t - a.t);
     const dribs = actions.filter((b) => ok(b) && b.do === 'dribble' && kindOf(b.prop) === 'basketball' && b.t <= a.t + 1.2 && b.t + b.dur >= a.t + 0.4).sort(near);
     const pass = actions.filter((b) => ok(b) && b.do === 'throw' && !b.hit && b.target && b.target !== a.who && ['basketball', 'ball'].includes(kindOf(b.prop)) && b.t <= a.t + 1.5 && b.t + b.dur >= a.t - 0.3).sort(near);
-    const pick = a.intercept ? pass[0] ?? dribs[0] : dribs[0] ?? pass[0];
+    let pick = a.intercept ? pass[0] ?? dribs[0] : dribs[0] ?? pass[0];
+    if (!pick) {
+      // 拿球的人那時候剛好沒在運球（AI 常寫「運球 0.5～2 秒、2 秒抄截」，剛好錯開）：讓他運到被抄走為止
+      const last = actions.filter((b) => b.t < a.t + 0.01 && b !== a && ((['dribble', 'shoot', 'throw', 'pickup'].includes(b.do) && kindOf(b.prop) === 'basketball') || b.do === 'steal' || b.do === 'rebound')).sort((p, q) => q.t - p.t)[0];
+      const bb = props.find((p) => p.kind === 'basketball'), h = last ? (last.do === 'throw' ? last.target : last.do === 'shoot' ? null : last.who) : bb?.holder;
+      if (bb && h && h !== a.who && (!a.target || a.target === h) && people.some((c) => c.id === h)) {
+        const mine = actions.filter((b) => b.who === h).sort((p, q) => p.t - q.t), before = mine.filter((b) => b.t < a.t - 0.05).at(-1), free = before ? before.t + before.dur : 0;
+        if (free < a.t + 0.4) {
+          for (const b of mine) if (b.t >= a.t - 0.05 && b.t < a.t + 1.6) b.t = +(a.t + 1.6).toFixed(2);
+          if (before?.do === 'dribble' && a.t - free < 2.5) { before.dur = +(a.t + 1.4 - before.t).toFixed(2); pick = before; }
+          else { pick = { t: +Math.max(free, a.t - 0.5).toFixed(2), who: h, do: 'dribble', prop: bb.id, dur: 1 }; pick.dur = +(a.t + 1.4 - pick.t).toFixed(2); actions.push(pick); }
+        }
+      }
+    }
     delete a.intercept;
     if (!pick) { a.do = 'guard'; continue; }
     a.stealKey = stlN++; a.target = pick.who; a.prop = pick.prop; pick.stealBy = a.who; pick.stealKey = a.stealKey;
@@ -847,7 +877,7 @@ function stageDrives(chars, props, actions, duration) {
       if ((line - to) * f > 0) {
         if ((from - line) * f > 6) last.to = +line.toFixed(1);
         // 已經比起跑點更近：時間夠就先運球拉開，再切入；不夠就原地運球
-        else if (last.dur >= 1.2 && (line - from) * f > 6) { last.do = 'dribble'; last.prop = a.prop; last.to = +(from + f * Math.min(18, (line - from) * f)).toFixed(1); }
+        else if (last.dur >= 1.2) { last.do = 'dribble'; last.prop = a.prop; last.to = +((line - from) * f > 6 ? from + f * Math.min(18, (line - from) * f) : line).toFixed(1); }
         else { last.do = 'dribble'; last.prop = a.prop; delete last.to; if (last.target === hoop.id) delete last.target; }
       }
     }
@@ -874,7 +904,7 @@ function stageDrives(chars, props, actions, duration) {
  */
 export function hoopsAmbient(chars, props, actions, duration, game = hoopsTeams(chars, props, actions)) {
   if (!game) return;
-  const { players, team, ball, hoop } = game, kindOf = (id) => props.find((p) => p.id === id)?.kind;
+  const { players, team, ball } = game, kindOf = (id) => props.find((p) => p.id === id)?.kind;
   // 沒事做的「站著、看」：換成比賽的動作
   for (let i = actions.length - 1; i >= 0; i--) if (['idle', 'look'].includes(actions[i].do) && team[actions[i].who] !== undefined) actions.splice(i, 1);
   // 劇本寫的「防守某人」：原本站在原地，對方一跑就被甩開；改由下面的盯防接手（那段時間固定盯他、跟著跑）。被運球過人、擋拆的那一下照原本的
@@ -898,7 +928,10 @@ export function hoopsAmbient(chars, props, actions, duration, game = hoopsTeams(
   }
   ev.sort((p, q) => p.t - q.t);
   const ballAt = (t) => { let e = ev[0]; for (const x of ev) { if (x.t > t) break; e = x; } return e; };
-  const f = hoop.facing ?? (hoop.x > 50 ? -1 : 1);
+  // 正在進攻哪個籃框：下一球投的那個（有兩個籃框時，快攻往另一邊跑，大家就跟著換邊）
+  const shots = actions.filter((a) => a.do === 'shoot' && a.hoop).sort((p, q) => p.t - q.t);
+  const hoopAt = (t) => props.find((p) => p.id === (shots.find((a) => a.t + a.dur + 1 > t) ?? shots.at(-1))?.hoop) ?? game.hoop, faceOf = (h) => h.facing ?? (h.x > 50 ? -1 : 1);
+  let hoop = hoopAt(0), f = faceOf(hoop);
   // 大概的位置（%）：有 to 照 to；投籃、上籃、搶籃板、卡位、蓋火鍋、快攻追人會跑到籃框附近（compile.js 的實際站位換算過來）
   const near = { shoot: 28, rebound: 19, boxout: 18, block: 22 };
   const posOf = (who, t) => {
@@ -906,6 +939,7 @@ export function hoopsAmbient(chars, props, actions, duration, game = hoopsTeams(
     for (const a of [...actions].sort((p, q) => p.t - q.t)) {
       if (a.t > t + 0.01) break;
       if (a.who !== who) continue;
+      const hoop = props.find((p) => p.id === a.hoop) ?? hoopAt(a.t), f = faceOf(hoop);
       if (typeof a.to === 'number') x = a.to;
       else if (a.do === 'shoot') x = hoop.x + f * (a.layup || a.dunk ? 12 : near.shoot);
       else if (a.fbChase) x = hoop.x + f * clamp((x - hoop.x) * f, 20, 36); // 追到離籃框一段距離就停（compile.js 的 FB.trail）
@@ -926,6 +960,7 @@ export function hoopsAmbient(chars, props, actions, duration, game = hoopsTeams(
   const n = {}, cheered = {};
   for (let tt = 0.4; tt < duration - 0.8; tt = +(tt + 0.1).toFixed(2)) {
     let t = tt;
+    hoop = hoopAt(t); f = faceOf(hoop);
     const b = ballAt(t + 0.2), off = team[b.who ?? b.shooter] ?? 0;
     // 盯防：持球的人先配最近的對手，其他人再各配一個；多出來的人協防籃下
     const man = {}, D = players.filter((c) => team[c.id] !== off).map((c) => c.id), O = players.filter((c) => team[c.id] === off).map((c) => c.id);

@@ -2580,3 +2580,23 @@ test('籃球比賽：分兩隊（球衣同色）、AI 沒寫動作的人也一�
   for (const t of [1.5, 2.2]) for (const [o, d] of [['j', 'd1'], ['m', 'd2']]) assert.ok(at(d, t) - at(o, t) > 100 && at(d, t) - at(o, t) < 420, `t=${t} ${d} 站在 ${o} 和籃框之間`);
   assert.ok(m.segs.m.some((g) => g.act === 'dunk'));
 });
+
+test('籃球比賽：快攻寫「跑到畫面外」也留在場內；打完之後走路離開的照演；抄截時對方剛運完球也抄得到；兩個籃框時大家跟著換邊', () => {
+  const chars = [{ id: 'a', name: '小明', x: 20 }, { id: 'b', name: '小華', x: 45 }], ball = { id: 'bb', kind: 'basketball', holder: 'a' };
+  for (const to of [110, -15]) for (const hoop of [[{ id: 'h', kind: 'hoop', x: 85 }], []]) {
+    const r = normalizeScript({ title: '快攻', scene: 'park', duration: 10, characters: chars, props: [ball, ...hoop],
+      actions: [{ t: 0.5, who: 'a', do: 'talk', text: '快攻！', dur: 1 }, { t: 1.6, who: 'a', do: 'run', to, dur: 2 }, { t: 1.8, who: 'b', do: 'chase', to: 'a', dur: 2 }, { t: 4, who: 'a', do: 'dribble', prop: 'bb', dur: 1 }] }).script, m = compile(r);
+    for (const id of ['a', 'b']) for (let t = 0; t < 10; t += 0.1) { const x = m.placeAt(id, t).x; assert.ok(x > 60 && x < 1860, `to=${to} ${id} t=${t.toFixed(1)} x=${x | 0}`); }
+  }
+  const bye = compile(normalizeScript({ title: '回家', scene: 'park', duration: 10, characters: chars, props: [ball, { id: 'h', kind: 'hoop', x: 85 }],
+    actions: [{ t: 0.5, who: 'a', do: 'shoot', prop: 'bb', dur: 2.4 }, { t: 6, who: 'a', do: 'walk', to: -12, dur: 3 }] }).script);
+  assert.ok(bye.placeAt('a', 9.8).x < 0, '打完球走路離開');
+  const st = normalizeScript({ title: '抄截', scene: 'park', duration: 12, characters: chars, props: [{ ...ball, holder: 'b' }, { id: 'h', kind: 'hoop', x: 90 }],
+    actions: [{ t: 0.5, who: 'b', do: 'dribble', to: 55, dur: 1.5 }, { t: 2, who: 'a', do: 'steal', target: 'b' }, { t: 2.2, who: 'b', do: 'surprised' }, { t: 7, who: 'a', do: '灌籃', prop: 'bb' }] }).script;
+  assert.ok(st.actions.some((a) => a.who === 'a' && a.do === 'steal'), '抄到球');
+  assert.ok(!st.actions.some((a) => a.who === 'b' && a.do === 'dribble' && a.t > 4), '被抄走就沒有球了');
+  const two = normalizeScript({ title: '兩個籃框', scene: 'park', duration: 14, characters: [{ id: 'a', name: '小明', x: 45 }, { id: 'b', name: '小華', x: 55 }, { id: 'c', name: '阿強', x: 65 }, { id: 'd', name: '大華', x: 30 }],
+    props: [{ id: 'l', kind: 'hoop', x: 10 }, { id: 'r', kind: 'hoop', x: 90 }, ball], actions: [{ t: 5, who: 'a', do: 'dribble', prop: 'bb', dur: 2 }, { t: 8, who: 'a', do: 'shoot', prop: 'bb', target: 'l', dunk: true, fastbreak: true, dur: 3.5 }] }).script;
+  const g = two.actions.filter((a) => a.do === 'guard' && a.t > 1 && a.t < 7), m2 = compile(two);
+  assert.ok(g.length && g.some((a) => m2.placeAt(a.who, a.t + a.dur - 0.05).x < m2.placeAt(a.target, a.t + a.dur - 0.05).x), '守在進攻方向的籃框那一側');
+});
