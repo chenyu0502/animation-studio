@@ -36,13 +36,15 @@ export function planShots(model) {
       .filter((a) => inView(a.who, Math.max(a.t, t)) || (a.do === 'chase' && a.target && inView(a.target, Math.max(a.t, t))));
     const score = (a) => (a.do === 'chase' ? 5.5 : a.do === 'talk' ? 5 : a.do === 'photo' ? 4.6 : INTERACT.has(a.do) ? 4.5 : MOVES.has(a.do) ? 3 : BIG.has(a.do) ? 3.5 : a.do === 'idle' || a.do === 'look' ? 0 : 2) - Math.max(0, a.t - t) * 0.8;
     const main = near.sort((a, b) => score(b) - score(a))[0];
+    // 籃球比賽（有籃框、三個人以上在打）：全景才看得到防守和跑位，只有說話時拍近
+    const court = s.props.some((p) => p.kind === 'hoop') && new Set(acts.filter((a) => HOOPS.has(a.do) && a.t < t + 2 && a.t + a.dur > t - 1).map((a) => a.who)).size >= 3;
     let type = 'wide', on = null, other = null;
     if (main) {
       on = main.who;
       other = main.target ?? (typeof main.to === 'string' && chars.includes(main.to) ? main.to : null);
       // 拍照：全景，拍照的人和被拍的人都要在畫面裡（兩邊離很遠）
       // 投籃：全景，投籃的人和籃框都要在畫面裡
-      if (main.do === 'photo' || main.do === 'shoot' || main.do === 'rebound' || main.do === 'block' || main.do === 'steal' || main.do === 'swing' || main.do === 'slide' || main.do === 'seesaw' || main.do === 'dome' || main.do === 'springer' || main.do === 'sandbox' || main.do === 'pushswing' || main.do === 'screen') { type = 'wide'; on = null; other = null; }
+      if (main.do === 'photo' || main.do === 'shoot' || main.do === 'rebound' || main.do === 'block' || main.do === 'steal' || main.do === 'swing' || main.do === 'slide' || main.do === 'seesaw' || main.do === 'dome' || main.do === 'springer' || main.do === 'sandbox' || main.do === 'pushswing' || main.do === 'screen' || (court && main.do !== 'talk')) { type = 'wide'; on = null; other = null; }
       // 放風箏：拉遠、稍微往上拍，放風箏的人和天上的風箏都在畫面裡
       else if (main.do === 'flykite') { type = 'kite'; other = null; }
       else if (main.do === 'talk') {
@@ -81,6 +83,7 @@ export function planShots(model) {
   return finish(withMentions(shots, model, R), D);
 }
 
+const HOOPS = new Set(['shoot', 'dribble', 'guard', 'getopen', 'steal', 'rebound', 'block', 'throw', 'boxout', 'screen']);
 const MOVES = new Set(['walk', 'run', 'sneak', 'chase', 'flee']);
 const INTERACT = new Set(['hug', 'give', 'throw', 'kick', 'point']); // 踢球傳給人也拍兩個人（看得到球滾到對方腳下）
 const BIG = new Set(['jump', 'cheer', 'dance', 'spin', 'fall', 'surprised', 'angry']);

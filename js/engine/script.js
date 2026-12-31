@@ -303,7 +303,7 @@ export function queueUp(chars, props, actions) {
   const at = Object.fromEntries(chars.map((c) => [c.id, c.x]));
   const destOf = (a) => (typeof a.to === 'number' ? a.to : props.find((p) => p.id === a.to)?.x ?? null);
   const gapOf = (id) => { const c = chars.find((x) => x.id === id); return c?.kind !== 'person' ? 9 : c.size === 'small' ? 7.5 : 9; };
-  const done = new Set();
+  const done = new Set(actions.filter((a) => a.amb)); // 籃球比賽自動補的走位不是在排隊
   for (const a of [...actions]) {
     if (!done.has(a) && MOVE.has(a.do) && destOf(a) !== null) {
       const d = destOf(a);
@@ -451,7 +451,7 @@ function dressUp(chars, props, actions, scene, weather) {
       const balls = new Set([...mine.map((a) => kindOf(a.prop)), ...props.filter((p) => p.holder === c.id).map((p) => p.kind)]);
       const plays = (k, acts) => balls.has(k) && mine.some((a) => acts.includes(a.do) && kindOf(a.prop) === k);
       if (scene === 'sea' || scene === 'beach') outfit = 'swimsuit';
-      else if (plays('basketball', ['dribble', 'shoot']) || mine.some((a) => a.do === 'guard' || a.do === 'rebound' || a.do === 'block' || a.do === 'steal' || a.do === 'boxout' || a.do === 'screen') || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
+      else if (plays('basketball', ['dribble', 'shoot']) || mine.some((a) => a.do === 'guard' || a.do === 'rebound' || a.do === 'block' || a.do === 'steal' || a.do === 'boxout' || a.do === 'screen' || a.do === 'getopen') || (balls.has('basketball') && props.some((p) => p.kind === 'hoop'))) outfit = 'basketball';
       else if (plays('soccer', ['kick', 'trick', 'dribble'])) outfit = 'soccer';
       else if (scene === 'room' && mine.some((a) => a.do === 'sleep')) outfit = 'pajamas';
       else if (!isIndoor(scene) && (scene === 'snow' || weather === 'snow')) outfit = 'puffer';
@@ -486,6 +486,7 @@ function dressUp(chars, props, actions, scene, weather) {
 }
 
 export function ballGames(chars, props, actions, duration) {
+  const game0 = hoopsTeams(chars, props, actions);
   const kindOf = (id) => props.find((p) => p.id === id)?.kind;
   const people = chars.filter((c) => c.kind === 'person');
   const posOf = (who, t) => { let x = chars.find((c) => c.id === who)?.x ?? 50; for (const a of actions) { if (a.t >= t) break; if (a.who === who && typeof a.to === 'number') x = a.to; } return x; };
@@ -651,12 +652,15 @@ export function ballGames(chars, props, actions, duration) {
     }
     for (const a of shots) delete a.auto;
   }
+  stageDrives(chars, props, actions, duration);
   // 蓋火鍋：找 target（沒寫就找最近一次別人）投的籃，蓋火鍋的人從投籃開始擋在投籃的人和籃框之間，
   // 對方出手時跳起來把球拍掉（compile.js 算位置、時間），球不會進。找不到投籃就只是跳一下
   let blkN = 0;
   for (const a of actions.filter((b) => b.do === 'block').sort((p, q) => p.t - q.t)) {
     const shot = actions.filter((b) => b.do === 'shoot' && b.who !== a.who && b.hoop && b.blockKey === undefined && (!a.target || b.who === a.target) && b.t <= a.t + 1.5 && b.t + b.dur >= a.t - 0.5)
       .sort((p, q) => Math.abs(p.t - a.t) - Math.abs(q.t - a.t))[0];
+    // 灌籃沒寫不進：灌籃優先，蓋的人來不及（改成從後面追，見下面的快攻）
+    if (shot?.dunk && shot.miss === false) { a.dur = 0; continue; }
     if (!shot) { a.do = 'jump'; a.dur = Math.min(a.dur, 1); continue; }
     shot.miss = true; shot.blockKey = blkN++; shot.blockBy = a.who; delete shot.layup; delete shot.dunk; delete shot.fastbreak;
     a.blockKey = shot.blockKey; a.target = shot.who;
@@ -667,6 +671,7 @@ export function ballGames(chars, props, actions, duration) {
       else if (b.t >= a.t && b.t < a.t + a.dur) b.t = +(a.t + a.dur).toFixed(2);
     }
   }
+  for (let i = actions.length - 1; i >= 0; i--) if (actions[i].dur === 0) actions.splice(i, 1);
   // 搶籃板：找最近一次別人投的籃（在搶籃板之前不久，或差不多同時），那一球一定沒進、打框彈出來；
   // 搶籃板的人從投籃開始就去籃框前卡位等球（compile.js 算球什麼時候、在哪裡被抓到）。好幾個人搶同一球時第一個搶到，其他人撲空。
   // 自己投自己搶、或找不到投籃：改成去撿地上的籃球
@@ -695,22 +700,28 @@ export function ballGames(chars, props, actions, duration) {
   }
   // 快攻：時間至少給到 3 秒（全速推進再上籃）；劇本寫好追他的人（chase）、被抄、被搶到籃板的人（或 target）從後面追，
   // 晚一步才到，停在他後面喘氣（compile.js 的 FB）。追的人那段時間有別的事（防守以外）就不追
-  for (const a of actions.filter((b) => b.do === 'shoot' && b.fastbreak)) {
+  // 灌籃、上籃也一樣：離他最近的對手從後面追
+  const game = hoopsTeams(chars, props, actions) ?? game0;
+  const late = (b, a) => ['shrug', 'cheer', 'surprised', 'angry', 'cry', 'laugh', 'wave'].includes(b.do) && b.t > a.t + 1 && b.t < a.t + a.dur;
+  for (const a of actions.filter((b) => b.do === 'shoot' && (b.fastbreak || b.dunk || b.layup))) {
     // 離籃框太近：要先運球拉開再衝（compile.js 的 FB.back），多給一秒；後面緊接著有別的事就不拉開
     const from = actions.filter((b) => b.who === a.who && b.t < a.t && typeof b.to === 'number').at(-1)?.to ?? people.find((c) => c.id === a.who)?.x, rim = props.find((p) => p.id === a.hoop)?.x;
     const next = Math.min(duration, ...actions.filter((b) => b !== a && b.who === a.who && b.t > a.t).map((b) => b.t)) - a.t;
     const close = typeof from === 'number' && typeof rim === 'number' && Math.abs(from - rim) < (a.dunk ? 50 : 41);
-    a.dur = +Math.max(a.dur, Math.min(3.2, duration - a.t), close && next > 3.4 ? Math.min(4.3, next) : 0).toFixed(2);
+    a.dur = +Math.max(a.dur, Math.min(a.fastbreak ? 3.2 : 0, duration - a.t), close && next > 3.4 ? Math.min(4.3, next) : 0).toFixed(2);
     const isP = (id) => id && id !== a.who && people.some((c) => c.id === id);
     // 劇本已經寫「追他」：一般的追逐會一路貼到人身上，換成快攻的追法
     const mine = actions.filter((b) => b.do === 'chase' && !b.fbChase && b.target === a.who && b.t < a.t + a.dur && b.t + b.dur > a.t && isP(b.who));
     const c = [a.target, mine[0]?.who, actions.filter((b) => b.stealBy === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who,
-      actions.filter((b) => b.do === 'shoot' && b.rebBy?.[0] === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who].find(isP);
+      actions.filter((b) => b.do === 'shoot' && b.rebBy?.[0] === a.who && b.t < a.t).sort((p, q) => q.t - p.t)[0]?.who,
+      game?.players.filter((c) => game.team[c.id] !== game.team[a.who] && !actions.some((b) => b.who === c.id && b.t < a.t + a.dur && b.t + b.dur > a.t + 0.35 && !['guard', 'idle', 'look'].includes(b.do) && !late(b, a))).sort((p, q) => Math.abs(posOf(p.id, a.t) - posOf(a.who, a.t)) - Math.abs(posOf(q.id, a.t) - posOf(a.who, a.t)))[0]?.id].find(isP);
     delete a.target;
     if (!c) continue;
     const t0 = +(a.t + 0.35).toFixed(2), t1 = a.t + a.dur;
     for (const b of mine) if (b.who === c) { if (b.t < t0 - 0.3) b.dur = +(t0 - b.t).toFixed(2); else b.dur = 0; }
-    if (actions.some((b) => b.who === c && b.do !== 'guard' && b.do !== 'idle' && b.t < t1 - 0.05 && b.t + b.dur > t0 + 0.05)) continue;
+    // 追的人對進球的反應（攤手、歡呼…）等落地之後再做
+    for (const b of actions) if (b.who === c && late(b, a)) { b.dur = +Math.min(b.dur, duration - t1).toFixed(2); b.t = +t1.toFixed(2); if (b.dur < 0.5) b.dur = 0; }
+    if (actions.some((b) => b.dur > 0 && b.who === c && b.do !== 'guard' && b.do !== 'idle' && b.t < t1 - 0.05 && b.t + b.dur > t0 + 0.05)) continue;
     for (const b of actions.filter((b) => b.who === c && b.do === 'guard' && b.t < t1 && b.t + b.dur > t0)) {
       if (b.t < t0) b.dur = +Math.max(0.2, t0 - b.t).toFixed(2); else b.dur = 0;
     }
@@ -718,31 +729,169 @@ export function ballGames(chars, props, actions, duration) {
     actions.push({ t: t0, who: c, do: 'chase', dur: +(t1 - t0).toFixed(2), fbChase: a.who });
     a.fbBy = c;
   }
-  hoopsAmbient(chars, props, actions, duration);
+  // 兩隊球衣各一個顏色（有外觀設定的班底不改）
+  if (game && game.players.length >= 3 && new Set(Object.values(game.team)).size === 2) {
+    const lead = [0, 1].map((v) => game.players.find((c) => game.team[c.id] === v && !c.look)?.color), alt = ['#3b7dd8', '#e8792b'].find((c) => c !== lead[0]);
+    for (const c of game.players) if (!c.look) { const v = game.team[c.id]; if (lead[v]) c.color = v && lead[1] === lead[0] ? alt : lead[v]; }
+  }
+  hoopsAmbient(chars, props, actions, duration, game);
+}
+
+const DUNK_RE = /灌籃|扣籃|爆扣|暴扣|灌進|dunk|slam/i, LAYUP_RE = /上籃|挑籃|lay ?-?up/i, BREAK_RE = /快攻|一條龍|fast ?-?break/i;
+/**
+ * 灌籃、上籃、快攻：AI（和舊作品）常常只寫「shoot」，把「灌籃」寫在字幕、台詞或故事裡，畫面就變成普通投籃。
+ * 載入時照字幕、台詞、片名、使用者寫的故事補上（只做一次，plays 記號存在劇本裡；之後使用者自己改成投籃就照他的）
+ */
+export function readPlays(src, story = '') {
+  if (!src || typeof src !== 'object' || src.plays || !Array.isArray(src.actions)) return src;
+  src.plays = 1;
+  const plain = src.actions.filter((a) => /^(shoot|投籃)$/i.test(str(a?.do, 20)) && !a.dunk && !a.layup).sort((p, q) => num(p.t, 0) - num(q.t, 0));
+  if (!plain.length) return src;
+  const has = (re, text) => re.test(text) && !new RegExp(`(不會|不能|沒有?|別|不要|無法|不想)(${re.source})`, 'i').test(text);
+  const caps = Array.isArray(src.captions) ? src.captions : [], whole = [src.title, story].map((v) => str(v, 400)).join('。');
+  const mark = (a, text) => {
+    const dunk = has(DUNK_RE, text), lay = !dunk && has(LAYUP_RE, text);
+    if (dunk) a.dunk = true; else if (lay) a.layup = true;
+    if ((dunk || lay) && has(BREAK_RE, text)) a.fastbreak = true;
+    return dunk || lay;
+  };
+  let hit = false;
+  for (const a of plain) {
+    const t = num(a.t, 0), end = t + Math.max(2, num(a.dur, 2));
+    const near = [...caps.filter((c) => num(c?.t, 0) > t - 2 && num(c?.t, 0) < end + 1.5).map((c) => str(c.text, 60)),
+      ...src.actions.filter((b) => b?.do === 'talk' && num(b.t, 0) > t - 3 && num(b.t, 0) < end + 1.5).map((b) => str(b.text, 60))].join('。');
+    if (mark(a, near)) hit = true;
+  }
+  // 附近沒寫，但故事或片名說了：最後一球（最精彩的那一球）
+  if (!hit && !src.actions.some((a) => a.dunk || a.layup || DUNK_RE.test(str(a?.do, 20)) || LAYUP_RE.test(str(a?.do, 20)))) mark(plain.at(-1), whole);
+  if (plain.some((a) => a.dunk || a.layup) && has(BREAK_RE, whole) && !src.actions.some((a) => a.fastbreak)) plain.filter((a) => a.dunk || a.layup).at(-1).fastbreak = true;
+  return src;
+}
+
+/** 籃球：投籃那段時間人和籃框都要在畫面裡（全景）；三個人以上的比賽，最後一球落地前都用全景，才看得到防守和跑位。說話的人可以拍近 */
+function hoopsCamera(camera, chars, props, actions, duration) {
+  const shots = actions.filter((a) => a.do === 'shoot' && a.hoop), game = hoopsTeams(chars, props, actions);
+  if (!shots.length) return camera;
+  const wide = shots.map((a) => [a.t - 0.3, Math.min(duration, a.t + a.dur)]);
+  if (game?.players.length >= 3) wide.push([0, Math.max(...wide.map((w) => w[1]))]);
+  const talk = (c, end) => c.shot !== 'wide' && c.on && actions.some((a) => a.do === 'talk' && a.who === c.on && a.t < end && a.t + a.dur > c.t);
+  // 說話的近景：話說完就拉回全景
+  camera = camera.flatMap((c, i) => {
+    const end = camera[i + 1]?.t ?? duration, said = actions.filter((a) => a.do === 'talk' && a.who === c.on && a.t < end && a.t + a.dur > c.t).map((a) => a.t + a.dur);
+    const stop = +(Math.max(...said) + 0.2).toFixed(2);
+    return game?.players.length >= 3 && c.shot !== 'wide' && said.length && stop < end - 0.6 && stop < wide.at(-1)[1] ? [c, { t: stop, shot: 'wide', on: null }] : [c];
+  });
+  const out = [];
+  camera.forEach((c, i) => {
+    const end = camera[i + 1]?.t ?? duration;
+    // 這個鏡頭裡要拍全景的部分：投籃一定要；比賽中只有說話的鏡頭可以拍近
+    const cuts = c.shot === 'wide' ? [] : wide.filter((w, k) => w[0] < end - 0.05 && w[1] > c.t + 0.05 && (k < shots.length || !talk(c, end))).map((w) => [Math.max(c.t, w[0]), Math.min(end, w[1])]).sort((p, q) => p[0] - q[0]);
+    let t = c.t;
+    for (const [a, b] of cuts) { if (b <= t) continue; if (a > t + 0.6) out.push({ ...c, t }); out.push({ t: a > t + 0.6 ? +a.toFixed(2) : t, shot: 'wide', on: null }); t = +b.toFixed(2); }
+    if (!cuts.length || end - t > 0.6) out.push({ ...c, t });
+  });
+  return out.filter((c, i) => !(i && c.shot === 'wide' && out[i - 1].shot === 'wide'));
+}
+
+/** 場邊的人（不下場）：觀眾、家人、教練、裁判…，或那段時間在做打球以外的事 */
+const SPECTATOR = /媽|爸|爺|奶|阿公|阿嬤|外公|外婆|老師|教練|裁判|觀眾|主播|記者|球評|啦啦|粉絲|店員|老闆|coach|fan|referee|mom|dad|audience|crowd/i;
+const HOOP_ACTS = new Set(['dribble', 'shoot', 'throw', 'pickup', 'guard', 'getopen', 'rebound', 'block', 'steal', 'boxout', 'screen']);
+const COURT_OK = new Set([...HOOP_ACTS, 'talk', 'wave', 'cheer', 'laugh', 'surprised', 'jump', 'walk', 'run', 'sneak', 'chase', 'idle', 'look', 'angry', 'think', 'shrug', 'point', 'hug', 'cry', 'dance', 'fall', 'spin', 'give', 'flee']);
+/**
+ * 籃球比賽的球員與分隊：{ players, team: { id: 0 或 1 }, side(id) }；0 是一開始拿球的那一隊。不是比賽（沒有籃框、只有一個球員）就回傳 null。
+ * 分隊依序看：劇本寫的 team、互相傳球／擋拆的是隊友、防守／抄截／蓋火鍋／過人的對象是對手、名字有「防守、對手」的是對手，剩下的平均分
+ */
+export function hoopsTeams(chars, props, actions) {
+  const ball = props.find((p) => p.kind === 'basketball'), hoop = props.find((p) => p.kind === 'hoop');
+  if (!ball || !hoop) return null;
+  const kindOf = (id) => props.find((p) => p.id === id)?.kind, isBall = (a) => kindOf(a.prop) === 'basketball';
+  const active = (id) => ball.holder === id || actions.some((a) => a.who === id && (['guard', 'rebound', 'block', 'steal', 'boxout', 'screen'].includes(a.do) || a.fbChase || (isBall(a) && ['dribble', 'shoot', 'throw', 'pickup'].includes(a.do))));
+  if (!actions.some((a) => ['dribble', 'shoot', 'throw', 'steal', 'rebound'].includes(a.do) && (isBall(a) || a.do === 'steal' || a.do === 'rebound'))) return null;
+  const players = chars.filter((c) => c.kind === 'person' && !(SPECTATOR.test(c.name) && !actions.some((a) => a.who === c.id && HOOP_ACTS.has(a.do) && a.do !== 'pickup')) && (active(c.id)
+    || (!props.some((p) => p.holder === c.id && p.kind !== 'basketball') && !actions.some((a) => a.who === c.id && (!COURT_OK.has(a.do) || (a.do === 'talk' && /加油/.test(a.text ?? '')))))));
+  if (players.length < 2) return null;
+  const ids = players.map((c) => c.id), links = [];
+  const link = (a, b, w) => { if (a !== b && ids.includes(a) && ids.includes(b)) links.push([a, b, w]); };
+  for (const a of actions) {
+    if (!a.target) continue;
+    if (a.do === 'throw' && isBall(a) && !a.hit) link(a.who, a.target, 0);
+    else if (a.do === 'screen') link(a.who, a.target, 0);
+    else if (['guard', 'steal', 'block', 'boxout', 'chase'].includes(a.do)) link(a.who, a.target, 1);
+    else if (a.do === 'dribble') link(a.who, a.target, 1);
+  }
+  const team = {}, first = ids.includes(ball.holder) ? ball.holder : actions.find((a) => isBall(a) && ids.includes(a.who))?.who ?? ids[0];
+  const spread = (id, v) => { if (team[id] !== undefined) return; team[id] = v; for (const [a, b, w] of links) { if (a === id) spread(b, v ^ w); else if (b === id) spread(a, v ^ w); } };
+  const named = players.filter((c) => c.team), home = named.find((c) => c.id === first)?.team ?? named[0]?.team;
+  for (const c of named) if (team[c.id] === undefined) team[c.id] = c.team === home ? 0 : 1;
+  for (const c of named) for (const [a, b, w] of links) { if (a === c.id) spread(b, team[a] ^ w); else if (b === c.id) spread(a, team[b] ^ w); }
+  spread(first, 0);
+  for (const c of players) if (/防守|對手|敵|對方|客隊/.test(c.name)) spread(c.id, 1);
+  for (const c of players) if (team[c.id] === undefined) { const n = [0, 1].map((v) => ids.filter((id) => team[id] === v).length); spread(c.id, n[1] < n[0] ? 1 : 0); }
+  return { players, team, ball, hoop };
 }
 
 /**
- * 籃球比賽：劇本通常一次只寫一個人的動作，其他人會呆站著。把每個球員沒事做的空檔補上無球的動作（amb: true），
+ * 灌籃、上籃前後的安排：
+ * 1. AI 常先寫「跑到籃框旁邊」再投籃，人已經在籃下就沒有助跑：那段跑動改成停在起跑的地方（已經很近就原地運球）
+ * 2. 整套動作（助跑、起跳、掛框、落地）演完才做下一件事；時間不夠就提早開始
+ */
+function stageDrives(chars, props, actions, duration) {
+  for (const a of actions.filter((b) => b.do === 'shoot' && (b.dunk || b.layup)).sort((p, q) => p.t - q.t)) {
+    const hoop = props.find((p) => p.id === a.hoop);
+    if (!hoop) continue;
+    const mine = () => actions.filter((b) => b.who === a.who && b !== a).sort((p, q) => p.t - q.t);
+    const start = chars.find((c) => c.id === a.who)?.x ?? 50, room = a.dunk ? 56 : 44, f = hoop.facing ?? (hoop.x > 50 ? -1 : 1);
+    const before = mine().filter((b) => b.t < a.t), last = before.at(-1);
+    if (last && ['walk', 'run', 'dribble'].includes(last.do) && !last.beat && (typeof last.to === 'number' || last.to === hoop.id) && last.t + last.dur > a.t - 1.2) {
+      const from = before.slice(0, -1).filter((b) => typeof b.to === 'number').at(-1)?.to ?? start, to = last.to === hoop.id ? hoop.x : last.to, line = clamp(hoop.x + f * room, 4, 96);
+      if ((line - to) * f > 0) {
+        if ((from - line) * f > 6) last.to = +line.toFixed(1);
+        // 已經比起跑點更近：時間夠就先運球拉開，再切入；不夠就原地運球
+        else if (last.dur >= 1.2 && (line - from) * f > 6) { last.do = 'dribble'; last.prop = a.prop; last.to = +(from + f * Math.min(18, (line - from) * f)).toFixed(1); }
+        else { last.do = 'dribble'; last.prop = a.prop; delete last.to; if (last.target === hoop.id) delete last.target; }
+      }
+    }
+    const need = a.dunk ? 3.4 : 2.7;
+    if (a.t + need > duration) a.t = +Math.max(last ? Math.min(a.t, last.t + 0.5) : 0, duration - need).toFixed(2);
+    if (last && last.t + last.dur > a.t) last.dur = +Math.max(0.3, a.t - last.t).toFixed(2);
+    a.dur = +Math.min(Math.max(a.dur, need), duration - a.t).toFixed(2);
+    let end = a.t + a.dur;
+    for (const b of mine().filter((b) => b.t >= a.t - 0.01)) {
+      if (b.t >= end - 0.01) break;
+      b.t = +end.toFixed(2); b.dur = +Math.min(b.dur, duration - b.t).toFixed(2);
+      if (b.dur < 0.4) b.dur = 0; else end = b.t + b.dur;
+    }
+  }
+  for (let i = actions.length - 1; i >= 0; i--) if (actions[i].dur === 0) actions.splice(i, 1);
+}
+
+/**
+ * 籃球比賽：劇本通常一次只寫一兩個人的動作，其他人會呆站著。把每個球員沒事做的空檔補上無球的動作（amb: true），
  * 一段最多 1.8 秒，之後依當時球在誰手上重新決定：
- * 有球的人原地運球；離持球的人最近的人移到他和籃框之間防守（guard）；其他人跑到空檔、舉手要球（getopen）；
- * 球在空中（投籃出手後）時，沒事的人往籃下靠，面向籃框雙手舉起準備搶籃板（getopen 加 watch）。
+ * 有球的人原地運球；對方一對一盯防（最近的盯持球的人，其他人各盯一個，站在他和籃框之間，他跑就跟著跑）；隊友一直換位置跑空檔、舉手要球（getopen）；
+ * 投籃出手後最近的兩個人往籃下靠，雙手舉起準備搶籃板（getopen 加 watch），灌籃、上籃時讓出籃下；進球後隊友歡呼、對手攤手，再退回去。
  * 被別人的動作指定為對象的人（被卡位、被擋、被抄、要接球、被過）那段時間不補，原本的互動照常。
  */
-export function hoopsAmbient(chars, props, actions, duration) {
-  const ball = props.find((p) => p.kind === 'basketball'), hoop = props.find((p) => p.kind === 'hoop');
-  if (!ball || !hoop) return;
-  const kindOf = (id) => props.find((p) => p.id === id)?.kind;
-  const people = chars.filter((c) => c.kind === 'person');
-  const BB = new Set(['guard', 'rebound', 'block', 'steal', 'boxout', 'screen']);
-  const players = people.filter((c) => ball.holder === c.id || actions.some((a) => a.who === c.id && (BB.has(a.do) || a.fbChase || (kindOf(a.prop) === 'basketball' && ['dribble', 'shoot', 'throw', 'pickup'].includes(a.do)))));
-  if (players.length < 2) return;
-  // 球在誰手上（時間軸）；shot：投籃（起跳到球落地／被搶到），其他人往籃下靠
+export function hoopsAmbient(chars, props, actions, duration, game = hoopsTeams(chars, props, actions)) {
+  if (!game) return;
+  const { players, team, ball, hoop } = game, kindOf = (id) => props.find((p) => p.id === id)?.kind;
+  // 沒事做的「站著、看」：換成比賽的動作
+  for (let i = actions.length - 1; i >= 0; i--) if (['idle', 'look'].includes(actions[i].do) && team[actions[i].who] !== undefined) actions.splice(i, 1);
+  // 劇本寫的「防守某人」：原本站在原地，對方一跑就被甩開；改由下面的盯防接手（那段時間固定盯他、跟著跑）。被運球過人、擋拆的那一下照原本的
+  const told = [];
+  for (let i = actions.length - 1; i >= 0; i--) {
+    const a = actions[i];
+    if (a.do !== 'guard' || a.amb || !a.target || team[a.who] === undefined || team[a.who] === team[a.target] || a.dur < 0.6) continue;
+    if (actions.some((b) => (b.beat === a.who || b.do === 'screen') && b.t < a.t + a.dur && b.t + b.dur > a.t)) continue;
+    told.push(a); actions.splice(i, 1);
+  }
+  // 球在誰手上（時間軸）；shot：投籃（起跳到球落地／被搶到）；done：進球之後
   const ev = [{ t: -1, who: ball.holder ?? null }];
   for (const a of actions) {
     const isBall = kindOf(a.prop) === 'basketball';
     if (a.do === 'dribble' && isBall) ev.push({ t: a.t, who: a.who });
-    else if (a.do === 'shoot') { ev.push({ t: a.t, who: a.who }); ev.push({ t: a.t + 0.2, who: null, shot: true, shooter: a.who }); ev.push({ t: a.t + a.dur + 1.5, who: null }); }
-    else if (a.do === 'throw' && isBall && people.some((c) => c.id === a.target)) { ev.push({ t: a.t, who: a.who }); ev.push({ t: a.t + 0.7, who: a.target }); }
+    else if (a.do === 'shoot') { ev.push({ t: a.t, who: a.who }); const drive = !!(a.layup || a.dunk); ev.push({ t: a.t + 0.2, who: null, shot: true, shooter: a.who, drive }); if (a.rebKey === undefined) ev.push({ t: a.t + a.dur + (drive ? -0.6 : 0.4), who: null, done: !a.miss, shooter: a.who }); if (a.rebKey === undefined) ev.push({ t: a.t + a.dur + (drive ? 1 : 2), who: null, back: true, shooter: a.who }); }
+    else if (a.do === 'throw' && isBall && chars.some((c) => c.id === a.target)) { ev.push({ t: a.t, who: a.who }); ev.push({ t: a.t + 0.7, who: a.target }); }
     else if (a.do === 'steal' && a.target) ev.push({ t: a.t + 1.2, who: a.who });
     else if (a.do === 'rebound' && !a.rebLose && a.rebKey !== undefined) ev.push({ t: a.t + 1.3, who: a.who });
     else if (a.do === 'pickup' && isBall) ev.push({ t: a.t + 0.5, who: a.who });
@@ -759,7 +908,7 @@ export function hoopsAmbient(chars, props, actions, duration) {
       if (a.who !== who) continue;
       if (typeof a.to === 'number') x = a.to;
       else if (a.do === 'shoot') x = hoop.x + f * (a.layup || a.dunk ? 12 : near.shoot);
-      else if (a.fbChase) x = hoop.x + f * 24;
+      else if (a.fbChase) x = hoop.x + f * clamp((x - hoop.x) * f, 20, 36); // 追到離籃框一段距離就停（compile.js 的 FB.trail）
       else if (near[a.do]) x = hoop.x + f * near[a.do];
     }
     return x;
@@ -769,54 +918,89 @@ export function hoopsAmbient(chars, props, actions, duration) {
   const nextBusy = (id, t) => Math.min(...actions.filter((a) => a.who === id && a.t + a.dur + pad(a) > t).map((a) => Math.max(t, a.t)), duration - 0.2);
   const isBusy = (id, t) => actions.some((a) => a.who === id && a.t <= t + 0.01 && a.t + a.dur + pad(a) > t);
   // 別人對這個人做的互動（防守他、過他、擋他）：回傳最早開始的時間（已經在進行就回傳 -Infinity）
-  const involvedAt = (id, t0, t1) => Math.min(Infinity, ...actions.filter((b) => !b.amb && b.who !== id && b.t < t1 + 0.5 && b.t + b.dur > t0 - 0.5 && ((b.target === id && b.do !== 'throw') || b.beat === id || b.screenOn === id || b.to === id)).map((b) => b.t - 0.15 <= t0 ? -Infinity : b.t - 0.15));
+  const involvedAt = (id, t0, t1) => Math.min(Infinity, ...actions.filter((b) => !b.amb && b.do !== 'rebound' && b.who !== id && b.t < t1 + 0.5 && b.t + b.dur > t0 - 0.5 && ((b.target === id && b.do !== 'throw') || b.beat === id || b.screenOn === id || b.to === id)).map((b) => b.t - 0.15 <= t0 ? -Infinity : b.t - 0.15));
   const first = (id) => Math.min(...actions.filter((a) => a.who === id).map((a) => a.t), Infinity);
-  const n = {};
-  for (let t = 0.4; t < duration - 1.1; t = +(t + 0.2).toFixed(2)) {
-    for (const p of players) {
+  actions.sort((p, q) => p.t - q.t);
+  // 劇本寫的跑位：旁邊沒有人就照寫的位置站，不要被一般劇情的自動錯開推到別的地方
+  for (const a of actions) if (['walk', 'run', 'dribble', 'sneak'].includes(a.do) && !a.beat && typeof a.to === 'number' && a.to >= 0 && a.to <= 100 && team[a.who] !== undefined && !players.some((q) => q.id !== a.who && Math.abs(posOf(q.id, a.t + a.dur) - a.to) < 9)) a.spot = true;
+  const n = {}, cheered = {};
+  for (let tt = 0.4; tt < duration - 0.8; tt = +(tt + 0.1).toFixed(2)) {
+    let t = tt;
+    const b = ballAt(t + 0.2), off = team[b.who ?? b.shooter] ?? 0;
+    // 盯防：持球的人先配最近的對手，其他人再各配一個；多出來的人協防籃下
+    const man = {}, D = players.filter((c) => team[c.id] !== off).map((c) => c.id), O = players.filter((c) => team[c.id] === off).map((c) => c.id);
+    for (const g of told) if (g.t <= t + 0.3 && g.t + g.dur > t + 0.3 && D.includes(g.who) && O.includes(g.target)) man[g.who] = g.target;
+    for (const o of [...O].sort((p, q) => (q === b.who) - (p === b.who))) {
+      if (Object.values(man).includes(o)) continue;
+      const d = D.filter((id) => !man[id]).sort((p, q) => Math.abs(posOf(p, t) - posOf(o, t)) - Math.abs(posOf(q, t) - posOf(o, t)))[0];
+      if (d) man[d] = o;
+    }
+    // 進攻的人先決定要去哪裡，防守的人才跟
+    for (const p of [...players].sort((x, y) => (team[y.id] === off) - (team[x.id] === off))) {
+      t = tt;
       if (isBusy(p.id, t)) continue;
-      const x0 = chars.find((c) => c.id === p.id)?.x ?? 50;
+      // 緊接著上一個動作，中間不留空檔（留了會閃一下站著）
+      const prev = actions.filter((a) => a.who === p.id && a.t < t).at(-1), pe = prev ? prev.t + prev.dur : 0;
+      if (prev && t - pe < 0.12 && !['shoot', 'steal', 'rebound'].includes(prev.do)) t = +pe.toFixed(2);
+      const x0 = chars.find((c) => c.id === p.id)?.x ?? 50, mark = man[p.id], defend = team[p.id] !== off;
       if ((x0 < 0 || x0 > 100) && t < first(p.id)) continue;
-      const e = Math.min(nextBusy(p.id, t), t + 1.8, involvedAt(p.id, t, Math.min(nextBusy(p.id, t), t + 1.8)));
-      if (e - t < 1.0) continue;
-      const b = ballAt(t + 0.2), me = posOf(p.id, t), k = (n[p.id] = (n[p.id] ?? 0) + 1);
+      const k = (n[p.id] = (n[p.id] ?? 0) + 1), len = 1.8 - 0.3 * ((k + players.indexOf(p)) % 3); // 每個人長短錯開，不會同時起步
+      let e = Math.min(nextBusy(p.id, t), t + len);
+      e = Math.min(e, involvedAt(p.id, t, e));
+      // 盯的人等一下要移動：這一段到他起步為止，馬上跟上去
+      if (defend && mark) { const mv = actions.filter((a) => a.who === mark && typeof a.to === 'number' && a.t > t + 0.5 && a.t < e).sort((q, r) => q.t - r.t)[0]; if (mv) e = Math.min(e, mv.t + 0.1); }
+      if (e - t < 0.6) { if (prev?.amb && e > t && Math.abs(pe - t) < 0.02) prev.dur = +(e - prev.t).toFixed(2); continue; }
+      const me = posOf(p.id, t);
       const add = (a) => { actions.push({ who: p.id, amb: true, ...a }); actions.sort((q, r) => q.t - r.t); };
       // 移到某個位置再做 then：太遠就跑，近的走過去，夠近就不動
-      const goThen = (x0, then) => {
+      const goThen = (x0, then, skip = null) => {
         // 不和別人（現在的位置或正要去的位置）站在一起：太近就往旁邊挪
-        const taken = players.filter((q) => q.id !== p.id).map((q) => posOf(q.id, t));
+        const taken = players.filter((q) => q.id !== p.id && q.id !== skip).map((q) => posOf(q.id, t));
         let x = x0;
-        for (let j = 0; j < 6 && taken.some((y) => Math.abs(y - x) < 10); j++) x = court(x0 + f * 10 * (j % 2 ? -(j + 1) / 2 : (j + 2) / 2));
-        if (taken.some((y) => Math.abs(y - x) < 10)) x = x0;
+        for (let j = 0; j < 6 && taken.some((y) => Math.abs(y - x) < 11); j++) x = court(x0 + f * 9 * (j % 2 ? -(j + 1) / 2 : (j + 2) / 2));
+        // 都不夠寬：挑離大家最遠的那一個
+        if (taken.some((y) => Math.abs(y - x) < 11)) { const gap = (v) => Math.min(...taken.map((y) => Math.abs(y - v))); x = [0, 9, -9, 18, -18, 27].map((d) => court(x0 + f * d)).sort((u, v) => gap(v) - gap(u))[0]; }
+        x = clamp(x, me - 32, me + 32); // 一次最多跑三分之一個球場，再遠看起來像瞬間移動
         const d = Math.abs(x - me);
         if (d < 3) return add({ t, dur: +(e - t).toFixed(2), ...then });
-        const w = +Math.min(d > 12 ? 0.7 : 0.9, (e - t) - 0.5).toFixed(2);
-        add({ t, dur: w, do: d > 12 ? 'run' : 'walk', to: +x.toFixed(1) });
+        const go = d > 12 ? 'run' : 'walk', w = +Math.min(clamp(d / 38, 0.6, 1.1), e - t).toFixed(2);
+        if (e - t - w < 0.35) return add({ t, dur: +(e - t).toFixed(2), do: go, to: +x.toFixed(1) });
+        add({ t, dur: w, do: go, to: +x.toFixed(1) });
         add({ t: +(t + w).toFixed(2), dur: +(e - t - w).toFixed(2), ...then });
       };
-      if (b.who === p.id) { add({ t, dur: +(e - t).toFixed(2), do: 'dribble', prop: ball.id }); continue; }
+      if (b.who === p.id) {
+        // 有球的人也不站死：左右運著球找機會（旁邊有空間才移動）
+        const x = court(me + f * (k % 2 ? 9 : -9)), free = players.every((q) => q.id === p.id || man[q.id] === p.id || Math.abs(posOf(q.id, t) - x) > 11);
+        add({ t, dur: +(e - t).toFixed(2), do: 'dribble', prop: ball.id, ...(free && e - t > 1 && Math.abs(x - hoop.x) > 16 && x > 8 && x < 92 ? { to: +x.toFixed(1) } : {}) });
+        continue;
+      }
       if (b.shot) {
-        // 投籃出手：往籃下靠，面向籃框準備搶籃板（每個人站不同距離）
-        // 只有離籃框最近的兩個人往籃下靠（站不同距離），其他人原地轉身看球
-        const near = players.filter((q) => q.id !== b.shooter).sort((q, r) => Math.abs(posOf(q.id, t) - hoop.x) - Math.abs(posOf(r.id, t) - hoop.x));
+        // 投籃出手：只有離籃框最近的兩個人往籃下靠（站不同距離），其他人原地轉身看球；灌籃、上籃時讓出籃下，跟在後面
+        const near = players.filter((q) => q.id !== b.shooter && !(b.drive && actions.some((a) => a.who === q.id && a.fbChase && a.t + a.dur > t))).sort((q, r) => Math.abs(posOf(q.id, t) - hoop.x) - Math.abs(posOf(r.id, t) - hoop.x));
         const i = near.findIndex((q) => q.id === p.id);
-        if (i >= 0 && i < 2) goThen(court(hoop.x + f * (14 + 10 * i)), { do: 'getopen', watch: hoop.id });
+        if (b.drive) goThen(court(hoop.x + f * (45 + 12 * i)), { do: 'getopen', watch: hoop.id });
+        else if (i >= 0 && i < 2) goThen(court(hoop.x + f * (14 + 10 * i)), { do: 'getopen', watch: hoop.id });
         else add({ t, dur: +(e - t).toFixed(2), do: 'getopen', watch: hoop.id });
         continue;
       }
-      if (!b.who || !players.some((q) => q.id === b.who)) continue;
-      const hx = posOf(b.who, t), others = players.filter((q) => q.id !== b.who);
-      const def = others.sort((q, r) => Math.abs(posOf(q.id, t) - hx) - Math.abs(posOf(r.id, t) - hx))[0];
-      if (def.id === p.id) {
-        // 防守：站在持球的人和籃框之間，面向他
-        const dir = Math.sign(hoop.x - hx) || -f;
-        goThen(court(hx + dir * 13), { do: 'guard', target: b.who });
+      if (b.done || b.back) {
+        if (e - t < 0.8) continue;
+        const key = p.id + b.t;
+        if (b.done && !cheered[key]) { cheered[key] = true; add({ t, dur: +(e - t).toFixed(2), do: team[p.id] === team[b.shooter] ? 'cheer' : 'shrug' }); }
+        else if (!cheered[key]) { cheered[key] = true; const i = players.indexOf(p); goThen(court(hoop.x + f * (24 + 13 * i)), { do: 'getopen', target: b.shooter === p.id ? undefined : b.shooter }); }
+        continue;
+      }
+      if (!b.who || team[b.who] === undefined) continue;
+      if (defend) {
+        // 防守：站在盯的人（沒有就是持球的人）和籃框之間，面向他；離球遠的退後一點
+        const o = mark ?? b.who, ox = posOf(o, t), dir = Math.sign(hoop.x - ox) || -f;
+        goThen(court(mark ? ox + dir * (o === b.who ? 16 : 14) : hoop.x + f * 20), { do: 'guard', target: o });
       } else {
-        // 無球跑位：找離持球的人、其他人都遠一點的空檔，舉手要球
-        const taken = players.filter((q) => q.id !== p.id).map((q) => posOf(q.id, t));
-        const cands = [16, 28, 40, 52].map((d, j) => court(hoop.x + f * (d + ((k + j) % 2 ? 3 : -3))));
-        const best = cands.sort((u, v) => Math.min(...taken.map((x) => Math.abs(x - v))) - Math.min(...taken.map((x) => Math.abs(x - u))) || Math.abs(u - me) - Math.abs(v - me))[0];
-        goThen(best, { do: 'getopen', target: b.who });
+        // 無球跑位：找離其他人都遠一點的空檔，每次都換位置，舉手要球
+        // 盯他的人不算（他會跟著跑）
+        const mine = Object.keys(man).find((d) => man[d] === p.id) ?? null, taken = players.filter((q) => q.id !== p.id && q.id !== mine).map((q) => posOf(q.id, t));
+        const cands = [16, 27, 38, 49, 60, 71].map((d, j) => court(hoop.x + f * (d + ((k + j) % 2 ? 3 : -3)))), gap = (v) => Math.min(30, ...taken.map((x) => Math.abs(x - v))) - (Math.abs(v - me) < 12 ? 25 : 0) - Math.max(0, Math.abs(v - me) - 26) * 2;
+        goThen(cands.sort((u, v) => gap(v) - gap(u) || Math.abs(u - me) - Math.abs(v - me))[0], { do: 'getopen', target: b.who }, mine);
       }
     }
   }
@@ -920,6 +1104,7 @@ export function normalizeScript(raw) {
     // 角色建立的外觀（演員班底）：覆蓋種類、配色、髮型、配音
     if (c?.look && typeof c.look === 'object') { applyLook(me, c.look); if (c?.castId) me.castId = str(c.castId, 40); }
     // 指定的服裝（劇本的 outfit，或外觀裡選好的款式）：之後不依活動自動換
+    if (me.kind === 'person' && str(c?.team, 12)) me.team = str(c.team, 12).toUpperCase(); // 球賽分隊（A、B）
     const named = outfitOf(c?.outfit);
     if (me.kind === 'person' && named) me.wantOutfit = named;
     else if (me.look && outfitOf(c?.look?.outfit)) me.outfitSet = true;
@@ -1350,16 +1535,19 @@ export function normalizeScript(raw) {
   }
 
   // ---- 鏡頭 ----
-  const camera = (Array.isArray(r.camera) ? r.camera : [])
+  let camera = (Array.isArray(r.camera) ? r.camera : [])
     .map((c) => ({ t: Math.min(duration - 0.5, Math.max(0, num(c?.t, 0))), shot: pickKey(c?.shot, SHOTS, 'wide'), on: charRef(c?.on) }))
     .filter((c) => c.shot === 'wide' || c.on)
     .sort((a, b) => a.t - b.t);
   if (!camera.length || camera[0].t > 0) camera.unshift({ t: 0, shot: 'wide', on: null });
+  camera = hoopsCamera(camera, chars, props, actions, duration);
 
   // ---- 字幕與特效 ----
   const captions = (Array.isArray(r.captions) ? r.captions : []).slice(0, 8)
     .map((c) => ({ t: Math.min(duration - 0.3, Math.max(0, num(c?.t, 0))), dur: Math.max(0.8, num(c?.dur, 2.2)), text: str(c?.text, 24), pos: ['top', 'bottom', 'center'].includes(c?.pos) ? c.pos : 'top' }))
     .filter((c) => c.text);
+  // 灌籃的人跳在畫面中間：置中的字幕移到下面，不擋住
+  for (const c of captions) if (c.pos === 'center' && actions.some((a) => a.do === 'shoot' && a.dunk && a.t < c.t + c.dur && a.t + a.dur > c.t)) c.pos = 'bottom';
   const effects = (Array.isArray(r.effects) ? r.effects : []).slice(0, 30)
     .map((e) => ({ t: Math.min(duration - 0.2, Math.max(0, num(e?.t, 0))), kind: pickKey(e?.kind, EFFECTS, null), at: charRef(e?.at) ?? (e?.at != null && e.at !== '' && Number.isFinite(Number(e.at)) ? Number(e.at) : null) }))
     .filter((e) => e.kind);

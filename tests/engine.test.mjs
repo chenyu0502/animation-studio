@@ -1,7 +1,7 @@
 // node --test tests/：劇本檢查與時間軸（不需要瀏覽器）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeScript, isBigProp } from '../js/engine/script.js';
+import { readPlays, normalizeScript, isBigProp } from '../js/engine/script.js';
 import { buildK, compile, charState, flying, groundProps, halfWidth, minGap, reach, stageX, touchGap, HOOP } from '../js/engine/compile.js';
 import { cameraAt } from '../js/engine/render.js';
 import { placeBubble } from '../js/engine/painter.js';
@@ -2121,7 +2121,7 @@ test('抄截：運球時走到對方面前防守，球剛彈起來時伸手撥�
     characters: [{ id: 'a', name: '阿明', x: 25 }, { id: 'b', name: '小華', x: 70 }],
     props: [{ id: 'bb', kind: 'basketball', holder: 'a' }],
     actions: [{ t: 0.3, who: 'a', do: '運球', prop: 'bb', to: 60, dur: 3 }, { t: 1.0, who: 'b', do: '抄截', target: 'a' }, { t: 4, who: 'a', do: '投籃', prop: 'bb' }] });
-  const acts = r.script.actions, dr = acts.find((a) => a.who === 'a' && a.do === 'dribble'), stl = acts.find((a) => a.who === 'b');
+  const acts = r.script.actions, dr = acts.find((a) => a.who === 'a' && a.do === 'dribble'), stl = acts.find((a) => a.who === 'b' && !a.amb);
   assert.equal(stl.do, 'steal'); assert.equal(dr.stealBy, 'b');
   assert.ok(!acts.some((a) => a.who === 'a' && a.do === 'shoot'), '被抄走之後不會再投這顆球（改成防守）');
   assert.ok(acts.some((a) => a.who === 'a' && a.do === 'guard' && a.target === 'b'));
@@ -2542,4 +2542,41 @@ test('男生短髮造型：每一款 3D 有做法、劇本認得、AI 沒填髮�
   }
   assert.equal(hairPlan(normalizeLook({ hair: 'short', outfit: 'chef' })).own, false); // 廚師模型的頭髮連著八字鬍
   assert.deepEqual(hairPlan(normalizeLook({ hair: 'slick', outfit: 'basketball' })), { own: true, donor: null, extra: null });
+});
+
+test('籃球比賽：故事或字幕說灌籃，投籃就演成灌籃（只補一次、沒說或說不會灌就不補）；整套動作演完才歡呼，不會先跑到籃下', () => {
+  const src = () => ({ title: '籃球比賽', scene: 'park', duration: 12, characters: [{ id: 'a', name: '小明', x: 20 }, { id: 'b', name: '小華', x: 45 }],
+    props: [{ id: 'h', kind: 'hoop', x: 80 }, { id: 'bb', kind: 'basketball', holder: 'a' }],
+    actions: [{ t: 2.2, who: 'a', do: 'dribble', to: 40, dur: 1.8 }, { t: 4.2, who: 'a', do: 'run', to: 75, dur: 1.5 }, { t: 6, who: 'a', do: 'shoot', prop: 'bb' }, { t: 8, who: 'a', do: 'cheer', dur: 2 }],
+    captions: [{ t: 6.5, text: '漂亮的灌籃得分！', pos: 'center' }] });
+  const s = readPlays(src()), r = normalizeScript(s).script, shot = r.actions.find((a) => a.do === 'shoot');
+  assert.ok(shot.dunk && shot.miss !== true && shot.dur >= 3.4, '灌籃，時間夠演完');
+  assert.ok(r.actions.find((a) => a.who === 'a' && a.do === 'cheer').t >= shot.t + shot.dur - 0.01, '落地之後才歡呼');
+  assert.equal(r.captions[0].pos, 'bottom', '字幕不擋住灌籃');
+  assert.ok(compile(r).segs.a.some((g) => g.act === 'dunk'));
+  assert.ok(!r.actions.some((a) => a.who === 'a' && a.t < shot.t && a.to > 45), '灌籃前不會先跑到籃框旁邊');
+  // 使用者之後自己改回投籃：照他的
+  delete s.actions[2].dunk; assert.ok(!readPlays(s).actions[2].dunk);
+  const plain = { ...src(), captions: [] };
+  assert.ok(!readPlays(structuredClone(plain)).actions[2].dunk, '沒說灌籃');
+  assert.ok(!readPlays(structuredClone(plain), '小明不會灌籃，只好投籃').actions[2].dunk, '說不會灌籃');
+  const fb = readPlays(structuredClone(plain), '小明快攻，最後來一個大灌籃').actions[2];
+  assert.ok(fb.dunk && fb.fastbreak, '故事說的');
+});
+
+test('籃球比賽：分兩隊（球衣同色）、AI 沒寫動作的人也一對一防守、跑空檔，不會站著不動也不會疊在一起；場邊的人不下場；投籃用全景', () => {
+  const r = normalizeScript({ title: '籃球比賽', scene: 'park', duration: 12, characters: [{ id: 'j', name: '小傑', x: 20 }, { id: 'm', name: '阿明', x: 45 }, { id: 'd1', name: '小強', x: 30 }, { id: 'd2', name: '大華', x: 75 }, { id: 'c', name: '教練', x: 5 }],
+    props: [{ id: 'bb', kind: 'basketball', holder: 'j' }, { id: 'h', kind: 'hoop', x: 90 }],
+    actions: [{ t: 0.5, who: 'j', do: 'dribble', dur: 2 }, { t: 2.5, who: 'j', do: 'throw', target: 'm', prop: 'bb' }, { t: 6, who: 'm', do: '灌籃', prop: 'bb' }, { t: 1, who: 'd2', do: 'idle', dur: 9 }],
+    camera: [{ t: 0, shot: 'wide' }, { t: 5, shot: 'close', on: 'm' }] }).script;
+  const col = Object.fromEntries(r.characters.map((c) => [c.id, c.color]));
+  assert.equal(col.j, col.m); assert.equal(col.d1, col.d2); assert.notEqual(col.j, col.d1);
+  assert.ok(!r.actions.some((a) => a.who === 'c' && a.amb), '教練不下場');
+  for (const id of ['d1', 'd2']) assert.ok(r.actions.some((a) => a.who === id && a.do === 'guard' && a.t < 2.5), `${id} 防守`);
+  assert.notEqual(r.actions.find((a) => a.who === 'd1' && a.do === 'guard').target, r.actions.find((a) => a.who === 'd2' && a.do === 'guard').target, '一人盯一個');
+  assert.ok(r.camera.every((c) => c.shot === 'wide' || c.t > 9), '看得到籃框和所有人');
+  const m = compile(r), at = (id, t) => m.placeAt(id, t).x;
+  for (const id of ['j', 'm', 'd1', 'd2']) { const xs = []; for (let t = 0.4; t < 11; t += 0.2) xs.push(at(id, t)); assert.ok(Math.max(...xs) - Math.min(...xs) > 150, `${id} 有跑動`); }
+  for (const t of [1.5, 2.2]) for (const [o, d] of [['j', 'd1'], ['m', 'd2']]) assert.ok(at(d, t) - at(o, t) > 100 && at(d, t) - at(o, t) < 420, `t=${t} ${d} 站在 ${o} 和籃框之間`);
+  assert.ok(m.segs.m.some((g) => g.act === 'dunk'));
 });

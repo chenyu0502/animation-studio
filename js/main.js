@@ -1,5 +1,5 @@
 // 動畫製作的頁面：提示詞 → 劇本（Gemini）→ 預覽 → 換畫風 → 下載。
-import { normalizeScript } from './engine/script.js';
+import { normalizeScript, readPlays } from './engine/script.js';
 import { compile } from './engine/compile.js';
 import { renderFrame } from './engine/render.js';
 import { buildScore } from './engine/music.js';
@@ -81,7 +81,7 @@ function sourceOf(raw) {
 }
 /** keep：編輯後套用，停在目前的時間、不從頭播 */
 function load(raw, { prompt = '', save = true, keep = false } = {}) {
-  const src = sourceOf(raw);
+  const src = readPlays(sourceOf(raw), prompt);
   const { script, notes } = normalizeScript(structuredClone(src));
   state.src = src;
   state.base = script; // 配音前的劇本：重新配音時從這份開始調整時間軸

@@ -585,7 +585,8 @@ export function compile(script) {
       const sitSoon = script.actions.find((b) => soon(b) && b.who === a.who && b.do === 'sit' && b.seat && propById[b.seat]);
       // 走到畫面外（離場）：直接走出去，不用找落腳點
       // 排隊上車：script.js 已經排好每個人的位置（一人一個身位），照原樣站，不用再找落腳點
-      x1 = a.queue && typeof a.to === 'number' ? clamp(dest, stageLo(ch), stageHi(ch)) : sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
+      // 籃球比賽自動補的走位（amb）也一樣：hoopsAmbient 已經算好間隔
+      x1 = (a.queue || a.amb || a.spot) && typeof a.to === 'number' ? clamp(dest, stageLo(ch), stageHi(ch)) : sitSoon ? seatX(sitSoon, dest) : typeof a.to === 'number' && isOff(dest) ? dest : clamp(placeFor(clamp(dest, stageLo(ch), stageHi(ch)), a.who, t1, a.do === 'flee' ? null : partner, here.x, propX, t0), stageLo(ch), stageHi(ch));
       // 盤球跑不快：一秒最多帶 340 像素（太遠就帶到哪算哪）
       if (footBall) x1 = here.x + clamp(x1 - here.x, -340 * (t1 - t0), 340 * (t1 - t0));
       if (Math.abs(x1 - here.x) > 4) facing = x1 > here.x ? 1 : -1;
@@ -709,8 +710,9 @@ export function compile(script) {
       const land = clamp(rim.x + side * (a.dunk ? DUNK.at : LAY.land) * S, CLO, CHI), end = a.dunk ? DUNK.at : LAY.land;
       const din = (here.x - rim.x) * side, rest = a.dunk ? DUNK.hang + DUNK.down : LAY.down;
       // 快攻離籃框不夠遠：照比例縮短，還是先運球衝刺再收球；太近（籃下）就先運球拉開，轉身再衝
+      const t0a = t0;
       let q = 1, goT = t0;
-      if (a.fastbreak) {
+      if (a.fastbreak || din < K.gather * S) {
         const full = fbFull(K, end, S), out = clamp(rim.x + side * (end * S + FB.back * full), CLO, CHI), db = (out - here.x) * side, wb = clamp(db / 500, 0.35, 1.2);
         q = (din - end * S) / full;
         if (q < FB.min && db > 6 && t0 + wb + FB.run + K.steps + K.up + rest + 0.3 < Math.min(script.duration, ...script.actions.filter((b) => b.who === a.who && b.t > a.t).map((b) => b.t))) {
@@ -720,7 +722,7 @@ export function compile(script) {
         }
         q = clamp(q, 0.2, 1);
       }
-      const near = a.fastbreak && q < 1, spot = (k) => clamp(rim.x + side * (end + (k - end) * q) * S, CLO, CHI), take = spot(K.take);
+      const near = (a.fastbreak || din < K.gather * S || goT !== t0a) && q < 1, spot = (k) => clamp(rim.x + side * (end + (k - end) * q) * S, CLO, CHI), take = spot(K.take);
       let g = near ? spot(K.gather) : din > (K.take + 60) * S && din < K.gather * S ? here.x : clamp(rim.x + side * K.gather * S, CLO, CHI);
       const d = Math.abs(g - here.x);
       if (d > 6) {
@@ -737,7 +739,7 @@ export function compile(script) {
       if (a.dunk) rumbles.push({ t: tr + rest, dur: 0.25, k: 0.4 });
       t0 += K.steps; t1 = Math.max(t1, tr + rest + K.after);
       here.x = take; x1 = land; facing = -side;
-      if (a.fastbreak) fbPlan[a.who] = { tr, land, side, end: tr + rest, go: goT };
+      fbPlan[a.who] = { tr, land, side, end: tr + rest, go: goT };
       laySeg = { act: a.dunk ? 'dunk' : 'layup', mv: a.dunk ? tr : tr + LAY.down, tr, layMiss: !!a.miss, ...dk };
       layRel = tr;
     }
@@ -755,6 +757,8 @@ export function compile(script) {
         for (let t = t0 + 0.12; t < ta - 0.05; t += 0.23) sfx.push({ t, kind: 'step', soft: false, pan: panOf(lerp(here.x, dest, (t - t0) / (ta - t0))), vol: 0.8 });
         here.x = dest;
       }
+      // 本來就站在籃框這邊：先擺防守姿勢，被過了轉身看他
+      else if (ta > t0) segs[a.who].push({ t0, t1: ta, act: 'guard', x0: here.x, x1: here.x, move: false, facing: -Math.sign(here.x - placeAt(a.fbChase, t0).x) || -P.side, text: null, target: a.fbChase, dist0: 0 });
       t0 = Math.max(t0, ta);
       x1 = here.x; facing = -P.side;
       fbSeg = { act: 'winded' };
